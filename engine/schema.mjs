@@ -10,6 +10,7 @@ export const Type = {
   Literal: (value, o) => Object.freeze({ kind: 'literal', value, ...o }),
   Array: (items, o) => Object.freeze({ kind: 'array', items, ...o }),
   Object: (props, o) => Object.freeze({ kind: 'object', props, ...o }),
+  Any: (o) => Object.freeze({ kind: 'any', ...o }),
   Optional: (s) => Object.freeze({ ...s, optional: true }),
   Nullable: (s) => Object.freeze({ ...s, nullable: true }),
 };
@@ -35,6 +36,7 @@ export function check(schema, v, path) {
       if (schema.min !== undefined && v < schema.min) fail(`must be ≥ ${schema.min}`);
       if (schema.max !== undefined && v > schema.max) fail(`must be ≤ ${schema.max}`);
       return;
+    case 'any': return;
     case 'boolean': if (typeof v !== 'boolean') fail('must be a boolean'); return;
     case 'enum': if (!schema.values.includes(v)) fail(`must be one of ${schema.values.join(', ')} (got ${JSON.stringify(v)})`); return;
     case 'literal': if (v !== schema.value) fail(`must be ${JSON.stringify(schema.value)}`); return;

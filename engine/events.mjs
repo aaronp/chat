@@ -29,6 +29,21 @@ export const dataSchemas = {
     name: Type.Nullable(Type.String({ minLength: 1, maxLength: 40, description: 'New name, or null to keep it.', examples: ['Lunch plotting'] })),
     private: Type.Nullable(Type.Boolean({ description: 'New privacy, or null to keep it. Applies to messages sent from now on.', examples: [true] })),
   }, { description: 'Rename a room or change its privacy.' }),
+  'topic.added': Type.Object({
+    id: Type.String({ minLength: 1, description: 'The new topic\'s ID, chosen by the author.', examples: ['t1'] }),
+    title: Type.String({ description: 'Topic title; whitespace collapses, not blank.', examples: ['Next quarter'] }),
+  }, { description: 'Add a topic to the chat\'s list. It does not become current until topic.set.' }),
+  'topic.set': Type.Object({
+    topic: Type.Nullable(Type.String({ minLength: 1, description: 'Topic ID, or null for none.', examples: ['t1'] })),
+  }, { description: 'Make a topic the current one for the whole chat, or clear it.' }),
+  'setting.set': Type.Object({
+    key: Type.String({ minLength: 1, description: 'Setting key, such as messages.duration; a view\'s own start with its prefix (webgl.*).', examples: ['messages.duration'] }),
+    scope: Type.Object({
+      room: Type.Optional(Type.Nullable(Type.String({ minLength: 1, description: 'Room ID, or null for the main table.' }))),
+      participant: Type.Optional(Type.String({ minLength: 1, description: 'Participant ID; only the author may set their own.' })),
+    }, { description: 'Exactly one of room and participant.', examples: [{ room: 'r1' }] }),
+    value: Type.Nullable(Type.Any({ description: 'Any JSON value; known settings check theirs.', examples: [2] })),
+  }, { description: 'Set a setting for a room, or a participant\'s personal override.' }),
 };
 
 const envelope = Type.Object({
