@@ -1,6 +1,5 @@
 // Pins what the chat does today, through a driver `{ model(), do(action, atSeconds) }`. Tests read people and messages
-// back by name and text from model() (ids differ between implementations) and assert what a person could see or the
-// renderer draws. To check another implementation, add its [name, createDriver] pair to DRIVERS.
+// back by name and text from model() (ids are random) and assert what a person could see or the renderer draws.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FADE } from '../stage-model.mjs';

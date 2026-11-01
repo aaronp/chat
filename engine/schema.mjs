@@ -1,4 +1,4 @@
-// Tiny schema kit, copied from webgl/chatgl.js (which keeps its own copy until Task 11).
+// Tiny schema kit: each schema carries a description (the why) and examples (the what), so the contract is documented where it's enforced.
 function bug(msg) { throw new Error('bug: this should never happen — ' + msg); }
 
 export const Type = {

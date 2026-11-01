@@ -11,9 +11,9 @@ import {
 
 export const Schemas = { ThemeFx, ThemeDesign };
 Schemas.At = Type.Number({ min: 0, description: 'Stage-clock time in seconds at which the action happened. Must never go backwards between actions; because every animation is a pure function of (model, t), replaying the same actions with the same `at` values reproduces the same frames.', examples: [0, 12.75] });
-Schemas.Level = Type.Nullable(Type.String({ minLength: 1, description: 'Which table: null = the main table, or the id of a maximised room ("r1"). Levels nest — a room maximised inside a maximised room is a deeper level.', examples: [null, 'r1'] }));
-Schemas.SeatId = Type.String({ minLength: 1, description: 'Seat id, assigned by createModel as "s0".."s7" clockwise from the bottom of the circle.', examples: ['s0', 's3'] });
-Schemas.MsgId = Type.String({ minLength: 1, description: 'Message id assigned by reduce as "m1", "m2", … in send order (so scripts can refer to earlier messages deterministically).', examples: ['m1', 'm14'] });
+Schemas.Level = Type.Nullable(Type.String({ minLength: 1, description: 'Which table: null = the main table, or the id of a maximised room. Levels nest — a room maximised inside a maximised room is a deeper level.', examples: [null, 'r1'] }));
+Schemas.SeatId = Type.String({ minLength: 1, description: 'Seat id: the id of a participant at the table.', examples: ['s0', 's3'] });
+Schemas.MsgId = Type.String({ minLength: 1, description: 'Message id: the id of a message on the stage.', examples: ['m1', 'm14'] });
 Schemas.Effect = Type.Enum(['auto', ...EFFECTS], {
   description: 'Delivery style. "auto" infers from the text: ALL CAPS → shout; ALL CAPS ending "!!" or "." → slam; (in parentheses) or lower-case ending "..."/"…" → whisper; contains 👻 🎃 💀 🦇 🕸 → spooky; contains 💨 or starts with "~" → smoke. Explicit values win. Links, polls and emoji-only messages only accept "auto" or "plain".',
   examples: ['auto', 'slam'],
@@ -108,7 +108,7 @@ export const ActionSchemas = {
       name: Type.String({ minLength: 1, maxLength: 40, description: 'Room name. Hosts default it to the start time and the members\' initials.', examples: ['17:38 · A·B·D'] }),
       private: Type.Boolean({ description: 'Private rooms keep their chat out of the recorded history entirely (not merely hidden). Public rooms appear as their own thread lane in the chat history.', examples: [false] }),
     }, { description: 'Required (non-null) when a breakout starts; must be null when changing members or ending.' })),
-  }, { description: 'Start, change or end (members: null) an ad-hoc breakout room at one level (the main table or a maximised room). Starting one creates a room ("r1", "r2"…) whose messages are tagged with it. Every member must currently be at that level.' }),
+  }, { description: 'Start, change or end (members: null) an ad-hoc breakout room at one level (the main table or a maximised room). Starting one creates a room whose messages are tagged with it. Every member must currently be at that level.' }),
   maximise: Type.Object({
     type: Type.Literal('maximise'), at: Schemas.At,
     room: Type.String({ minLength: 1, description: 'The breakout room to open up. It must be the running breakout at a level that is open (the main table or another maximised room) and have at least two members.', examples: ['r1'] }),

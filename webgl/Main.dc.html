@@ -6,7 +6,17 @@
 <script src="./vendor/react.js"></script>
 <script src="./vendor/react-dom.js"></script>
 <style>x-dc{display:none}</style>
-<script type="module" src="./boot.mjs"></script>
+<script>
+// Module scripts don't load from file://, and if boot.mjs can't load, nothing else can say so.
+function rtBootFailed() {
+  const p = document.createElement('p');
+  p.setAttribute('role', 'alert');
+  p.style.cssText = 'margin: 48px auto; max-width: 480px; font: 16px/24px system-ui, sans-serif';
+  p.textContent = location.protocol === 'file:' ? 'This page can’t run from a file: browsers block its module scripts. Serve the folder instead: run make dev and open the address it prints.' : 'The chat engine did not load, so the stage cannot run.';
+  document.body.append(p);
+}
+</script>
+<script type="module" src="./boot.mjs" onerror="rtBootFailed()"></script>
 </head>
 <body>
 <x-dc>
@@ -1085,7 +1095,7 @@ class Component extends DCLogic {
     this.canvasEl = el;
     this._previewKey = undefined; // a new stage has no preview yet: the next render sends it
     const G = window.ChatGL;
-    if (!G) { this.setState({ fatal: 'The chat engine did not load, so the stage cannot run.' }); return; }
+    if (!G || !window.ChatSession) { this.setState({ fatal: 'The chat engine did not load, so the stage cannot run.' }); return; }
     try {
       const clock = () => performance.now() / 1000;
       const onError = (e) => this.setState({ fatal: e.message });
@@ -1160,13 +1170,15 @@ class Component extends DCLogic {
     this.stage.setModel(this.model);
     const me = this.session.participantIds()[0];
     this.stage.setMe(me);
-    this.setState({ rev: (this.st().rev || 0) + 1, speaker: me, target: null, error: null });
+    this.setState({ rev: (this.st().rev || 0) + 1, speaker: me, target: null, error: null, form: null, chatFilter: 'all' });
   }
 
   // Sends one action or a list (all stamped with the same time) through the session. `quiet` skips the re-render.
   apply(actions, quiet) {
     if (!this.stage || !this.model) { this.setState({ error: 'The stage is not running yet.' }); return false; }
-    const r = this.session.dispatch(actions, this.stage.now());
+    let r;
+    try { r = this.session.dispatch(actions, this.stage.now()); }
+    catch (e) { this.setState({ fatal: e.message }); throw e; } // a refusal comes back as { error }, so this is a bug
     if (r.error !== undefined) { this.setState({ error: r.error }); return false; }
     this.model = this.session.model();
     this.stage.setModel(this.model);
@@ -1387,7 +1399,7 @@ class Component extends DCLogic {
     const d = this.drag;
     this.drag = null;
     if (!d) return;
-    if (d.mode === 'moveSelf' && d.moved) { this.setState({ rev: (this.st().rev || 0) + 1 }); return; }
+    if (d.mode === 'moveSelf' && d.moved) { this.endSeatDrag(); return; }
 
     if (d.mode === 'marquee' && d.moved) {
       const p = this.local(e);
@@ -1400,7 +1412,17 @@ class Component extends DCLogic {
     }
     this.click(d.hit, d.mod, e.timeStamp);
   }
-  onCancel() { this.drag = null; this.setState({ marquee: null }); }
+  onCancel() {
+    const d = this.drag;
+    this.drag = null;
+    this.setState({ marquee: null });
+    if (d && d.mode === 'moveSelf' && d.moved) this.endSeatDrag();
+  }
+  // A drag only moved this stage's seat. This sends where it ended up, so everyone else sees it too.
+  endSeatDrag() {
+    const seat = this.st().speaker;
+    this.apply({ type: 'moveSeat', seat, to: window.ChatGL.own(this.view().seatMoves, seat).to, instant: false });
+  }
   // Double-click a bubble: hold it in place (it stops fading and moving), or let it go.
   toggleHold(id) {
     const held = this.model.holds.some((h) => h.msg === id && h.until === null);
@@ -1571,17 +1593,19 @@ class Component extends DCLogic {
   addTopic(setNow) {
     const title = (this.st().topicDraft || '').trim();
     if (!title) { this.setState({ error: 'Type a topic first.' }); return; }
-    const id = 't' + (this.model.topics.length + 1); // ids are assigned in creation order by the engine
-    if (this.apply(setNow ? [{ type: 'addTopic', title }, { type: 'setTopic', topic: id }] : [{ type: 'addTopic', title }])) this.setState({ topicDraft: '' });
+    if (!this.apply({ type: 'addTopic', title })) return;
+    this.setState({ topicDraft: '' });
+    if (setNow) this.apply({ type: 'setTopic', topic: this.model.topics.at(-1).id }); // a new topic's id is random, so it's only known once added
   }
   saveTheme(setNow) {
     const f = this.st().form;
     if (!f.name.trim()) { this.setState({ error: 'Give the theme a name.' }); return; }
     if (f.table === 'photo' && f.image === null) { this.setState({ error: 'Choose a photo for the table first.' }); return; }
     const design = { name: f.name, mood: f.mood, moodColor: f.moodColor, table: f.table, tableColor: f.tableColor, image: f.table === 'photo' ? f.image : null, accents: [...f.accents], fx: f.fx };
-    const id = f.editing !== null ? f.editing : 'th' + (this.model.themes.length + 1); // new ids are assigned in creation order by the engine
     const save = f.editing !== null ? { type: 'updateTheme', theme: f.editing, design } : { type: 'addTheme', theme: design };
-    if (this.apply(setNow ? [save, { type: 'setTheme', theme: id }] : [save])) this.setState({ form: null });
+    if (!this.apply(save)) return;
+    this.setState({ form: null });
+    if (setNow) this.apply({ type: 'setTheme', theme: f.editing !== null ? f.editing : this.model.themes.at(-1).id }); // a new theme's id is random, so it's only known once added
   }
   // ── live theme preview: the editor's working copy shown on this viewer's stage only ──
   /** Pure. The design to preview (or null): while the theme editor is open on the Themes tab. */

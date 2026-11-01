@@ -48,7 +48,8 @@ function serve() {
 }
 
 const errors = [];
-function checkErrors() { if (errors.length > 0) throw new Error('page errors:\n  ' + errors.join('\n  ')); }
+let errorsExpected = false;
+function checkErrors() { if (!errorsExpected && errors.length > 0) throw new Error('page errors:\n  ' + errors.join('\n  ')); }
 
 async function openBrowser(origin) {
   profile = mkdtempSync(join(tmpdir(), 'chat-smoke-'));
@@ -140,6 +141,11 @@ async function main() {
     return { changed };
   })()`);
   const step = (name) => console.log('ok - ' + name);
+  // Pixels of the 1280x800 layout with the panel closed, once the table has finished sliding back (software GL draws few
+  // frames, so that's slow): a new bubble above the speaker's seat, the speaker's seat, Dee's seat opposite, which no bubble
+  // of theirs reaches, and the pin on a poll card.
+  const BUBBLE = [640, 498], ME = [640, 570], DEE = [640, 60], PINNED_TILE = [1060, 100], POLL_PIN = [760, 339];
+  const mouse = (type, [x, y], o = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...o });
 
   try { await run(); } catch (e) {
     await shot('failed').then(() => console.error('screenshot of the failure: ' + join(shots, 'failed.png')), () => {});
@@ -174,8 +180,8 @@ async function main() {
   await sent('a poll');
   await sleep(1000);
   await shot('3-poll');
-  step('a poll sends');
 
+  const closePanel = async () => { await click('button[aria-label="Close panel"]'); await until('the panel closes', `document.querySelector('.rt-panel') === null`); await until('the table settles', `Math.round(document.querySelector('canvas').getBoundingClientRect().width) === innerWidth`); await sleep(500); };
   const tab = async (label, expected) => {
     await ev(`[...document.querySelectorAll('.rt-tab')].find((t) => t.textContent.includes(${q(label)})).click()`);
     const panel = `document.querySelector('[role=tabpanel][aria-label=${q(label)}]')`;
@@ -184,6 +190,14 @@ async function main() {
   await click('button[aria-label="People, pinned, topics and chat history"]');
   await until('the panel opens', `!!document.querySelector('.rt-panel')`);
   await tab('Pinned', 'Nothing pinned yet');
+  // The card is only on the canvas, so use it: its pin button, at this spot in the 1280x800 layout, works only if it's drawn.
+  await closePanel();
+  await mouse('mousePressed', POLL_PIN);
+  await mouse('mouseReleased', POLL_PIN);
+  await click('button[aria-label="People, pinned, topics and chat history"]');
+  await until('the panel opens', `!!document.querySelector('.rt-panel')`);
+  await tab('Pinned', 'Lunch?');
+  step('a poll sends, and its card is on the table');
   await tab('Topics', 'Friday lunch');
   await tab('Themes', 'Rainy ocean');
   await tab('Chat', 'minuting');
@@ -199,11 +213,6 @@ async function main() {
   await tab('Chat', 'for the record');
   step('a minuted message appears in the Chat tab');
 
-  // Pixels of the 1280x800 layout with the panel closed, once the table has finished sliding back (software GL draws few
-  // frames, so that's slow): a new bubble above the speaker's seat, and Dee's seat, opposite, which no bubble of theirs reaches.
-  const BUBBLE = [640, 498], DEE = [640, 60], PINNED_TILE = [1060, 100];
-  const mouse = (type, [x, y], o = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...o });
-  const closePanel = async () => { await click('button[aria-label="Close panel"]'); await until('the panel closes', `document.querySelector('.rt-panel') === null`); await until('the table settles', `Math.round(document.querySelector('canvas').getBoundingClientRect().width) === innerWidth`); await sleep(500); };
 
   await closePanel();
   await type('pin me');
@@ -216,7 +225,7 @@ async function main() {
   await mouse('mouseMoved', PINNED_TILE);
   await mouse('mouseReleased', PINNED_TILE);
   await tab('Pinned', 'pin me');
-  const pinned = `document.querySelector('[role=tabpanel]').textContent`;
+  const pinned = `[...document.querySelectorAll('[role=tabpanel] article')].find((a) => a.textContent.includes('pin me')).textContent`;
   if (!(await ev(pinned)).includes('in the chat')) throw new Error('a new pin should read "in the chat": ' + await ev(pinned));
   // The status goes by the stage's clock: nothing is sent here, and the pin still fades once its bubble has gone.
   for (const end = Date.now() + 25000; ;) {
@@ -257,6 +266,33 @@ async function main() {
   await until('leaving returns to the main table', `document.querySelector('.rt-crumb[aria-label="Back to Everyone"]') === null`);
   step('a room starts and maximises, and its chat has its own column');
 
+  await sleep(1400); // the zoom back to the main table
+  await mouse('mousePressed', ME);
+  await mouse('mouseMoved', [ME[0] + 30, ME[1] - 60]);
+  await mouse('mouseMoved', [ME[0] + 60, ME[1] - 100]);
+  await mouse('mouseReleased', [ME[0] + 60, ME[1] - 100]);
+  await click('button[aria-label="People, pinned, topics and chat history"]');
+  await tab('People', 'moved');
+  step('dragging your seat moves it');
+
+  const input = async (sel, text) => { await ev(`document.querySelector(${q(sel)}).focus()`); await send('Input.insertText', { text }); await until('the field shows what was typed', `document.querySelector(${q(sel)}).value === ${q(text)}`); };
+  const button = async (text) => { if (!(await ev(`(() => { const b = [...document.querySelectorAll('[role=tabpanel] button')].find((x) => x.textContent.includes(${q(text)})); if (!b) return false; b.click(); return true; })()`))) throw new Error('no button: ' + text); };
+  const noError = () => until('no error shows', `document.querySelector('[role=alert]') === null`);
+  await tab('Topics', 'Friday lunch');
+  await input('#rt-new-topic', 'Smoke topic');
+  await button('Set now');
+  await until('"Set now" adds the topic and makes it current', `!!document.querySelector('[aria-label="Clear topic: Smoke topic"]') && document.querySelector('[aria-label="Set topic Smoke topic"]')?.disabled === true`);
+  await noError();
+  await tab('Themes', 'Rainy ocean');
+  await button('New theme');
+  await input('#rt-theme-name', 'Smoke theme');
+  await button('Add & use now');
+  await until('"Add & use now" saves the theme and uses it', `document.querySelector('[aria-label="Use theme Smoke theme"]')?.disabled === true && document.querySelector('#rt-theme-name') === null`);
+  await noError();
+  await sleep(800);
+  await shot('4d-topic-theme');
+  step('"Set now" and "Add & use now" add the topic and theme and use them');
+
   const refused = '/poll Refused? | A | B';
   await click('.rt-wheel-btn');
   await click('[aria-label="Turn to Shout"]');
@@ -281,6 +317,15 @@ async function main() {
 
   checkErrors();
   rmSync(join(shots, '_idle.png'), { force: true });
+
+  // From file:// the browser refuses the modules, which logs an error, and the page has to say what to do instead.
+  errorsExpected = true;
+  await send('Page.navigate', { url: 'file://' + join(REPO, 'webgl/Main.dc.html') });
+  await until('opening from file:// says to serve the folder', `document.querySelector('body > [role=alert]')?.textContent.includes('make dev')`);
+  console.log('   file://: ' + await ev(`document.querySelector('body > [role=alert]').textContent`));
+  await shot('7-file');
+  step('from file://, the page says to serve the folder');
+
   console.log('screenshots: ' + shots);
   console.log('PASS');
   }

@@ -6,6 +6,7 @@ import { apply, commands, initialState } from '../../engine/index.mjs';
 import { createSession } from '../session.mjs';
 import { createStageModel, levelKey, levelPath, levelRoom, levelView, livesOf, scoreAt, seatLevel } from '../stage-model.mjs';
 import { translate } from '../actions.mjs';
+import '../chatgl.mjs';
 
 const EPOCH = 1_750_000_000_000;
 const counter = (prefix) => { let n = 0; return () => `${prefix}${++n}`; };
@@ -303,4 +304,22 @@ test('a fractional epoch is rounded, so stage times stay lossless', () => {
   assert.deepEqual(s.dispatch(say('Ada', 'x'), 1.4), {});
   assert.equal(msg('x').at, 1.4);
   assert.ok(Number.isInteger(s.chat.events().at(-1).at));
+});
+
+test('releasing a seat drag sends the move, and the seat stays put on every stage', () => {
+  const { s, seat } = world();
+  const ada = seat('Ada');
+  const pos = (session, t) => {
+    const p = globalThis.ChatGL.seatGeometry(levelView(session.model(), null), t, { w: 800, h: 600 }).seatPos.get(ada);
+    return [p.x, p.y];
+  };
+  s.dispatch({ type: 'moveSeat', seat: ada, to: { x: 0.1, y: 0.1 }, instant: true }, 1);
+  s.dispatch({ type: 'moveSeat', seat: ada, to: { x: 0.5, y: -0.25 }, instant: true }, 1.5);
+  assert.equal(levelView(replica(s).model(), null).seatMoves[ada], undefined, 'a drag in progress is local');
+  const held = pos(s, 1.5);
+
+  assert.deepEqual(s.dispatch({ type: 'moveSeat', seat: ada, to: { x: 0.5, y: -0.25 }, instant: false }, 2), {});
+  for (const t of [1.99, 2, 2.1, 2.2, 2.39, 2.4, 3]) assert.deepEqual(pos(s, t), held, `no twitch at ${t}`);
+  const peer = replica(s);
+  for (const t of [2, 2.2, 3]) assert.deepEqual(pos(peer, t), held, `the same on another stage at ${t}`);
 });

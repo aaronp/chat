@@ -1,4 +1,4 @@
-// Parses what someone typed into a message body: text | emoji | link | poll. Copied from webgl/chatgl.js, which keeps its own copy until Task 11.
+// Parses what someone typed into a message body: text | emoji | link | poll.
 function graphemes(s) {
   if (typeof Intl === 'undefined' || typeof Intl.Segmenter !== 'function') throw new Error('this browser lacks Intl.Segmenter, which the chat engine needs to split emoji correctly');
   return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s), (x) => x.segment);
