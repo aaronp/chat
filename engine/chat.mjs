@@ -31,12 +31,12 @@ export function applyWith(pieces, state, event) {
   log.seen = idmap.put(log.seen, event.id, true);
   try {
     if (new TextEncoder().encode(JSON.stringify(event)).length > MAX_EVENT_BYTES) throw new Reject(`event is over ${MAX_EVENT_BYTES} bytes`);
-    const schema = dataSchemas[event.kind];
+    const schema = Object.hasOwn(dataSchemas, event.kind) ? dataSchemas[event.kind] : null;
     if (!schema) return { ...state, log: { ...log, unknown: [...log.unknown, event] } };
     try { check(schema, event.data, 'event.data'); } catch (err) { throw new Reject(err.message); }
     const next = { ...state, log };
     for (const [name, piece] of Object.entries(pieces)) {
-      const h = piece.handlers[event.kind];
+      const h = Object.hasOwn(piece.handlers, event.kind) ? piece.handlers[event.kind] : null;
       if (h) next[name] = h(state[name], event, state);
     }
     return next;

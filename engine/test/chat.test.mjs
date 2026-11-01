@@ -78,3 +78,11 @@ test('a non-Reject exception propagates', () => {
   const boom = { initial: {}, handlers: { 'participant.joined': () => { throw new TypeError('bug'); } } };
   assert.throws(() => applyWith({ boom }, { ...initialState(), boom: {} }, join('p1', 'Ada')), TypeError);
 });
+
+test('inherited property names as kind are unknown, not a crash', () => {
+  for (const kind of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+    const s = apply(initialState(), ev(kind, {}));
+    assert.equal(s.log.unknown.length, 1, kind);
+    assert.equal(s.log.rejected.length, 0, kind);
+  }
+});
