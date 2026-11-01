@@ -308,6 +308,28 @@ async function main() {
   await shot('4c-people');
   step('dragging your seat moves it');
 
+  // Anonymous for yourself: the tray's toggle, then the chip beside the box, a sent message, and the People tab's sub-line.
+  const tray = () => click('button[aria-label^="More: poll"]');
+  const anonButton = `[...document.querySelectorAll('button[aria-pressed]')].find((b) => b.textContent.trim() === 'Anonymous')`;
+  const chip = `document.querySelector('button[aria-label="Stop being anonymous"]')`;
+  const peopleText = async () => { await tab('People', 'at the table'); return ev(`document.querySelector('[role=tabpanel][aria-label="People"]').textContent`); };
+  await tray();
+  await until('the tray shows Anonymous', `!!(${anonButton})`);
+  await ev(`(${anonButton}).click()`);
+  await until('the chip shows you are anonymous', `${chip}?.textContent.includes('Anonymous')`);
+  await tray();
+  await type('who said this');
+  await enter();
+  await sent('an anonymous message');
+  await until('the chip stays after sending', `!!${chip}`);
+  if (!/you · [^\n]*anonymous/.test(await peopleText())) throw new Error('the People tab should say you are anonymous: ' + await peopleText());
+  await sleep(500);
+  await shot('4c-anonymous');
+  await click('button[aria-label="Stop being anonymous"]');
+  await until('the chip goes', `${chip} === null`);
+  if ((await peopleText()).includes('anonymous')) throw new Error('the People tab still says anonymous');
+  step('being anonymous shows the chip and the People sub-line, and turning it off clears both');
+
   const input = async (sel, text) => { await ev(`document.querySelector(${q(sel)}).focus()`); await send('Input.insertText', { text }); await until('the field shows what was typed', `document.querySelector(${q(sel)}).value === ${q(text)}`); };
   const button = async (text) => { if (!(await ev(`(() => { const b = [...document.querySelectorAll('[role=tabpanel] button')].find((x) => x.textContent.includes(${q(text)})); if (!b) return false; b.click(); return true; })()`))) throw new Error('no button: ' + text); };
   const noError = () => until('no error shows', `document.querySelector('[role=alert]') === null`);
