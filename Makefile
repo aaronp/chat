@@ -8,3 +8,4 @@ dev:
 
 test:
 	node url.test.mjs
+	node --test 'engine/test/*.test.mjs' 'webgl/test/*.test.mjs'
