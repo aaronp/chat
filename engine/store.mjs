@@ -1,47 +1,43 @@
 import { apply, initialState } from './chat.mjs';
 
-// In-memory bus: delivers synchronously, in publish order, to joiners in join order. An event published while another
-// is being delivered waits until the current one has reached everyone, so every chat sees one order.
-export function createBus() {
-  const listeners = new Set();
-  const queue = [];
-  let delivering = false;
-  return {
-    publish(event) {
-      queue.push(event);
-      if (delivering) return;
-      delivering = true;
-      try {
-        while (queue.length) {
-          const e = queue.shift();
-          for (const fn of [...listeners]) if (listeners.has(fn)) fn(e);
-        }
-      } finally { delivering = false; }
-    },
-    join(onEvent) {
-      const fn = (e) => onEvent(e);
-      listeners.add(fn);
-      return () => listeners.delete(fn);
-    },
-  };
+export const encodeEvent = (event) => new TextEncoder().encode(JSON.stringify(event));
+
+// The event a payload carries, or null if it isn't UTF-8 JSON (a JSON `null` counts as dropped too). Whether it is a good event is for `apply` to say.
+export function decodeEvent(payload) {
+  try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(payload)); } catch { return null; }
 }
 
-// A host's handle on one chat. State changes only when an event comes back from the bus, in bus order.
-export function createChat({ chat, bus, newId, now }) {
+// A host's handle on one chat. State changes only when a payload comes back from the transport, in its order.
+// A payload that isn't JSON is kept in `dropped()` and skipped; anything else goes to `apply`, which records bad events.
+export function createChat({ chat = null, transport, newId, now }) {
   let state = initialState();
   const events = [];
+  const dropped = [];
   const subscribers = new Set();
-  bus.join((event) => {
-    const before = state;
-    state = apply(state, event);
-    events.push(event);
-    for (const fn of [...subscribers]) fn(event, before, state);
+  let onReady, onLost;
+  const ready = new Promise((resolve) => { onReady = resolve; });
+  const lost = new Promise((resolve) => { onLost = resolve; });
+  const stop = transport.subscribe({
+    onPayload(payload) {
+      const event = decodeEvent(payload);
+      if (event === null) { dropped.push(payload); return; }
+      const before = state;
+      state = apply(state, event);
+      events.push(event);
+      for (const fn of [...subscribers]) fn(event, before, state);
+    },
+    onReady,
+    onLost,
   });
   return {
     state: () => state,
     events: () => events.slice(),
-    send: (event) => bus.publish(event),
+    dropped: () => dropped.slice(),
+    send: (event) => transport.send(encodeEvent(event)),
     subscribe(fn) { subscribers.add(fn); return () => subscribers.delete(fn); },
     ctx: { chat, newId, now },
+    ready,
+    lost,
+    close() { stop(); transport.close(); },
   };
 }

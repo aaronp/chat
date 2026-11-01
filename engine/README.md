@@ -72,10 +72,11 @@ were its members when they were said; a plain breakout is visible to everyone at
 ## Example
 
 ```js
-import { createBus, createChat, newId, commands, messages, metadata, visibility } from './engine/index.mjs';
+import { createChat, newId, commands, messages, metadata, visibility } from './engine/index.mjs';
+import { createMemoryHub } from './transport/memory.mjs';
 
-const bus = createBus();
-const chat = createChat({ chat: 'lunch', bus, newId, now: Date.now });
+const transport = createMemoryHub().connect();
+const chat = createChat({ chat: 'lunch', transport, newId, now: Date.now });
 const run = (name, input) => {
   const r = commands[name](chat.state(), input, chat.ctx);
   if (r.error) throw new Error(r.error);
@@ -91,9 +92,13 @@ messages.get(state, 'm1').body.text;                              // 'LET US EAT
 metadata.get(state, 'message:m1', 'delivery').effect;             // 'shout'
 ```
 
-Each host holds a chat on a bus (`createBus()` delivers in order to everyone who joined). `chat.send(event)` publishes,
-`chat.state()` is the latest state, `chat.events()` the list so far, and `chat.subscribe(fn)` calls
-`fn(event, before, after)`.
+Each host holds a chat on a transport: `send(payload)`, `subscribe({ onPayload, onReady, onLost })` and `close()`, which
+delivers every payload to everyone at an address in one order, history first. `createMemoryHub().connect()` is the
+in-memory one. `chat.send(event)` sends the event as UTF-8 JSON and returns the transport's promise. The chat folds each
+payload it receives: one that isn't JSON is kept in `chat.dropped()` and skipped, and anything else goes to `apply`.
+`chat.state()` is the latest state, `chat.events()` the list so far, `chat.subscribe(fn)` calls `fn(event, before, after)`,
+`chat.ready` resolves once the history has been folded, `chat.lost` resolves with the reason delivery stopped for good,
+and `chat.close()` leaves.
 
 ## Adding a metadata key
 

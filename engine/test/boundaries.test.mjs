@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { commands, createBus, createChat, MAX_EVENT_BYTES } from '../index.mjs';
+import { commands, createChat, MAX_EVENT_BYTES } from '../index.mjs';
+import { createMemoryHub } from '../../transport/memory.mjs';
 
 const dir = new URL('..', import.meta.url);
 const files = readdirSync(dir).filter((f) => f.endsWith('.mjs')).map((f) => [f, readFileSync(new URL(f, dir), 'utf8')]);
@@ -29,8 +30,7 @@ test('engine files say nothing of minuting', () => {
 });
 
 test('typical events fit in 64 KiB', () => {
-  const bus = createBus();
-  const chat = createChat({ chat: 'c', bus, newId: () => 'id' + Math.random(), now: () => 1 });
+  const chat = createChat({ chat: 'c', transport: createMemoryHub().connect(), newId: () => 'id' + Math.random(), now: () => 1 });
   const go = (fn, input) => { const r = commands[fn](chat.state(), input, chat.ctx); assert.equal(r.error, undefined); chat.send(r.event); return r.event; };
   go('join', { author: 'p1', name: 'Ada' });
   const look = { font: 'calligraphy', color: 'violet', bold: true, italic: true, strike: true };

@@ -1,4 +1,4 @@
-// What the session adds on top of the behaviour both drivers pin: nothing half-applied, what goes over the bus, and that
+// What the session adds on top of the behaviour both drivers pin: nothing half-applied, what goes over the transport, and that
 // a second session given the same events gets the same stage model.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { commands, createBus, createChat, messages, metadata, rooms, visibility } from '../index.mjs';
+import { commands, createChat, messages, metadata, rooms, visibility } from '../index.mjs';
+import { createMemoryHub } from '../../transport/memory.mjs';
 
 // Two viewers' worth of code, reading only public queries.
 const delivery = (state, id) => metadata.get(state, metadata.target.message(id), 'delivery');
@@ -10,9 +11,9 @@ const htmlViewer = (state, viewer, { ignoreDelivery = false } = {}) =>
   visibility.forViewer(state, viewer).messages.map((id) => ({ text: textOf(state, id), ...(ignoreDelivery ? {} : { shouted: delivery(state, id)?.effect === 'shout' }) }));
 
 function setup() {
-  const bus = createBus();
+  const hub = createMemoryHub();
   let n = 0;
-  const chats = ['ada', 'bo', 'cam'].map(() => createChat({ chat: 'c', bus, newId: () => 'e' + ++n, now: () => 1000 }));
+  const chats = ['ada', 'bo', 'cam'].map(() => createChat({ chat: 'c', transport: hub.connect(), newId: () => 'e' + ++n, now: () => 1000 }));
   const [ada, bo, cam] = chats;
   const run = (fn, input) => {
     const r = commands[fn](ada.state(), input, ada.ctx);

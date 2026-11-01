@@ -1,6 +1,6 @@
 export * as commands from './commands.mjs';
 export { newId } from './commands.mjs';
-export { createChat, createBus } from './store.mjs';
+export { createChat, encodeEvent, decodeEvent } from './store.mjs';
 export { replay, apply, initialState, isRejected } from './chat.mjs';
 export { MAX_EVENT_BYTES } from './events.mjs';
 export { parseBody } from './body.mjs';

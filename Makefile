@@ -8,7 +8,7 @@ dev:
 
 test:
 	node url.test.mjs
-	node --test 'engine/test/*.test.mjs' 'webgl/test/*.test.mjs'
+	node --test 'engine/test/*.test.mjs' 'transport/test/*.test.mjs' 'webgl/test/*.test.mjs'
 
 # Needs a browser and a local port, so not part of `test`. In a sandbox that blocks local ports, it needs
 # sandbox.network.allowLocalBinding: true or an approved run outside it.

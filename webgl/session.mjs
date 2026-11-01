@@ -1,17 +1,18 @@
-// One chat for the page: actions go in, events go over the bus, and events fold into the stage model.
-import { apply, createBus, createChat, isRejected, newId as randomId, participants } from '../engine/index.mjs';
+// One chat for the page: actions go in, events go over the transport, and events fold into the stage model.
+import { apply, createChat, isRejected, newId as randomId, participants } from '../engine/index.mjs';
+import { createMemoryHub } from '../transport/memory.mjs';
 import { translate } from './actions.mjs';
 import { createStageModel, moveSeatOn, roundMs, stageReduce } from './stage-model.mjs';
 
 export function createSession({ seed, epochMs: rawEpochMs, seats = [], newId = randomId }) {
   const epochMs = Math.round(rawEpochMs); // event times are whole milliseconds, so the epoch must be too
-  const chat = createChat({ chat: 'table', bus: createBus(), newId, now: Date.now });
+  const chat = createChat({ chat: 'table', transport: createMemoryHub().connect(), newId, now: Date.now });
   let stage = createStageModel({ seed, epochMs });
   let clock = 0; // stage time of the last action, which new actions may not precede
   chat.subscribe((event, before, after) => { stage = stageReduce(stage, event, before, after); });
 
   // Works the batch out on copies, so later actions see earlier ones and a refusal anywhere leaves nothing behind.
-  // Nothing goes to the bus until all of it has succeeded.
+  // Nothing is sent until all of it has succeeded.
   function dispatch(action, atSeconds) {
     const list = Array.isArray(action) ? action : [action];
     let spec = { state: chat.state(), stage, ctx: chat.ctx, clock };

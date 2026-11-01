@@ -27,7 +27,7 @@ jobs:
       - name: Assemble the site
         run: |
           mkdir _site
-          cp -R index.html Main.dc.html support.js vendor webgl engine _site/
+          cp -R index.html Main.dc.html support.js vendor webgl engine transport _site/
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
