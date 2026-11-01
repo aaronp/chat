@@ -2,9 +2,10 @@ import { check } from './schema.mjs';
 import * as idmap from './idmap.mjs';
 import { Reject, MAX_EVENT_BYTES, checkEnvelope, dataSchemas } from './events.mjs';
 import * as participants from './participants.mjs';
+import * as rooms from './rooms.mjs';
 
 // The one list of pieces. Each task adds its piece here.
-const pieces = { participants };
+const pieces = { participants, rooms };
 
 export function initialState() {
   const state = { log: { seq: 0, seen: idmap.empty(), rejected: [], unknown: [] } };
