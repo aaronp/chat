@@ -3,13 +3,10 @@
 // renderer draws. To check another implementation, add its [name, createDriver] pair to DRIVERS.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import '../chatgl.js';
-import { createDriver as legacy } from './driver-legacy.mjs';
+import { FADE } from '../stage-model.mjs';
 import { createDriver as session } from './driver-session.mjs';
 
-const G = globalThis.ChatGL;
-const { FADE } = G;
-const DRIVERS = [['legacy', legacy], ['session', session]];
+const DRIVERS = [['session', session]];
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
 const names = (xs) => xs.map((x) => x.name);

@@ -5,8 +5,8 @@
 <title>Round table playground</title>
 <script src="./vendor/react.js"></script>
 <script src="./vendor/react-dom.js"></script>
-<script src="./support.js"></script>
-<script src="./chatgl.js"></script>
+<style>x-dc{display:none}</style>
+<script type="module" src="./boot.mjs"></script>
 </head>
 <body>
 <x-dc>
@@ -833,7 +833,7 @@ const N = STYLES.length;
 const ROW = 46;          // px between drum rows
 const WHEEL_STEP = 30;   // accumulated wheel delta per notch (trackpads send many small deltas)
 const mod = (a, n) => ((a % n) + n) % n;
-// The text look sent with each message (engine schema: ChatGL.Schemas.Look). All-default is sent as null.
+// The text look sent with each message (schema: Look in actions.mjs). All-default is sent as null.
 const DEFAULT_LOOK = Object.freeze({ font: 'default', color: 'default', bold: false, italic: false, strike: false });
 const isDefaultLook = (l) => l.font === 'default' && l.color === 'default' && !l.bold && !l.italic && !l.strike;
 const UI_SANS = "'Instrument Sans', system-ui, sans-serif";
@@ -866,6 +866,7 @@ const TABLE_OPTS = [
 const BG_SWATCHES = [['Ink', '#1B1D2A'], ['Navy', '#2B3A55'], ['Plum', '#3D2B4F'], ['Forest', '#1F3D36'], ['Rust', '#4A2C23'], ['Graphite', '#2E2E2E']];
 const TABLE_SWATCHES = [['Green', '#2F6B4F'], ['Walnut', '#7A4E2D'], ['Blue', '#3E5C8A'], ['Berry', '#8A3E5C'], ['Gold', '#C9A227'], ['Bone', '#D9D4C7']];
 // Topics are just names; themes are named looks. Either can be set without the other.
+const SEAT_NAMES = ['Ada', 'Bo', 'Cam', 'Dee', 'Eli', 'Fen', 'Gus', 'Hal'];
 const SEED_TOPICS = ['Friday lunch', 'Incident review', 'Big ideas', 'Quiet hour'];
 // Accent colour sets (the theme's three accents; the ball pool can use them).
 const ACCENT_PALETTES = [
@@ -1005,7 +1006,7 @@ function castShot(hitTest, origin, dir, range, skip) {
  */
 function assignLanes(rooms) {
   const lane = new Map(), lastEnd = [];
-  for (const r of [...rooms].sort((a, b) => a.start - b.start || a.id.localeCompare(b.id, 'en', { numeric: true }))) {
+  for (const r of [...rooms].sort((a, b) => a.start - b.start)) {
     let i = r.parent !== null && lane.has(r.parent) ? lane.get(r.parent) + 1 : 0;
     while (lastEnd[i] !== undefined && !(lastEnd[i] < r.start)) i++;
     lane.set(r.id, i);
@@ -1039,7 +1040,7 @@ function tableCss(tp, thumbs) {
     case 'felt': return 'radial-gradient(circle, ' + tint(c, 0.1) + ', ' + tint(c, -0.35) + ')';
     case 'wood': return 'repeating-linear-gradient(90deg, ' + c + ' 0 5px, ' + tint(c, -0.25) + ' 5px 7px, ' + tint(c, 0.08) + ' 7px 11px)';
     case 'marble': return 'linear-gradient(135deg, ' + tint(c, 0.35) + ' 20%, ' + c + ' 45%, ' + tint(c, 0.45) + ' 60%, ' + tint(c, -0.2) + ')';
-    case 'photo': { const u = tp.image === null ? undefined : thumbs[tp.image]; return u === undefined ? 'repeating-linear-gradient(45deg, #2A2C36 0 6px, #1A1B22 6px 12px)' : "url('" + u + "')"; }
+    case 'photo': { const u = tp.image === null || !Object.hasOwn(thumbs, tp.image) ? undefined : thumbs[tp.image]; return u === undefined ? 'repeating-linear-gradient(45deg, #2A2C36 0 6px, #1A1B22 6px 12px)' : "url('" + u + "')"; }
     case 'balls': { // four sample balls in the theme's ball colours, sized by its ball size
       const b = tp.fx.balls;
       const cols = b.colors === 'accents' ? [...tp.accents, tp.accents[0]] : b.colors === 'tones' ? [tint(c, 0.3), tint(c, -0.2), tint(c, 0.5), tint(c, 0)] : b.colors === 'rainbow' ? ['#F07167', '#5BC0EB', '#F7D94C', '#9BC53D'] : null;
@@ -1063,12 +1064,20 @@ class Component extends DCLogic {
     return n;
   }
 
-  freshModel(G, at) {
-    const base = G.createModel({ seats: this.seatCount(), seed: 7 });
-    const withTopics = SEED_TOPICS.reduce((m, title) => G.reduce(m, { type: 'addTopic', at, title }), base);
-    const seeded = SEED_THEMES.reduce((m, theme) => G.reduce(m, { type: 'addTheme', at, theme }), withTopics);
-    return G.reduce(seeded, { type: 'say', at, seat: 's0', text: 'drag a bubble to the right to pin it, file it or poll on it', effect: 'auto', target: null, look: null, volume: 0.5 });
+  // A new chat on this stage's clock: stage time 0 is `at` seconds ago.
+  freshSession(at) {
+    const session = window.ChatSession.createSession({ seed: 7, epochMs: Date.now() - at * 1000, seats: SEAT_NAMES.slice(0, this.seatCount()) });
+    const r = session.dispatch([
+      ...SEED_TOPICS.map((title) => ({ type: 'addTopic', title })),
+      ...SEED_THEMES.map((theme) => ({ type: 'addTheme', theme })),
+      { type: 'say', seat: session.participantIds()[0], text: 'drag a bubble to the right to pin it, file it or poll on it', effect: 'auto', target: null, look: null, volume: 0.5 },
+    ], at);
+    if (r.error !== undefined) throw new Error('bug: this should never happen — the seed was refused: ' + r.error);
+    return session;
   }
+
+  // Stage time, which render code can read while the canvas is remounting and there's no stage.
+  stageNow() { return performance.now() / 1000 - this.epoch; }
 
   attach(el) {
     if (el === null) { this.detach(); return; }
@@ -1076,7 +1085,7 @@ class Component extends DCLogic {
     this.canvasEl = el;
     this._previewKey = undefined; // a new stage has no preview yet: the next render sends it
     const G = window.ChatGL;
-    if (!G) { this.setState({ fatal: 'The chat engine (chatgl.js) did not load, so the stage cannot run.' }); return; }
+    if (!G) { this.setState({ fatal: 'The chat engine did not load, so the stage cannot run.' }); return; }
     try {
       const clock = () => performance.now() / 1000;
       const onError = (e) => this.setState({ fatal: e.message });
@@ -1088,17 +1097,18 @@ class Component extends DCLogic {
         return;
       }
       this.epoch = clock();
-      const empty = G.createModel({ seats: this.seatCount(), seed: 7 });
-      this.stage = G.createStage(el, { model: empty, clock, epoch: this.epoch, onError });
-      this.model = this.freshModel(G, this.stage.now());
-      this.stage.setModel(this.model);
-      this.stage.setMe('s0');
+      const session = this.freshSession(this.stageNow());
+      const me = session.participantIds()[0];
+      this.stage = G.createStage(el, { model: session.model(), clock, epoch: this.epoch, onError });
+      this.session = session;
+      this.model = session.model();
+      this.stage.setMe(me);
       this.mountedSeats = this.seatCount();
       this.wheelTarget = 0; this.wheelPos = 0; this.wheelAcc = 0; this.raf = 0; this.drum = null; this.suppressPick = false;
       this.thumbs = {}; this.bitmaps = {}; this.imgSeq = 0;
       this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       this.setState({
-        rev: 1, speaker: 's0', target: null, draft: '', error: null, fatal: null, marquee: null,
+        rev: 1, speaker: me, target: null, draft: '', error: null, fatal: null, marquee: null,
         volume: 0.5, tray: false, panel: null, wheel: false, wheelPos: 0, stylePinned: false, look: DEFAULT_LOOK, seatsOpen: false, roomOpen: false,
         drawer: false, tab: 'people', peopleQ: '', newName: '', form: null, dragging: null, chatFilter: 'all', chatRoom: null, roomDraft: null, topicDraft: '', msgDrag: null, modal: null,
         pollQ: '', pollOpts: pollSlots([]), attachUrl: '',
@@ -1145,27 +1155,23 @@ class Component extends DCLogic {
     const n = this.seatCount();
     if (n === this.mountedSeats) return;
     this.mountedSeats = n;
-    this.model = this.freshModel(window.ChatGL, this.stage.now());
+    this.session = this.freshSession(this.stage.now());
+    this.model = this.session.model();
     this.stage.setModel(this.model);
-    this.stage.setMe('s0');
-    this.setState({ rev: (this.st().rev || 0) + 1, speaker: 's0', target: null, error: null });
+    const me = this.session.participantIds()[0];
+    this.stage.setMe(me);
+    this.setState({ rev: (this.st().rev || 0) + 1, speaker: me, target: null, error: null });
   }
 
-  // Reduce one action or a list (all stamped with the same time) at the edge. `quiet` skips the re-render.
+  // Sends one action or a list (all stamped with the same time) through the session. `quiet` skips the re-render.
   apply(actions, quiet) {
     if (!this.stage || !this.model) { this.setState({ error: 'The stage is not running yet.' }); return false; }
-    const list = Array.isArray(actions) ? actions : [actions];
-    try {
-      const at = this.stage.now();
-      const next = list.reduce((m, a) => window.ChatGL.reduce(m, { ...a, at }), this.model);
-      this.model = next;
-      this.stage.setModel(next);
-      if (!quiet) this.setState({ rev: (this.st().rev || 0) + 1, error: null });
-      return true;
-    } catch (e) {
-      this.setState({ error: e.message });
-      return false;
-    }
+    const r = this.session.dispatch(actions, this.stage.now());
+    if (r.error !== undefined) { this.setState({ error: r.error }); return false; }
+    this.model = this.session.model();
+    this.stage.setModel(this.model);
+    if (!quiet) this.setState({ rev: (this.st().rev || 0) + 1, error: null });
+    return true;
   }
 
   // The table the current speaker sits at (null = main) and that table projected flat (its seats, chat, breakout, moves).
@@ -1798,7 +1804,7 @@ class Component extends DCLogic {
     let title, detail = '';
     if (m.kind === 'poll') {
       title = m.poll.question;
-      const votes = live && this.model.votes[m.id] !== undefined ? this.model.votes[m.id] : [];
+      const votes = (live && window.ChatGL.own(this.model.votes, m.id)) || [];
       detail = m.poll.options.map((o, i) => o + (live ? ' — ' + votes.filter((v) => v.option === i).length : '')).join('\n');
     } else if (m.kind === 'link') {
       title = m.link.title;
@@ -1807,7 +1813,11 @@ class Component extends DCLogic {
     return { kind, title, detail, hasDetail: detail.length > 0, who: this.who(m), time: fmtTime(m.at), color: m.anon ? '#9A9AA8' : this.seat(m.seat).color };
   }
   // ── chat history: plain coloured columns (Everyone + each room); pick one to read just that column's chat ──
-  roomColor(id) { return LANE_COLORS[(parseInt(id.slice(1), 10) - 1) % LANE_COLORS.length]; }
+  roomColor(id) {
+    const n = this.model.rooms.findIndex((r) => r.id === id);
+    if (n === -1) throw new Error('bug: this should never happen — no room ' + id);
+    return LANE_COLORS[n % LANE_COLORS.length];
+  }
   roomName(id) { const r = this.model.rooms.find((x) => x.id === id); if (!r) throw new Error('bug: this should never happen — unknown room ' + id); return r.name; }
   pickColumn(id) {
     if (!this._pickCol) this._pickCol = new Map();
@@ -1841,7 +1851,7 @@ class Component extends DCLogic {
       return {
         label: r.name, color, fill: color, ink: '#14110C', locked: r.private,
         title: r.name + (r.private ? ' (private)' : '') + ' · ' + fmtTime(r.start) + '–' + (r.end === null ? 'now' : fmtTime(r.end)) + ' — show its chat',
-        left: x(lane.get(r.id) + 1) + 'px', top: (i0 * STEP + 6) + 'px', width: w + 'px', height: ((i1 - i0) * STEP + STEP - 12) + 'px', pick: this.pickColumn(r.id),
+        left: x(lane.get(r.id) + 1) + 'px', top: (i0 * STEP + 6) + 'px', width: w + 'px', height: ((i1 - i0) * STEP + STEP - 12) + 'px', pick: this.pickColumn(window.ChatGL.levelKey(r.id)),
       };
     })];
     // each time label sits level with the tops of the columns that start then
@@ -1852,9 +1862,9 @@ class Component extends DCLogic {
   historyRows(filter, column) {
     const m = this.model;
     const G = window.ChatGL;
-    const room = column === 'main' ? null : column;
+    const room = G.levelRoom(column);
     const sessionOf = (at) => m.recordLog.filter((r) => r.on && r.at <= at).length;
-    const kept = m.history.filter((h) => h.room === room && (room !== null || filter === 'all' || (filter === 'none' ? h.topic === null : h.topic === filter)));
+    const kept = m.history.filter((h) => h.room === room && (room !== null || filter === 'all' || (filter === 'none' ? h.topic === null : 'topic:' + h.topic === filter)));
     const segs = [];
     for (const h of kept) {
       const ses = sessionOf(h.at);
@@ -1902,27 +1912,28 @@ class Component extends DCLogic {
         rvCss: 'linear-gradient(135deg, rgba(236,234,227,0.18), rgba(23,24,30,0.95) 70%), #17181E',
         rvRange: 'The main table · whole session', rvMaxed: top.length + (top.length === 1 ? ' room' : ' rooms') + ' started here',
         rvPeople: this.model.seats.map((st) => ({ name: st.name, color: st.color, opacity: 1, note: '' })),
-        rvSubs: top.map((x) => ({ name: x.name, color: this.roomColor(x.id), open: this.pickColumn(x.id) })), rvHasSubs: top.length > 0,
+        rvSubs: top.map((x) => ({ name: x.name, color: this.roomColor(x.id), open: this.pickColumn(window.ChatGL.levelKey(x.id)) })), rvHasSubs: top.length > 0,
         rvCrumbs: [{ name: 'All columns', go: back }], rvExit: back,
         rvNoChat: !this.model.history.some((h) => h.room === null), rvNoChatText: 'Nothing said at the main table has been minuted yet.',
       };
     }
-    const r = tl.find((x) => x.id === column);
-    if (r === undefined) throw new Error('bug: this should never happen — room view for unknown room ' + column);
-    const color = this.roomColor(column);
+    const room = window.ChatGL.levelRoom(column);
+    const r = tl.find((x) => x.id === room);
+    if (r === undefined) throw new Error('bug: this should never happen — room view for unknown room ' + room);
+    const color = this.roomColor(room);
     const trail = [];
     for (let p = r.parent; p !== null; p = tl.find((x) => x.id === p).parent) trail.unshift(p);
-    const subs = tl.filter((x) => x.parent === column);
+    const subs = tl.filter((x) => x.parent === room);
     return {
       rvName: r.name, rvColor: color, rvPrivate: r.private, rvIsMain: false,
       rvCss: 'linear-gradient(135deg, ' + color + '55, rgba(23,24,30,0.95) 70%), #17181E',
       rvRange: fmtTime(r.start) + '–' + (r.end === null ? 'now' : fmtTime(r.end)) + (r.end === null ? ' · running' : ' · ran ' + fmtTime(r.end - r.start)),
       rvMaxed: r.opened.length === 0 ? 'Never maximised' : 'Maximised ' + r.opened.length + '×' + (r.opened.some((o) => o.to === null) ? ' · open now' : ''),
       rvPeople: r.everyone.map((sid) => { const st = this.seat(sid); const still = r.members.includes(sid); return { name: st.name, color: st.color, opacity: still ? 1 : 0.5, note: still ? '' : ' (left)' }; }),
-      rvSubs: subs.map((x) => ({ name: x.name, color: this.roomColor(x.id), open: this.pickColumn(x.id) })), rvHasSubs: subs.length > 0,
-      rvCrumbs: [{ name: 'All columns', go: back }, ...trail.map((p) => ({ name: tl.find((x) => x.id === p).name, go: this.pickColumn(p) }))],
+      rvSubs: subs.map((x) => ({ name: x.name, color: this.roomColor(x.id), open: this.pickColumn(window.ChatGL.levelKey(x.id)) })), rvHasSubs: subs.length > 0,
+      rvCrumbs: [{ name: 'All columns', go: back }, ...trail.map((p) => ({ name: tl.find((x) => x.id === p).name, go: this.pickColumn(window.ChatGL.levelKey(p)) }))],
       rvExit: back,
-      rvNoChat: !this.model.history.some((h) => h.room === column),
+      rvNoChat: !this.model.history.some((h) => h.room === room),
       rvNoChatText: r.private ? 'Private room — its chat is never recorded. Only when it ran and who was in it are kept.' : 'Nothing said in this room was minuted.',
     };
   }
@@ -1983,7 +1994,7 @@ class Component extends DCLogic {
     const msgTarget = target && target.kind === 'msg' ? target.id : null;
     const mq = s.marquee ? { x: Math.min(s.marquee.x0, s.marquee.x1), y: Math.min(s.marquee.y0, s.marquee.y1), w: Math.abs(s.marquee.x1 - s.marquee.x0), h: Math.abs(s.marquee.y1 - s.marquee.y0) } : { x: 0, y: 0, w: 0, h: 0 };
     const V = this.view();
-    const myMove = V.seatMoves[s.speaker];
+    const myMove = G.own(V.seatMoves, s.speaker);
     const me = this.seat(s.speaker);
     const setPanel = (p) => () => this.setState({ panel: s.panel === p ? null : p, error: null });
     return {
@@ -2112,7 +2123,7 @@ class Component extends DCLogic {
   // Breadcrumbs: Everyone › Room › Sub-room. Clicking an outer crumb leaves the room just inside it (and anything deeper).
   crumbVals(V) {
     const G = window.ChatGL;
-    const path = G.levelPath(this.model, V.level === 'main' ? null : V.level);
+    const path = G.levelPath(this.model, G.levelRoom(V.level));
     if (path.length === 0) return { hasCrumbs: false, crumbs: [] };
     const names = ['Everyone', ...path.map((id) => this.model.rooms.find((x) => x.id === id).name)];
     if (!this._crumbGo) this._crumbGo = new Map();
@@ -2168,7 +2179,7 @@ class Component extends DCLogic {
       const isMe = x.id === s.speaker;
       const lv = G.seatLevel(model, x.id);
       const away = lv !== myLv;
-      const mv = G.levelView(model, lv).seatMoves[x.id];
+      const mv = G.own(G.levelView(model, lv).seatMoves, x.id);
       const where = away ? 'at ' + (lv === null ? 'the main table' : model.rooms.find((r) => r.id === lv).name) : null;
       const sub = [isMe ? 'you' : null, where, model.anonSeats.includes(x.id) ? 'anonymous' : null, !away && bo !== null && bo.includes(x.id) ? 'in breakout' : null, mv !== undefined && mv.to !== null ? 'moved' : null].filter((v) => v !== null);
       return {
@@ -2182,9 +2193,7 @@ class Component extends DCLogic {
 
     // pins: a bookmark list grouped by the topic each message was said in (newest pin first), kept after bubbles fade
     const lives = G.livesOf(model);
-    // Render must not depend on the stage (it can be momentarily absent while the canvas remounts):
-    // judge "still in the chat" at the room's latest action time instead.
-    const now = model.lastAt;
+    const now = this.stageNow();
     const pinnedNow = model.pins.filter((p) => p.until === null).sort((a, b) => b.at - a.at);
     const pinItem = (p) => {
       const a = model.pinArchive.find((x) => x.id === p.msg);
@@ -2221,15 +2230,15 @@ class Component extends DCLogic {
 
     // chat history
     const filter = s.chatFilter;
-    // The selected column: null = the columns overview, 'main' = Everyone, else a room id. With no rooms at all there
+    // The selected column, as a level key: null = the columns overview, 'main' = Everyone, else a room. With no rooms at all there
     // is only one column, so it opens straight onto Everyone. A room that no longer exists (after a reset) shows the overview.
-    const column = model.rooms.length === 0 ? 'main' : s.chatRoom === 'main' || model.rooms.some((x) => x.id === s.chatRoom) ? s.chatRoom : null;
+    const column = model.rooms.length === 0 ? 'main' : s.chatRoom === 'main' || model.rooms.some((x) => G.levelKey(x.id) === s.chatRoom) ? s.chatRoom : null;
     const seen = [];
     for (const h of model.history) if (!seen.includes(h.topic)) seen.push(h.topic);
     const pills = [{ id: 'all', label: 'All', dot: '#ECEAE3', count: model.history.length }]
       .concat(seen.map((id) => {
         const tp = id === null ? null : model.topics.find((x) => x.id === id);
-        return { id: id === null ? 'none' : id, label: tp ? tp.title : 'No topic', dot: tp ? '#FFB547' : '#4A4C5A', count: model.history.filter((h) => h.topic === id).length };
+        return { id: id === null ? 'none' : 'topic:' + id, label: tp ? tp.title : 'No topic', dot: tp ? '#FFB547' : '#4A4C5A', count: model.history.filter((h) => h.topic === id).length };
       }))
       .map((p) => ({ ...p, pressed: filter === p.id, pick: () => this.setState({ chatFilter: p.id }) }));
 

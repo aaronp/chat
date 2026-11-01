@@ -1,4 +1,4 @@
-// A theme: WebGL's named look for the room. Copied from chatgl.js until Task 11 removes the originals.
+// A theme: WebGL's named look for the room.
 import { Type } from '../engine/schema.mjs';
 
 const Hex = (description, examples) => Type.String({ minLength: 7, maxLength: 7, description: description + ' Format #rrggbb.', examples });

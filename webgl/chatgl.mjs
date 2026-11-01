@@ -1,280 +1,32 @@
 /*
- * chatgl.js — Round-table chat effects engine (WebGL2).
+ * chatgl.mjs — the round-table renderer (WebGL2). It draws the stage model; stage-model.mjs and the engine decide what's in it.
  *
  * Shape of the code (functional core, imperative shell):
- *   PURE   schemas · parseMessage · inferEffect · createModel · reduce · livesOf · layout · hitTest · scriptModelAt
- *          Every animation is a function of (model, t). Same actions + same `at` values => same pixels.
+ *   PURE   layout · hitTest · kicksOf · seatGeometry. Every animation is a function of (model, t). Same model => same pixels.
  *   EDGE   createStage(canvas, opts) owns the GL context, the 2D text rasteriser, the clock, rAF and observers.
  *
  * Failure policy: invalid input throws immediately with a readable message; impossible states throw "bug: …".
  */
+import { check } from '../engine/schema.mjs';
+import { ThemeDesign } from './themes.mjs';
+import {
+  activePin, currentTheme, currentTopic, EMOTE_DUR, FADE, FREEZE_S, isAnon, levelKey, levelOfSeat, levelPath, levelRoom, levelView, livesOf,
+  MAX_SEATS, openRooms, own, projectLevel, roomOf, roomTimeline, scoreAt, seatLevel, seatOf, themeOf,
+} from './stage-model.mjs';
+
 (function (root) {
   'use strict';
 
   const VERSION = '0.1.0';
   const TAU = Math.PI * 2;
-  const FADE = 0.9; // seconds every bubble spends fading out before its dieAt
 
   function bug(msg) { throw new Error('bug: this should never happen — ' + msg); }
 
-  // ───────────────────────────── tiny schema kit ─────────────────────────────
-  // TypeBox-flavoured, dependency-free. Each schema carries a description (the "why")
-  // and examples (the "what") so the data contract is documented where it is enforced.
-  const Type = {
-    String: (o) => Object.freeze({ kind: 'string', ...o }),
-    Number: (o) => Object.freeze({ kind: 'number', ...o }),
-    Integer: (o) => Object.freeze({ kind: 'integer', ...o }),
-    Boolean: (o) => Object.freeze({ kind: 'boolean', ...o }),
-    Enum: (values, o) => Object.freeze({ kind: 'enum', values, ...o }),
-    Literal: (value, o) => Object.freeze({ kind: 'literal', value, ...o }),
-    Array: (items, o) => Object.freeze({ kind: 'array', items, ...o }),
-    Object: (props, o) => Object.freeze({ kind: 'object', props, ...o }),
-    Optional: (s) => Object.freeze({ ...s, optional: true }),
-    Nullable: (s) => Object.freeze({ ...s, nullable: true }),
-  };
-  function partial(objSchema) {
-    const props = {};
-    for (const k of Object.keys(objSchema.props)) props[k] = Type.Optional(objSchema.props[k]);
-    return Type.Object(props, { description: 'Any subset of: ' + objSchema.description });
-  }
-  function check(schema, v, path) {
-    const fail = (why) => { throw new Error(`invalid ${path}: ${why}${schema.description ? ' — ' + schema.description : ''}`); };
-    if (v === undefined) { if (schema.optional) return; fail('is required'); }
-    if (v === null) { if (schema.nullable) return; fail('must not be null'); }
-    switch (schema.kind) {
-      case 'string':
-        if (typeof v !== 'string') fail('must be a string');
-        if (schema.minLength !== undefined && v.length < schema.minLength) fail(`must be at least ${schema.minLength} characters`);
-        if (schema.maxLength !== undefined && v.length > schema.maxLength) fail(`must be at most ${schema.maxLength} characters`);
-        return;
-      case 'number':
-      case 'integer':
-        if (typeof v !== 'number' || !Number.isFinite(v)) fail('must be a finite number');
-        if (schema.kind === 'integer' && !Number.isInteger(v)) fail('must be an integer');
-        if (schema.min !== undefined && v < schema.min) fail(`must be ≥ ${schema.min}`);
-        if (schema.max !== undefined && v > schema.max) fail(`must be ≤ ${schema.max}`);
-        return;
-      case 'boolean': if (typeof v !== 'boolean') fail('must be a boolean'); return;
-      case 'enum': if (!schema.values.includes(v)) fail(`must be one of ${schema.values.join(', ')} (got ${JSON.stringify(v)})`); return;
-      case 'literal': if (v !== schema.value) fail(`must be ${JSON.stringify(schema.value)}`); return;
-      case 'array':
-        if (!Array.isArray(v)) fail('must be an array');
-        if (schema.minItems !== undefined && v.length < schema.minItems) fail(`needs at least ${schema.minItems} items`);
-        if (schema.maxItems !== undefined && v.length > schema.maxItems) fail(`allows at most ${schema.maxItems} items`);
-        v.forEach((x, i) => check(schema.items, x, `${path}[${i}]`));
-        return;
-      case 'object': {
-        if (typeof v !== 'object' || Array.isArray(v)) fail('must be an object');
-        for (const k of Object.keys(v)) if (!(k in schema.props)) fail(`has unknown field "${k}"`);
-        for (const k of Object.keys(schema.props)) check(schema.props[k], v[k], `${path}.${k}`);
-        return;
-      }
-      default: bug('unknown schema kind ' + schema.kind);
-    }
-  }
-
-  // ───────────────────────────── schemas ─────────────────────────────
-  const EFFECTS = ['plain', 'whisper', 'shout', 'slam', 'smoke', 'spooky'];
-  const Schemas = {};
-  Schemas.At = Type.Number({ min: 0, description: 'Stage-clock time in seconds at which the action happened. Must never go backwards between actions; because every animation is a pure function of (model, t), replaying the same actions with the same `at` values reproduces the same frames.', examples: [0, 12.75] });
-  Schemas.Level = Type.Nullable(Type.String({ minLength: 1, description: 'Which table: null = the main table, or the id of a maximised room ("r1"). Levels nest — a room maximised inside a maximised room is a deeper level.', examples: [null, 'r1'] }));
-  Schemas.SeatId = Type.String({ minLength: 1, description: 'Seat id, assigned by createModel as "s0".."s7" clockwise from the bottom of the circle.', examples: ['s0', 's3'] });
-  Schemas.MsgId = Type.String({ minLength: 1, description: 'Message id assigned by reduce as "m1", "m2", … in send order (so scripts can refer to earlier messages deterministically).', examples: ['m1', 'm14'] });
-  Schemas.Effect = Type.Enum(['auto', ...EFFECTS], {
-    description: 'Delivery style. "auto" infers from the text: ALL CAPS → shout; ALL CAPS ending "!!" or "." → slam; (in parentheses) or lower-case ending "..."/"…" → whisper; contains 👻 🎃 💀 🦇 🕸 → spooky; contains 💨 or starts with "~" → smoke. Explicit values win. Links, polls and emoji-only messages only accept "auto" or "plain".',
-    examples: ['auto', 'slam'],
-  });
-  Schemas.Target = Type.Nullable(Type.Object({
-    kind: Type.Enum(['seat', 'msg'], { description: 'Focus on a person ("seat") or on an earlier bubble ("msg").', examples: ['seat'] }),
-    id: Type.String({ minLength: 1, description: 'The seat id or message id being focused on.', examples: ['s2', 'm7'] }),
-  }, { description: 'Who/what a message is directed at. null = to the room: the bubble faces the centre. Directed bubbles face their target and draw a flowing thread to it; the target pulses.' }));
-  Schemas.Look = Type.Nullable(Type.Object({
-    font: Type.Enum(['default', 'terminal', 'typewriter', 'script', 'calligraphy', 'serif'], { description: 'Typeface. "default" keeps the delivery style\'s own face (e.g. Anton for shout).', examples: ['script'] }),
-    color: Type.Enum(['default', 'ember', 'gold', 'mint', 'sky', 'violet', 'rose'], { description: 'Text colour. Each has a light-bubble and dark-bubble shade so it stays readable on any style.', examples: ['sky'] }),
-    bold: Type.Boolean({ description: 'Heavier weight (synthesised where the face has no bold).', examples: [false] }),
-    italic: Type.Boolean({ description: 'Slanted text. Styles that are already italic stay italic.', examples: [false] }),
-    strike: Type.Boolean({ description: 'Strikethrough — for "I take that back" messages.', examples: [true] }),
-  }, { description: 'How the words look, layered on top of the delivery effect. null = the effect\'s default look. Applies to text messages and a link\'s comment; polls and emoji-only messages must use null.' }));
-  Schemas.Settings = Type.Object({
-    stacking: Type.Enum(['push', 'orbit', 'replace'], { description: "What a speaker's still-visible bubbles do when they speak again. push: older bubbles slide sideways and back, shrinking and dimming. orbit: older bubbles rotate around the speaker. replace: the older bubble dissolves as the new one lands.", examples: ['push'] }),
-    expiry: Type.Enum(['timer', 'next-speaker', 'both'], { description: 'When a bubble starts to fade. timer: after a reading time based on its length × ttlScale. next-speaker: as soon as someone else speaks (minimum 1.5 s on screen). both: whichever comes first.', examples: ['timer'] }),
-    ttlScale: Type.Number({ min: 0.25, max: 4, description: 'Multiplier on reading time for timer expiry. At 1: text 4.5–12 s, emoji 4.5 s, links 18 s, polls 24 s.', examples: [1, 0.5] }),
-    replyKeepsAlive: Type.Boolean({ description: 'If true, a bubble stays until at least 2.5 s after the latest reply directed at it, so reply threads never point at an empty spot.', examples: [true] }),
-  }, { description: 'Room-wide behaviour. Expiry settings are snapshotted onto each message when it is sent; stacking applies live.' });
-  Schemas.CreateModelOptions = Type.Object({
-    seats: Type.Integer({ min: 2, max: 8, description: 'Number of participants around the circle.', examples: [6] }),
-    seed: Type.Integer({ min: 0, description: 'Seed for every "random" visual choice (tilts, noise offsets, particle spread), so frames are reproducible.', examples: [7] }),
-    settings: Type.Optional(partial(Schemas.Settings)),
-  }, { description: 'Options for createModel.' });
-
-  const Hex = (description, examples) => Type.String({ minLength: 7, maxLength: 7, description: description + ' Format #rrggbb.', examples });
-  const Amount = (description, examples) => Type.Number({ min: 0, max: 1, description: description + ' 0 = least, 1 = most.', examples });
-  // Every effect's settings are always present (a theme switched from ocean to balls keeps its ocean settings for later),
-  // so a theme is complete whichever effect is chosen. Hosts start from a full default set.
-  Schemas.ThemeFx = Type.Object({
-    rain: Type.Object({ amount: Amount('How many raindrops (busier chat adds more).', [0.4]), speed: Amount('How fast they fall.', [0.5]) }, { description: 'Backdrop: rain.' }),
-    sky: Type.Object({ cover: Amount('How cloudy.', [0.5]), speed: Amount('How fast the clouds drift (busier chat speeds them up).', [0.3]) }, { description: 'Backdrop: drifting clouds.' }),
-    sunset: Type.Object({ glow: Amount('How bright the low sun is.', [0.6]) }, { description: 'Backdrop: sunset.' }),
-    balls: Type.Object({
-      count: Type.Integer({ min: 6, max: 36, description: 'How many balls are in the pool.', examples: [24] }),
-      size: Amount('Ball size (about 3–11% of the table across).', [0.5]),
-      bounce: Amount('How lively they are: 0 = heavy and damped, 1 = bouncy, keeps rolling.', [0.5]),
-      colors: Type.Enum(['rainbow', 'accents', 'tones'], { description: 'rainbow = every hue; accents = the theme\'s three accent colours; tones = shades of the table colour.', examples: ['accents'] }),
-    }, { description: 'Circle: a ball pool every message kicks.' }),
-    ocean: Type.Object({ waves: Amount('Wave height.', [0.5]), speed: Amount('How fast the water moves.', [0.5]) }, { description: 'Circle: water that ripples with each message.' }),
-    smoke: Type.Object({ density: Amount('How thick the smoke is.', [0.5]), speed: Amount('How fast it swirls (busier chat churns it more).', [0.4]) }, { description: 'Circle: smoke swirled by messages.' }),
-  }, { description: 'Settings for each effect.' });
-  Schemas.ThemeDesign = Type.Object({
-    name: Type.String({ minLength: 1, maxLength: 40, description: 'What people call this look in the theme list. Themes are independent of topics: any theme can be used with any topic (or none).', examples: ['Sunset ball pool'] }),
-    mood: Type.Enum(['colour', 'rain', 'sky', 'sunset'], { description: 'Ambient backdrop around the table. "colour" is a plain wash of moodColor; rain/sky/sunset animate (rain gets heavier, clouds faster, as the chat gets busier).', examples: ['rain'] }),
-    moodColor: Hex('Background colour; tints every mood.', ['#2B3A55']),
-    table: Type.Enum(['colour', 'felt', 'wood', 'marble', 'photo', 'balls', 'ocean', 'smoke'], { description: 'What fills the chat circle. colour/felt/wood/marble/photo are still surfaces; balls/ocean/smoke react to the conversation — each message kicks the balls, ripples the water or swirls the smoke from the speaker\'s side, harder for slams and softer for whispers.', examples: ['balls'] }),
-    tableColor: Hex('Main colour of the table surface (ball pool floor, water, smoke, felt…).', ['#2F6B4F']),
-    image: Type.Nullable(Type.String({ minLength: 1, description: 'Id of an image registered with stage.setImage(); required when table is "photo", otherwise null.', examples: ['img1'] })),
-    accents: Type.Array(Hex('An accent colour.', ['#F07167']), { minItems: 3, maxItems: 3, description: 'Three accent colours that effects can draw from — the ball pool uses them when its colours are set to "accents". Part of the theme\'s colours, separate from its effects.', examples: [['#F07167', '#5BC0EB', '#F7D94C']] }),
-    fx: Schemas.ThemeFx,
-  }, { description: 'A named look for the room: its colours (background, table, accents) and its effects (the backdrop around the table and what fills the chat circle), with per-effect settings.' });
-  const ActionSchemas = {
-    addSeat: Type.Object({
-      type: Type.Literal('addSeat'), at: Schemas.At,
-      name: Type.String({ minLength: 1, maxLength: 16, description: 'Display name; must be unique in the room (case-insensitive).', examples: ['Iris'] }),
-    }, { description: 'A new participant joins; everyone slides round the ring to make space. Up to 12 seats.' }),
-    addTopic: Type.Object({
-      type: Type.Literal('addTopic'), at: Schemas.At,
-      title: Type.String({ minLength: 1, maxLength: 80, description: 'What the conversation is about; shown at the centre of the table and heading the chat history. Hosts may create one straight from a message, so it can be a sentence.', examples: ['Friday lunch'] }),
-    }, { description: 'Add a topic to the room\'s list (ids "t1", "t2"… in creation order). It does not become current until setTopic. A topic is only a name — the look is a separate theme.' }),
-    addTheme: Type.Object({ type: Type.Literal('addTheme'), at: Schemas.At, theme: Schemas.ThemeDesign }, { description: 'Add a named theme to the room\'s list (ids "th1", "th2"…). It does not show until setTheme.' }),
-    updateTheme: Type.Object({
-      type: Type.Literal('updateTheme'), at: Schemas.At,
-      theme: Type.String({ minLength: 1, description: 'The theme to change.', examples: ['th2'] }),
-      design: Schemas.ThemeDesign,
-    }, { description: 'Replace a theme\'s name, colours and effects. If it is showing, the room changes with it straight away (a reshaped ball pool starts afresh).' }),
-    setTheme: Type.Object({
-      type: Type.Literal('setTheme'), at: Schemas.At,
-      theme: Type.Nullable(Type.String({ minLength: 1, description: 'Theme id, or null for the plain default room.', examples: ['th2'] })),
-    }, { description: 'Dress the room in a theme: it crossfades to the theme\'s mood and table. Independent of the topic. Setting the current theme again is a no-op.' }),
-    addOutcome: Type.Object({
-      type: Type.Literal('addOutcome'), at: Schemas.At,
-      topic: Type.String({ minLength: 1, description: 'The topic it is an outcome of (usually the current one).', examples: ['t1'] }),
-      msg: Schemas.MsgId,
-    }, { description: 'Save a message as an outcome of a topic — a decision, a poll result, a conclusion — in that topic\'s outcomes, separate from the chat history and kept whether or not the chat is on the record. A poll is saved with its result at that moment. A message can be an outcome of a topic once.' }),
-    closePoll: Type.Object({
-      type: Type.Literal('closePoll'), at: Schemas.At, msg: Schemas.MsgId,
-    }, { description: 'Close a poll: voting ends and the bubble fades away (even if pinned or held). Save it as an outcome first to keep its result.' }),
-    recordMsg: Type.Object({
-      type: Type.Literal('recordMsg'), at: Schemas.At, msg: Schemas.MsgId,
-      // why: lets a host put one message "on the record" after the fact (e.g. dragged into the chat), even while off the record
-    }, { description: 'Add a message still on stage to the chat history, filed at the time it was said with the topic and theme of that moment. Refused for a message already in the history or said in a private room.' }),
-    setTopic: Type.Object({
-      type: Type.Literal('setTopic'), at: Schemas.At,
-      topic: Type.Nullable(Type.String({ minLength: 1, description: 'Topic id, or null for no topic.', examples: ['t2'] })),
-    }, { description: 'Make a topic current: its name shows at the centre of the table and heads the history. The look is unaffected (see setTheme). Setting the current topic again is a no-op.' }),
-    record: Type.Object({
-      type: Type.Literal('record'), at: Schemas.At,
-      on: Type.Boolean({ description: 'true = on the record: messages from now on are kept in the history (with the topic at the time). false = off the record.', examples: [true] }),
-    }, { description: 'Go on or off the record. Setting the current state again is a no-op.' }),
-    say: Type.Object({
-      type: Type.Literal('say'), at: Schemas.At, seat: Schemas.SeatId,
-      text: Type.String({ minLength: 1, maxLength: 280, description: 'What was said. A URL turns the bubble into a link card; "/poll Question | A | B" makes a poll; 1–3 emoji alone render as a bare bouncing emoji with a burst.', examples: ['did you hear that? 👻', '/poll Lunch? | Ramen | Tacos'] }),
-      effect: Schemas.Effect, target: Schemas.Target, look: Schemas.Look,
-      volume: Type.Number({ min: 0, max: 1, description: 'How loudly it was said. Scales the bubble (0 → 70%, 0.5 → 100%, 1 → 130%) and, above 0.5, pushes it further from the speaker into the circle — up to about a third of the way to the far side at 1. Below 0.5 the bubble stays tucked by the speaker.', examples: [0.5, 0.9] }),
-    }, { description: 'A participant speaks.' }),
-    vote: Type.Object({
-      type: Type.Literal('vote'), at: Schemas.At, seat: Schemas.SeatId, msg: Schemas.MsgId,
-      option: Type.Integer({ min: 0, max: 3, description: 'Zero-based option index. A seat voting again moves its vote.', examples: [0] }),
-    }, { description: 'A participant votes in a poll bubble.' }),
-    react: Type.Object({
-      type: Type.Literal('react'), at: Schemas.At, seat: Schemas.SeatId, msg: Schemas.MsgId,
-      emoji: Type.String({ minLength: 1, maxLength: 16, description: 'A single emoji grapheme. It flies from the reacting seat to the bubble and is tallied on it.', examples: ['🔥', '👍'] }),
-    }, { description: 'A participant reacts to a bubble with an emoji.' }),
-    pin: Type.Object({ type: Type.Literal('pin'), at: Schemas.At, msg: Schemas.MsgId }, { description: 'Pin a bubble: bookmark it in the pinned list, filed under the topic it was said in. The bubble itself carries on as normal in the chat — it still moves, fades and gets replaced (to keep one in place, hold it). The pinned list keeps it after it has gone.' }),
-    unpin: Type.Object({ type: Type.Literal('unpin'), at: Schemas.At, msg: Schemas.MsgId }, { description: 'Take a bubble off the pinned list.' }),
-    settings: Type.Object({ type: Type.Literal('settings'), at: Schemas.At, settings: partial(Schemas.Settings) }, { description: 'Change room settings from now on.' }),
-    clear: Type.Object({ type: Type.Literal('clear'), at: Schemas.At }, { description: 'Fade out everything said so far, held bubbles included. The pinned list is untouched.' }),
-    moveSeat: Type.Object({ // the move applies at the level the seat is currently at (each level remembers its own seat moves)
-      type: Type.Literal('moveSeat'), at: Schemas.At, seat: Schemas.SeatId,
-      to: Type.Nullable(Type.Object({
-        x: Type.Number({ min: -1.4, max: 1.4, description: 'Horizontal position in units of the ring radius, from the table centre (+ is right). The ring itself is at distance 1.', examples: [0.35] }),
-        y: Type.Number({ min: -1.4, max: 1.4, description: 'Vertical position in ring-radius units from the centre (+ is down).', examples: [-0.2] }),
-      }, { description: 'Where the seat now sits. null = recenter: glide back to its spot on the ring.' })),
-      instant: Type.Boolean({ description: 'true while a drag is in progress (the seat tracks the pointer exactly); false to glide there over 0.4 s.', examples: [true] }),
-    }, { description: 'Move a participant off (or back onto) the ring — e.g. to sit closer to the people you are talking to. Positions are in ring-radius units so they survive resizing.' }),
-    breakout: Type.Object({
-      type: Type.Literal('breakout'), at: Schemas.At,
-      level: Schemas.Level,
-      members: Type.Nullable(Type.Array(Schemas.SeatId, { minItems: 1, maxItems: 12, description: 'Seats in the ad-hoc breakout. Their bubbles face the group\'s own centre; everyone else (seats, bubbles, effects) drops to 20% opacity.', examples: [['s0', 's2']] })),
-      room: Type.Nullable(Type.Object({
-        name: Type.String({ minLength: 1, maxLength: 40, description: 'Room name. Hosts default it to the start time and the members\' initials.', examples: ['17:38 · A·B·D'] }),
-        private: Type.Boolean({ description: 'Private rooms keep their chat out of the recorded history entirely (not merely hidden). Public rooms appear as their own thread lane in the chat history.', examples: [false] }),
-      }, { description: 'Required (non-null) when a breakout starts; must be null when changing members or ending.' })),
-    }, { description: 'Start, change or end (members: null) an ad-hoc breakout room at one level (the main table or a maximised room). Starting one creates a room ("r1", "r2"…) whose messages are tagged with it. Every member must currently be at that level.' }),
-    maximise: Type.Object({
-      type: Type.Literal('maximise'), at: Schemas.At,
-      room: Type.String({ minLength: 1, description: 'The breakout room to open up. It must be the running breakout at a level that is open (the main table or another maximised room) and have at least two members.', examples: ['r1'] }),
-    }, { description: 'Open a breakout into its own full table: its members leave the outer chat and sit round a fresh circle with only each other; what they already said in the breakout comes with them. Everyone outside stays where they were. Rooms nest: a maximised room can hold its own breakouts, which can be maximised in turn.' }),
-    leave: Type.Object({
-      type: Type.Literal('leave'), at: Schemas.At,
-      room: Type.String({ minLength: 1, description: 'A maximised room. It closes along with any rooms maximised inside it.', examples: ['r1'] }),
-    }, { description: 'Close a maximised room: its members return to the level it was opened from, where it carries on as an ordinary breakout (end that separately). Rooms opened inside it close too.' }),
-    hold: Type.Object({
-      type: Type.Literal('hold'), at: Schemas.At, msg: Schemas.MsgId,
-      on: Type.Boolean({ description: 'true = keep this bubble exactly where it is and stop it fading; false = let go (it lingers ~1.5 s, then fades).', examples: [true] }),
-    }, { description: 'Hold a bubble in place: it is not pushed, orbited or replaced by the speaker\'s later messages and never expires until released.' }),
-    rate: Type.Object({
-      type: Type.Literal('rate'), at: Schemas.At, seat: Schemas.SeatId, msg: Schemas.MsgId,
-      dir: Type.Integer({ min: -1, max: 1, description: 'Up (1), down (-1) or withdraw (0) this seat\'s vote. Each seat has one vote per bubble; the score is the sum. Every point grows (or shrinks) the bubble by 14%, from 55% up to 190%.', examples: [1] }),
-    }, { description: 'Reddit-style up/down vote on a bubble, with an arrow animation.' }),
-    launch: Type.Object({
-      type: Type.Literal('launch'), at: Schemas.At, seat: Schemas.SeatId,
-      kind: Type.Enum(['upvote', 'downvote', 'snowball', 'fire', 'bomb'], { description: 'What is slung. On a message: upvote/downvote count as the launcher\'s vote; snowball freezes it for a few seconds (and keeps it from fading); fire burns it up; bomb blows it apart. On a person: upvote → bounce, downvote → shrink, snowball → freeze, fire → on fire, bomb → blow up. A bomb always sets off a chain of fireworks where it lands.', examples: ['snowball'] }),
-      target: Type.Nullable(Type.Object({
-        kind: Type.Enum(['seat', 'msg'], { description: 'Hit a person or a bubble.', examples: ['msg'] }),
-        id: Type.String({ minLength: 1, description: 'Seat or message id.', examples: ['m4'] }),
-      }, { description: 'What the shot will hit, decided when it is released (the host ray-casts the aim). null = a miss that lands at `to`.' })),
-      from: Type.Object({
-        x: Type.Number({ min: -2, max: 2, description: 'Release point, ring-radius units from the table centre.', examples: [0.05] }),
-        y: Type.Number({ min: -2, max: 2, description: 'Release point (y, + is down).', examples: [1.3] }),
-      }, { description: 'Where the slinger let go — the pulled-back token, just behind their seat. The shot flies in a straight line from here, so it matches the aim line the slinger saw. Ignored for anonymous slingers, whose shots start from a seeded point on the ring instead.' }),
-      to: Type.Object({
-        x: Type.Number({ min: -2, max: 2, description: 'Impact point, ring-radius units from the table centre.', examples: [0.2] }),
-        y: Type.Number({ min: -2, max: 2, description: 'Impact point (y, + is down).', examples: [-0.4] }),
-      }, { description: 'Where it lands. For a hit the projectile homes onto the target\'s live position; misses and fireworks use this point.' }),
-      flight: Type.Number({ min: 0.05, max: 4, description: 'Seconds in the air. Its effect lands at at + flight (harder pulls fly faster).', examples: [0.6] }),
-    }, { description: 'Sling something from your seat at a bubble, a person or a spot on the table.' }),
-    emote: Type.Object({
-      type: Type.Literal('emote'), at: Schemas.At, seat: Schemas.SeatId,
-      kind: Type.Enum(['fire', 'shudder', 'bounce', 'blowup', 'inflate', 'shrink', 'blush', 'freeze'], { description: 'A short-lived personal effect played on the seat itself (1.6–3.5 s): fire = flames rise off the avatar; shudder = rapid shiver; bounce = a happy side-to-side hop; freeze = iced over, then cracks free; blowup = swells, pops into shards with a shockwave, then re-forms; inflate = balloons up and deflates; shrink = shrinks away and pops back; blush = rosy cheeks.', examples: ['blush'] }),
-    }, { description: 'Play a temporary effect on a participant\'s avatar. Triggering again restarts it.' }),
-    roomSettings: Type.Object({
-      type: Type.Literal('roomSettings'), at: Schemas.At,
-      room: Type.String({ minLength: 1, description: 'Room id.', examples: ['r1'] }),
-      name: Type.Nullable(Type.String({ minLength: 1, maxLength: 40, description: 'New name, or null to keep it.', examples: ['Lunch plotting'] })),
-      private: Type.Nullable(Type.Boolean({ description: 'New privacy, or null to keep it. Applies to messages sent from now on.', examples: [true] })),
-    }, { description: 'Rename a room or change its privacy.' }),
-    anon: Type.Object({
-      type: Type.Literal('anon'), at: Schemas.At,
-      seat: Type.Nullable(Type.String({ minLength: 1, description: 'The seat hiding its name, or null for the room-wide "everyone is anonymous" switch.', examples: ['s0', null] })),
-      on: Type.Boolean({ description: 'true = messages sent from now on show no sender; false = names return for future messages. Already-sent anonymous messages stay anonymous forever.', examples: [true] }),
-    }, { description: 'Toggle anonymity for one seat or for the whole room. A message is anonymous if, when sent, its seat or the room had it on. Anonymous bubbles float near the centre in neutral grey, with no tail, seat glow, facing or stacking that could identify the sender.' }),
-    caption: Type.Object({ type: Type.Literal('caption'), at: Schemas.At, text: Type.Nullable(Type.String({ maxLength: 60, description: 'Small on-stage label used by demos to name what is being shown. null removes it.', examples: ['stacking · orbit'] })) }, { description: 'Set or clear the stage caption.' }),
-  };
-  Schemas.Actions = ActionSchemas;
-  function checkAction(a) {
-    if (!a || typeof a !== 'object') throw new Error('invalid action: must be an object');
-    const s = ActionSchemas[a.type];
-    if (!s) throw new Error(`invalid action: unknown type ${JSON.stringify(a.type)} (expected ${Object.keys(ActionSchemas).join(', ')})`);
-    check(s, a, `action(${a.type})`);
-  }
-
   // ───────────────────────────── constants ─────────────────────────────
-  const SEAT_NAMES = ['Ada', 'Bo', 'Cam', 'Dee', 'Eli', 'Fen', 'Gus', 'Hal'];
-  const SEAT_COLORS = ['#F2A65A', '#5BC0EB', '#9BC53D', '#F07167', '#C79BF2', '#F7D94C', '#4FD1A5', '#F28AB2', '#8FB8FF', '#E8A0FF', '#B5E36B', '#FFB88A'];
-  const MAX_SEATS = SEAT_COLORS.length;
   // Topic design vocabularies. Order matters: the index is the shader's id.
   const MOODS = ['colour', 'rain', 'sky', 'sunset'];
   const TABLES = ['colour', 'felt', 'wood', 'marble', 'photo', 'balls', 'ocean', 'smoke'];
   const REACTIVE_TABLES = ['balls', 'ocean', 'smoke'];
-  const DEFAULT_SETTINGS = Object.freeze({ stacking: 'push', expiry: 'timer', ttlScale: 1, replyKeepsAlive: true });
   const EFFECT_ID = { plain: 0, whisper: 1, shout: 2, slam: 3, smoke: 4, spooky: 5 };
   const KIND_ID = { text: 0, emoji: 1, link: 2, poll: 2 };
   // Text looks. Fonts are Google Fonts the host page must load; `scale` evens out their visual size.
@@ -319,582 +71,24 @@
   }
   function rgba(hex, a) { const [r, g, b] = hexRgb(hex); return `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${a})`; }
 
-  // ───────────────────────────── text parsing ─────────────────────────────
+  // ───────────────────────────── text ─────────────────────────────
   function graphemes(s) {
     if (typeof Intl === 'undefined' || typeof Intl.Segmenter !== 'function') throw new Error('this browser lacks Intl.Segmenter, which the chat engine needs to split emoji correctly');
     return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s), (x) => x.segment);
   }
-  const URL_RE = /\bhttps?:\/\/[^\s<>"]+/i;
-  const EMOJI_ONLY_RE = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|️|‍|\s)+$/u;
-  function titleFromUrl(u, domain) {
-    const segs = u.pathname.split('/').filter((s) => s.length > 0);
-    if (segs.length === 0) return domain;
-    const last = decodeURIComponent(segs[segs.length - 1]).replace(/\.[a-z0-9]{1,5}$/i, '').replace(/[-_+]+/g, ' ').trim();
-    if (!last) return domain;
-    return last.charAt(0).toUpperCase() + last.slice(1);
-  }
-  /** Pure. Classifies raw text into text | emoji | link | poll. Throws on malformed commands. */
-  function parseMessage(raw) {
-    const text = raw.trim();
-    if (!text) throw new Error('message is empty');
-    if (/^\/poll\b/i.test(text)) {
-      const parts = text.slice(5).split('|').map((s) => s.trim());
-      if (parts.length < 3) throw new Error('a poll needs a question and at least two options, e.g. "/poll Lunch? | Ramen | Tacos"');
-      if (parts.length > 5) throw new Error('polls take at most 4 options');
-      parts.forEach((p, i) => { if (!p) throw new Error(i === 0 ? 'the poll question is empty' : `poll option ${i} is empty`); });
-      return Object.freeze({ kind: 'poll', text: '', link: null, poll: Object.freeze({ question: parts[0], options: Object.freeze(parts.slice(1)) }) });
-    }
-    if (text.startsWith('/')) throw new Error(`unknown command ${text.split(/\s/)[0]} — the only command is /poll`);
-    const m = URL_RE.exec(text);
-    if (m) {
-      let u;
-      try { u = new URL(m[0]); } catch (e) { throw new Error(`"${m[0]}" is not a valid link`); }
-      const domain = u.hostname.replace(/^www\./, '');
-      return Object.freeze({ kind: 'link', text: text.replace(m[0], '').replace(/\s+/g, ' ').trim(), poll: null, link: Object.freeze({ url: m[0], domain, title: titleFromUrl(u, domain) }) });
-    }
-    if (EMOJI_ONLY_RE.test(text)) {
-      const g = graphemes(text.replace(/\s+/g, ''));
-      if (g.length >= 1 && g.length <= 3) return Object.freeze({ kind: 'emoji', text: g.join(''), link: null, poll: null });
-    }
-    return Object.freeze({ kind: 'text', text, link: null, poll: null });
-  }
-  /** Pure. Picks a delivery style from what was typed. */
-  function inferEffect(parsed) {
-    if (parsed.kind !== 'text') return 'plain';
-    const t = parsed.text;
-    if (/👻|🎃|💀|🦇|🕸/u.test(t)) return 'spooky';
-    if (/💨/u.test(t) || t.startsWith('~')) return 'smoke';
-    const letters = t.replace(/[^\p{L}]/gu, '');
-    const upper = letters.replace(/[^\p{Lu}]/gu, '');
-    const caps = letters.length >= 3 && upper.length / letters.length > 0.8;
-    if (caps && /(!{2,}|\.)$/.test(t)) return 'slam';
-    if (caps) return 'shout';
-    if (/^\(.*\)$/s.test(t)) return 'whisper';
-    if (/(\.\.\.|…)$/.test(t) && letters === letters.toLowerCase()) return 'whisper';
-    return 'plain';
-  }
-
-  // ───────────────────────────── model + reduce ─────────────────────────────
-  function createModel(opts) {
-    check(Schemas.CreateModelOptions, opts, 'createModel options');
-    const seats = Object.freeze(Array.from({ length: opts.seats }, (_, i) => Object.freeze({ id: 's' + i, index: i, name: SEAT_NAMES[i], color: SEAT_COLORS[i] })));
-    return Object.freeze({
-      v: 1, seed: opts.seed, seats,
-      settings: Object.freeze({ ...DEFAULT_SETTINGS, ...(opts.settings === undefined ? {} : opts.settings) }),
-      seq: 0, lastAt: 0,
-      messages: Object.freeze([]), pins: Object.freeze([]),
-      votes: Object.freeze({}), reactions: Object.freeze({}),
-      clearedAt: null, caption: null,
-      // Per-level state, keyed 'main' or a room id: each table has its own breakout and its own seat moves.
-      // Read it through levelView(model, level), which projects a level into the flat shape layout draws.
-      levels: Object.freeze({ main: emptyLevel(0) }),
-      zoomLog: Object.freeze([]), // { dir: in|out, room, closed: [room ids], at } — drives the maximise/leave animation
-      anonSeats: Object.freeze([]), anonAll: false,
-      // ring changes animate from the previous seat count
-      seatsChange: Object.freeze({ at: 0, prevCount: opts.seats }),
-      topics: Object.freeze([]), topicLog: Object.freeze([]),
-      themes: Object.freeze([]), themeLog: Object.freeze([]),
-      // each topic's outcomes (durable, never pruned): { id, topic, at, msg: snapshot, room, poll: { counts, total } | null }
-      outcomes: Object.freeze([]),
-      closed: Object.freeze([]), // closed polls: { msg, at }
-      record: Object.freeze({ on: false, at: 0 }), recordLog: Object.freeze([]),
-      // durable (never pruned): what was said on the record, and everything ever pinned
-      history: Object.freeze([]), pinArchive: Object.freeze([]),
-      // breakout rooms, kept after they end so history can show their threads
-      rooms: Object.freeze([]),
-      emotes: Object.freeze([]), // recent personal effects; pruned once they are long over
-      holds: Object.freeze([]), // { msg, at, until|null }
-      ratings: Object.freeze({}), // msgId → [{ seat, dir, at }] (latest per seat counts)
-      shots: Object.freeze([]), // slingshot projectiles (recent only)
-      msgFx: Object.freeze([]), // what shots did to bubbles: { msg, kind: frozen|burn|bomb, at (impact time) }
-    });
-  }
-  const FREEZE_S = 4; // how long a snowballed bubble stays iced
   const FIREWORK = [[1, 0.42, 0.42], [1, 0.8, 0.3], [0.45, 0.85, 1], [0.7, 1, 0.45], [0.95, 0.55, 1], [1, 0.6, 0.85]];
-  const SEAT_HIT = Object.freeze({ upvote: 'bounce', downvote: 'shrink', snowball: 'freeze', fire: 'fire', bomb: 'blowup' });
   const activeHold = (model, id, t) => model.holds.find((h) => h.msg === id && h.at <= t && (h.until === null || h.until > t)) || null;
-  /** Pure. A bubble's vote score at time t (each seat's latest vote at or before t). */
-  function scoreAt(model, id, t) {
-    const rs = model.ratings[id] === undefined ? [] : model.ratings[id];
-    const last = new Map();
-    for (const r of rs) if (r.at <= t) last.set(r.seat, r.dir);
-    let s = 0;
-    for (const d of last.values()) s += d;
-    return s;
-  }
   const scoreScale = (score) => clamp(1 + 0.14 * score, 0.55, 1.9);
-  const EMOTE_DUR = Object.freeze({ fire: 3.5, shudder: 1.6, bounce: 2.2, blowup: 2.4, inflate: 3, shrink: 3, blush: 3, freeze: 3.2 });
-  function roomOf(model, id) { const r = model.rooms.find((x) => x.id === id); if (!r) throw new Error(`no room "${id}"`); return r; }
-  // Room lifecycle log entries: start | members (membership changed) | open (maximised) | close (left) | end.
-  function roomEvent(kind, at, members) { return Object.freeze({ kind, at, members: Object.freeze([...members]) }); }
-  function withLog(r, ev) { return Object.freeze({ ...r, log: Object.freeze([...r.log, ev]) }); }
-  /**
-   * Pure. Every room ever started, as a timeline: when it ran, when it was maximised, who was in it, and its
-   * lifecycle as readable events (joins and leaves are diffed from membership changes). Rooms are tracked whether or
-   * not the chat is on the record, and private rooms included — privacy hides their chat, not that they happened.
-   * end: null while still running. depth: 0 for rooms started at the main table, +1 per nesting.
-   */
-  function roomTimeline(model) {
-    const depthOf = (r) => (r.parent === null ? 0 : 1 + depthOf(roomOf(model, r.parent)));
-    return model.rooms.map((r) => {
-      const events = [];
-      const opened = [];
-      let prev = [];
-      for (const ev of r.log) {
-        if (ev.kind === 'start') events.push({ at: ev.at, kind: 'start', seats: ev.members });
-        else if (ev.kind === 'members') {
-          const joined = ev.members.filter((id) => !prev.includes(id)), left = prev.filter((id) => !ev.members.includes(id));
-          if (joined.length) events.push({ at: ev.at, kind: 'join', seats: Object.freeze(joined) });
-          if (left.length) events.push({ at: ev.at, kind: 'leave', seats: Object.freeze(left) });
-        } else if (ev.kind === 'open') { events.push({ at: ev.at, kind: 'open', seats: ev.members }); opened.push({ from: ev.at, to: null }); }
-        else if (ev.kind === 'close') {
-          events.push({ at: ev.at, kind: 'close', seats: ev.members });
-          const o = opened[opened.length - 1];
-          if (o === undefined || o.to !== null) bug('room closed without being opened: ' + r.id);
-          o.to = ev.at;
-        } else if (ev.kind === 'end') events.push({ at: ev.at, kind: 'end', seats: ev.members });
-        else bug('room log kind ' + ev.kind);
-        prev = ev.members;
-      }
-      const everyone = [];
-      for (const ev of r.log) for (const id of ev.members) if (!everyone.includes(id)) everyone.push(id);
-      return Object.freeze({
-        id: r.id, name: r.name, private: r.private, parent: r.parent, depth: depthOf(r),
-        start: r.startedAt, end: r.endedAt, members: r.members, everyone: Object.freeze(everyone),
-        opened: Object.freeze(opened.map((o) => Object.freeze(o))), events: Object.freeze(events.map((e) => Object.freeze(e))),
-      });
-    });
-  }
-  function emptyLevel(at) { return Object.freeze({ breakout: Object.freeze({ members: null, prev: null, at }), activeRoom: null, seatMoves: Object.freeze({}) }); }
-  const levelKey = (level) => (level === null ? 'main' : level);
-  const openRooms = (model) => new Set(model.rooms.filter((r) => r.open).map((r) => r.id));
-  function levelState(model, key) { const l = model.levels[key]; if (l === undefined) bug('no level state for ' + key); return l; }
-  /** Pure. Which table `seat` sits at: 'main' or the id of the innermost maximised room it belongs to (given the open set). */
-  function levelOfSeat(model, seat, open) {
-    seatOf(model, seat);
-    let key = 'main';
-    for (;;) {
-      const parent = key === 'main' ? null : key;
-      const inner = model.rooms.find((r) => open.has(r.id) && r.parent === parent && r.members.includes(seat));
-      if (inner === undefined) return key;
-      key = inner.id;
-    }
-  }
-  /** Pure. The table a room's chat shows at: the room itself if maximised, else wherever its parent shows. */
-  function levelOfRoom(model, room, open) {
-    if (room === null) return 'main';
-    const r = roomOf(model, room);
-    return open.has(r.id) ? r.id : levelOfRoom(model, r.parent, open);
-  }
-  /** Pure. Room ids from the main table down to `key` (excluding 'main'): the breadcrumb trail. */
-  function levelPath(model, key) {
-    const out = [];
-    for (let k = key; k !== 'main'; k = levelKey(roomOf(model, k).parent)) out.unshift(k);
-    return out;
-  }
-  /** Pure. The room a message from `seat` belongs to right now (null = the main table). */
-  function roomForSeat(model, seat) {
-    const open = openRooms(model);
-    const key = levelOfSeat(model, seat, open);
-    const lv = levelState(model, key);
-    if (lv.activeRoom !== null && !open.has(lv.activeRoom) && roomOf(model, lv.activeRoom).members.includes(seat)) return lv.activeRoom;
-    return key === 'main' ? null : key;
-  }
-  /** Pure. The current topic id (or null) at the end of the model. */
-  function currentTopic(model) { const l = model.topicLog; return l.length === 0 ? null : l[l.length - 1].topic; }
-  /** Pure. The current theme id (or null) at the end of the model. */
-  function currentTheme(model) { const l = model.themeLog; return l.length === 0 ? null : l[l.length - 1].theme; }
-  /** Pure. Validates a theme design beyond its schema and returns it frozen (deeply). */
-  function themeDesign(d) {
-    if (d.table === 'photo' && d.image === null) throw new Error('a photo table needs an image');
-    if (d.table !== 'photo' && d.image !== null) throw new Error('only a photo table takes an image');
-    for (const c of [d.moodColor, d.tableColor, ...d.accents]) if (!/^#[0-9a-f]{6}$/i.test(c)) throw new Error('theme colours must be #rrggbb (got ' + c + ')');
-    const name = d.name.trim();
-    if (!name) throw new Error('a theme needs a name');
-    const fx = Object.freeze(Object.fromEntries(Object.entries(d.fx).map(([k, v]) => [k, Object.freeze({ ...v })])));
-    return Object.freeze({ ...d, name, accents: Object.freeze([...d.accents]), fx });
-  }
-  function themeOf(model, id) { const th = model.themes.find((x) => x.id === id); if (!th) throw new Error(`no theme "${id}"`); return th; }
-  // Pure: what was current at time `at` in a log of { at, [key] } entries (null before the first).
-  function logAt(log, key, at) { let v = null; for (const e of log) { if (e.at > at) break; v = e[key]; } return v; }
-  function topicOf(model, id) { const tp = model.topics.find((x) => x.id === id); if (!tp) throw new Error(`no topic "${id}"`); return tp; }
-  function snapshotMsg(m) {
-    return Object.freeze({ id: m.id, at: m.at, seat: m.seat, anon: m.anon, kind: m.kind, text: m.text, effect: m.effect, look: m.look, link: m.link, poll: m.poll });
-  }
-  /** Pure. Would a message sent by `seat` right now be anonymous? */
-  function isAnon(model, seat) { return model.anonAll || model.anonSeats.includes(seat); }
   const ANON_COLOR = '#9A9AA8';
   const DIM = 0.2; // opacity of everything outside an active breakout
-  function seatOf(model, id) { const s = model.seats.find((x) => x.id === id); if (!s) throw new Error(`no seat "${id}" (this room has ${model.seats.map((x) => x.id).join(', ')})`); return s; }
-  function msgOf(model, id) { const m = model.messages.find((x) => x.id === id); if (!m) throw new Error(`message "${id}" is no longer on stage`); return m; }
-  const activePin = (model, id) => model.pins.find((p) => p.msg === id && p.until === null) || null;
-
-  function baseTtl(m) {
-    if (m.kind === 'poll') return 24;
-    if (m.kind === 'link') return 18;
-    if (m.kind === 'emoji') return 4.5;
-    const k = { plain: 1, whisper: 1, shout: 1, slam: 0.85, smoke: 1.2, spooky: 1.2 }[m.effect];
-    if (k === undefined) bug('no ttl factor for effect ' + m.effect);
-    return clamp(3.5 + m.text.length * 0.06, 4.5, 12) * k;
-  }
-
-  const livesMemo = new WeakMap();
-  /** Pure (memoised by model identity). id → { dieAt, cause } where cause ∈ timer|next|replace|release|clear|closed|thaw|burn|bomb|none. */
-  function livesOf(model) {
-    const hit = livesMemo.get(model);
-    if (hit) return hit;
-    const ms = model.messages;
-    const out = new Map();
-    for (let i = 0; i < ms.length; i++) {
-      const m = ms[i], s = m.settings;
-      let die = Infinity, cause = 'none';
-      if (s.expiry === 'timer' || s.expiry === 'both') { die = m.at + baseTtl(m) * s.ttlScale; cause = 'timer'; }
-      if (s.expiry === 'next-speaker' || s.expiry === 'both') {
-        // An anonymous message always counts as "someone else", so a bubble that refuses to fade can't reveal its sender.
-        const nx = ms.find((o, j) => j > i && o.level === m.level && (o.seat !== m.seat || o.anon || m.anon)); // only someone at the same table
-        if (nx) { const d = Math.max(nx.at, m.at + 1.5) + FADE; if (d < die) { die = d; cause = 'next'; } }
-      }
-      if (s.replyKeepsAlive) {
-        for (let j = i + 1; j < ms.length; j++) {
-          const o = ms[j];
-          if (o.target && o.target.kind === 'msg' && o.target.id === m.id) die = Math.max(die, o.at + 2.5 + FADE);
-        }
-      }
-      // Replace-stacking would link two messages to one sender, so it never involves anonymous messages.
-      const nxSame = m.anon ? undefined : ms.find((o, j) => j > i && o.seat === m.seat && !o.anon && o.level === m.level);
-      if (nxSame && nxSame.settings.stacking === 'replace') { const d = nxSame.at + FADE; if (d < die) { die = d; cause = 'replace'; } }
-      // a hold keeps a bubble alive; once released it lingers ~1.5 s, then fades (pins are bookmarks: they keep nothing alive)
-      const keepers = model.holds.filter((h) => h.msg === m.id);
-      if (keepers.some((p) => p.until === null)) { die = Infinity; cause = 'none'; }
-      else if (keepers.length > 0) { const u = Math.max(...keepers.map((p) => p.until)) + 2.4; if (u > die) { die = u; cause = 'release'; } }
-      if (model.clearedAt !== null && m.at <= model.clearedAt) { const d = model.clearedAt + FADE; if (d < die) { die = d; cause = 'clear'; } }
-      // a closed poll fades now — even pinned or held
-      const cl = model.closed.find((c) => c.msg === m.id);
-      if (cl !== undefined) { const d = cl.at + FADE; if (d < die) { die = d; cause = 'closed'; } }
-      // slingshot hits: a snowball keeps it alive while iced; fire and bombs destroy it — even pinned or held
-      for (const f of model.msgFx) {
-        if (f.msg !== m.id) continue;
-        if (f.kind === 'frozen') { if (die !== Infinity && f.at + FREEZE_S + FADE > die) { die = f.at + FREEZE_S + FADE; cause = 'thaw'; } }
-        else { const d = f.at + 1.1; if (d < die) { die = d; cause = f.kind; } }
-      }
-      out.set(m.id, Object.freeze({ dieAt: die, cause }));
-    }
-    livesMemo.set(model, out);
-    return out;
-  }
-
-  function prune(model, at) {
-    const lives = livesOf(model);
-    const keep = model.messages.filter((m) => lives.get(m.id).dieAt > at - 8);
-    if (keep.length === model.messages.length) return model;
-    const ids = new Set(keep.map((m) => m.id));
-    const pick = (obj) => Object.freeze(Object.fromEntries(Object.entries(obj).filter(([k]) => ids.has(k))));
-    return Object.freeze({ ...model, messages: Object.freeze(keep), pins: model.pins /* bookmarks outlive their bubbles */, holds: Object.freeze(model.holds.filter((h) => ids.has(h.msg))), msgFx: Object.freeze(model.msgFx.filter((f) => ids.has(f.msg))), closed: Object.freeze(model.closed.filter((c) => ids.has(c.msg))), votes: pick(model.votes), reactions: pick(model.reactions), ratings: pick(model.ratings) });
-  }
-
-  /** Pure reducer. Returns a new frozen model or throws a user-readable Error. */
-  function reduce(model, action) {
-    checkAction(action);
-    if (action.at < model.lastAt) throw new Error(`action at ${action.at.toFixed(3)} s is earlier than the previous one (${model.lastAt.toFixed(3)} s); stage time must not go backwards`);
-    const base = { ...model, lastAt: action.at };
-    switch (action.type) {
-      case 'say': {
-        seatOf(model, action.seat);
-        const parsed = parseMessage(action.text);
-        if (parsed.kind !== 'text' && action.effect !== 'auto' && action.effect !== 'plain') {
-          throw new Error(`the ${action.effect} effect works on text messages; this one is a ${parsed.kind} — switch the effect to Auto`);
-        }
-        if (action.look !== null && (parsed.kind === 'poll' || parsed.kind === 'emoji')) {
-          throw new Error(`fonts, colours and bold/italic/strike apply to written messages; this one is ${parsed.kind === 'poll' ? 'a poll' : 'emoji only'} — reset the text look first`);
-        }
-        const target = action.target === undefined ? null : action.target;
-        const open = openRooms(model);
-        const here = levelOfSeat(model, action.seat, open);
-        if (target !== null) {
-          if (target.kind === 'seat') {
-            seatOf(model, target.id); if (target.id === action.seat) throw new Error('a seat cannot direct a message at itself');
-            if (levelOfSeat(model, target.id, open) !== here) throw new Error(`${seatOf(model, target.id).name} is at another table right now`);
-          } else if (target.kind === 'msg') {
-            const tm = msgOf(model, target.id);
-            if (levelOfRoom(model, tm.room, open) !== here) throw new Error('that bubble is at another table');
-            if (!(livesOf(model).get(tm.id).dieAt > action.at)) throw new Error('that bubble has already faded — pick something still on stage');
-          } else bug('target kind ' + target.kind);
-        }
-        const seq = model.seq + 1;
-        const msg = Object.freeze({
-          id: 'm' + seq, seat: action.seat, at: action.at,
-          kind: parsed.kind, text: parsed.text, link: parsed.link, poll: parsed.poll,
-          effect: action.effect === 'auto' ? inferEffect(parsed) : action.effect,
-          target: target === null ? null : Object.freeze({ ...target }),
-          look: action.look === null ? null : Object.freeze({ ...action.look }),
-          anon: isAnon(model, action.seat), // snapshotted: switching anonymity off later never unmasks this
-          room: roomForSeat(model, action.seat),
-          level: here, // the table it was said at (snapshotted): "next speaker" fading only counts the same table
-          volume: action.volume,
-          settings: model.settings,
-          seed: Math.floor(hash01(model.seed, seq) * 1e6),
-        });
-        // Private-room chat is never written to history (not merely hidden), so making the room public later can't expose it.
-        const keep = model.record.on && (msg.room === null || !roomOf(model, msg.room).private);
-        const history = keep
-          ? Object.freeze([...model.history, Object.freeze({ ...snapshotMsg(msg), topic: currentTopic(model), theme: currentTheme(model), room: msg.room })])
-          : model.history;
-        return prune(Object.freeze({ ...base, seq, history, messages: Object.freeze([...model.messages, msg]) }), action.at);
-      }
-      case 'vote': {
-        seatOf(model, action.seat);
-        const m = msgOf(model, action.msg);
-        if (m.kind !== 'poll') throw new Error('only polls can be voted on');
-        if (model.closed.some((c) => c.msg === m.id)) throw new Error('that poll is closed');
-        if (action.option >= m.poll.options.length) throw new Error(`this poll has ${m.poll.options.length} options; got option ${action.option}`);
-        const prev = model.votes[m.id] === undefined ? [] : model.votes[m.id];
-        const next = Object.freeze([...prev.filter((v) => v.seat !== action.seat), Object.freeze({ seat: action.seat, option: action.option, at: action.at })]);
-        return Object.freeze({ ...base, votes: Object.freeze({ ...model.votes, [m.id]: next }) });
-      }
-      case 'react': {
-        seatOf(model, action.seat);
-        const m = msgOf(model, action.msg);
-        const g = graphemes(action.emoji.trim());
-        if (g.length !== 1 || !EMOJI_ONLY_RE.test(g[0])) throw new Error('a reaction must be a single emoji');
-        const prev = model.reactions[m.id] === undefined ? [] : model.reactions[m.id];
-        return Object.freeze({ ...base, reactions: Object.freeze({ ...model.reactions, [m.id]: Object.freeze([...prev, Object.freeze({ seat: action.seat, emoji: g[0], at: action.at })]) }) });
-      }
-      case 'pin': {
-        const m = msgOf(model, action.msg);
-        if (activePin(model, m.id)) throw new Error('that bubble is already pinned');
-        if (!(livesOf(model).get(m.id).dieAt - FADE > action.at)) throw new Error('that bubble is already fading and cannot be pinned');
-        // the archive keeps what was said (and the topic it was said in) for the pinned list, after the bubble has gone
-        const archived = model.pinArchive.some((a) => a.id === m.id);
-        const pinArchive = archived ? model.pinArchive : Object.freeze([...model.pinArchive, Object.freeze({ ...snapshotMsg(m), topic: logAt(model.topicLog, 'topic', m.at), room: m.room, pinnedAt: action.at })]);
-        return Object.freeze({ ...base, pinArchive, pins: Object.freeze([...model.pins, Object.freeze({ msg: m.id, at: action.at, until: null })]) });
-      }
-      case 'unpin': { // works after the bubble has gone too: the pin outlives it
-        const p = activePin(model, action.msg);
-        if (!p) throw new Error('that bubble is not pinned');
-        return Object.freeze({ ...base, pins: Object.freeze(model.pins.map((x) => (x === p ? Object.freeze({ ...x, until: action.at }) : x))) });
-      }
-      case 'settings':
-        return Object.freeze({ ...base, settings: Object.freeze({ ...model.settings, ...action.settings }) });
-      case 'clear':
-        return Object.freeze({
-          ...base, clearedAt: action.at,
-          holds: Object.freeze(model.holds.map((h) => (h.until === null ? Object.freeze({ ...h, until: action.at }) : h))),
-        });
-      case 'moveSeat': {
-        const key = levelOfSeat(model, action.seat, openRooms(model));
-        const lv = levelState(model, key);
-        const prev = lv.seatMoves[action.seat];
-        const from = prev === undefined ? null : prev.to;
-        const mv = Object.freeze({ from, to: action.to === null ? null : Object.freeze({ x: action.to.x, y: action.to.y }), at: action.at, instant: action.instant });
-        return Object.freeze({ ...base, levels: Object.freeze({ ...model.levels, [key]: Object.freeze({ ...lv, seatMoves: Object.freeze({ ...lv.seatMoves, [action.seat]: mv }) }) }) });
-      }
-      case 'breakout': {
-        const open = openRooms(model);
-        const key = levelKey(action.level);
-        if (key !== 'main' && !open.has(roomOf(model, key).id)) throw new Error(`room "${key}" is not open, so it cannot hold a breakout`);
-        const lv = levelState(model, key);
-        if (lv.activeRoom !== null && open.has(lv.activeRoom)) throw new Error(`${roomOf(model, lv.activeRoom).name} is maximised from this table — leave it before starting, changing or ending a breakout here`);
-        if (action.members !== null) {
-          action.members.forEach((id) => { if (levelOfSeat(model, id, open) !== key) throw new Error(`${seatOf(model, id).name} is at another table, so cannot join this breakout`); });
-          if (new Set(action.members).size !== action.members.length) throw new Error('a breakout lists a seat twice');
-        }
-        const members = action.members === null ? null : Object.freeze([...action.members]);
-        const starting = members !== null && lv.activeRoom === null;
-        if (starting && action.room === null) throw new Error('starting a breakout needs room details (name and privacy)');
-        if (!starting && action.room !== null) throw new Error('room details are only given when a breakout starts — use roomSettings to change them');
-        let rooms = model.rooms, activeRoom = lv.activeRoom;
-        if (starting) {
-          const name = action.room.name.trim();
-          if (!name) throw new Error('a room needs a name');
-          const room = Object.freeze({ id: 'r' + (rooms.length + 1), name, private: action.room.private, members, parent: action.level, open: false, startedAt: action.at, endedAt: null, log: Object.freeze([roomEvent('start', action.at, members)]) });
-          rooms = Object.freeze([...rooms, room]); activeRoom = room.id;
-        } else if (members !== null) {
-          rooms = Object.freeze(rooms.map((r) => (r.id === activeRoom ? withLog({ ...r, members }, roomEvent('members', action.at, members)) : r)));
-        } else if (activeRoom !== null) {
-          // Ending a room ends every room still running inside it (a sub-room can't outlive its parent).
-          const doomed = new Set([activeRoom]);
-          for (let grew = true; grew;) { grew = false; for (const x of rooms) if (x.endedAt === null && x.parent !== null && doomed.has(x.parent) && !doomed.has(x.id)) { doomed.add(x.id); grew = true; } }
-          rooms = Object.freeze(rooms.map((r) => (doomed.has(r.id) && r.endedAt === null ? withLog({ ...r, endedAt: action.at }, roomEvent('end', action.at, r.members)) : r)));
-          activeRoom = null;
-          let levels = model.levels;
-          for (const id of doomed) {
-            if (levels[id] === undefined) continue; // never maximised, so it has no table of its own
-            const inner = levels[id];
-            if (inner.activeRoom !== null && doomed.has(inner.activeRoom)) levels = { ...levels, [id]: Object.freeze({ ...inner, activeRoom: null, breakout: Object.freeze({ members: null, prev: inner.breakout.members, at: action.at }) }) };
-          }
-          const nextLv = Object.freeze({ ...lv, activeRoom, breakout: Object.freeze({ members, prev: lv.breakout.members, at: action.at }) });
-          return Object.freeze({ ...base, rooms, levels: Object.freeze({ ...levels, [key]: nextLv }) });
-        }
-        const nextLv = Object.freeze({ ...lv, activeRoom, breakout: Object.freeze({ members, prev: lv.breakout.members, at: action.at }) });
-        return Object.freeze({ ...base, rooms, levels: Object.freeze({ ...model.levels, [key]: nextLv }) });
-      }
-      case 'maximise': {
-        const r = roomOf(model, action.room);
-        const open = openRooms(model);
-        if (open.has(r.id)) throw new Error(`${r.name} is already maximised`);
-        const parentKey = levelKey(r.parent);
-        if (parentKey !== 'main' && !open.has(parentKey)) throw new Error(`${r.name} sits inside a room that is not open`);
-        if (levelState(model, parentKey).activeRoom !== r.id) throw new Error(`${r.name} is not the running breakout at its table`);
-        if (r.members.length < 2) throw new Error('a room needs at least two people to maximise');
-        const levels = model.levels[r.id] === undefined ? Object.freeze({ ...model.levels, [r.id]: emptyLevel(action.at) }) : model.levels;
-        return Object.freeze({
-          ...base, levels,
-          rooms: Object.freeze(model.rooms.map((x) => (x.id === r.id ? withLog({ ...x, open: true }, roomEvent('open', action.at, x.members)) : x))),
-          zoomLog: Object.freeze([...model.zoomLog.slice(-15), Object.freeze({ dir: 'in', room: r.id, closed: Object.freeze([]), at: action.at })]),
-        });
-      }
-      case 'leave': {
-        const r = roomOf(model, action.room);
-        const open = openRooms(model);
-        if (!open.has(r.id)) throw new Error(`${r.name} is not maximised`);
-        const under = (x) => x.parent !== null && (x.parent === r.id || under(roomOf(model, x.parent)));
-        const closed = model.rooms.filter((x) => open.has(x.id) && (x.id === r.id || under(x))).map((x) => x.id);
-        return Object.freeze({
-          ...base,
-          rooms: Object.freeze(model.rooms.map((x) => (closed.includes(x.id) ? withLog({ ...x, open: false }, roomEvent('close', action.at, x.members)) : x))),
-          zoomLog: Object.freeze([...model.zoomLog.slice(-15), Object.freeze({ dir: 'out', room: r.id, closed: Object.freeze(closed), at: action.at })]),
-        });
-      }
-      case 'hold': {
-        const m = msgOf(model, action.msg);
-        const cur = model.holds.find((h) => h.msg === m.id && h.until === null) || null;
-        if (action.on) {
-          if (cur) throw new Error('that bubble is already held');
-          if (!(livesOf(model).get(m.id).dieAt - FADE > action.at)) throw new Error('that bubble is already fading and cannot be held');
-          return Object.freeze({ ...base, holds: Object.freeze([...model.holds, Object.freeze({ msg: m.id, at: action.at, until: null })]) });
-        }
-        if (!cur) throw new Error('that bubble is not held');
-        return Object.freeze({ ...base, holds: Object.freeze(model.holds.map((h) => (h === cur ? Object.freeze({ ...h, until: action.at }) : h))) });
-      }
-      case 'rate': {
-        seatOf(model, action.seat);
-        const m = msgOf(model, action.msg);
-        const prev = model.ratings[m.id] === undefined ? [] : model.ratings[m.id];
-        return Object.freeze({ ...base, ratings: Object.freeze({ ...model.ratings, [m.id]: Object.freeze([...prev, Object.freeze({ seat: action.seat, dir: action.dir, at: action.at })]) }) });
-      }
-      case 'launch': {
-        const open = openRooms(model);
-        const here = levelOfSeat(model, action.seat, open);
-        const T = action.at + action.flight; // when it lands
-        const tg = action.target;
-        let next = { ...base };
-        if (tg !== null && tg.kind === 'seat') {
-          seatOf(model, tg.id);
-          if (tg.id === action.seat) throw new Error('you cannot hit yourself');
-          if (levelOfSeat(model, tg.id, open) !== here) throw new Error(`${seatOf(model, tg.id).name} is at another table`);
-          const recent = model.emotes.filter((e) => e.at + EMOTE_DUR[e.kind] > action.at - 1);
-          next.emotes = Object.freeze([...recent, Object.freeze({ seat: tg.id, kind: SEAT_HIT[action.kind], at: T })]);
-        } else if (tg !== null && tg.kind === 'msg') {
-          const m = msgOf(model, tg.id);
-          if (levelOfRoom(model, m.room, open) !== here) throw new Error('that bubble is at another table');
-          if (!(livesOf(model).get(m.id).dieAt > T)) throw new Error('that bubble will have gone before the shot lands');
-          if (action.kind === 'upvote' || action.kind === 'downvote') {
-            const prev = model.ratings[m.id] === undefined ? [] : model.ratings[m.id];
-            next.ratings = Object.freeze({ ...model.ratings, [m.id]: Object.freeze([...prev, Object.freeze({ seat: action.seat, dir: action.kind === 'upvote' ? 1 : -1, at: T })]) });
-          } else {
-            const fx = action.kind === 'snowball' ? 'frozen' : action.kind === 'fire' ? 'burn' : 'bomb';
-            next.msgFx = Object.freeze([...model.msgFx, Object.freeze({ msg: m.id, kind: fx, at: T })]);
-          }
-        } else if (tg !== null) bug('target kind ' + tg.kind);
-        const shot = Object.freeze({ seat: action.seat, kind: action.kind, target: tg === null ? null : Object.freeze({ ...tg }), from: Object.freeze({ ...action.from }), to: Object.freeze({ ...action.to }), at: action.at, flight: action.flight, level: here, anon: isAnon(model, action.seat), seed: Math.floor(hash01(model.seed, Math.round(action.at * 1000)) * 1e6) });
-        next.shots = Object.freeze([...model.shots.filter((s) => s.at + s.flight > action.at - 8), shot]);
-        return Object.freeze(next);
-      }
-      case 'emote': {
-        seatOf(model, action.seat);
-        const recent = model.emotes.filter((e) => e.at + EMOTE_DUR[e.kind] > action.at - 1);
-        return Object.freeze({ ...base, emotes: Object.freeze([...recent, Object.freeze({ seat: action.seat, kind: action.kind, at: action.at })]) });
-      }
-      case 'roomSettings': {
-        const r = roomOf(model, action.room);
-        const name = action.name === null ? r.name : action.name.trim();
-        if (!name) throw new Error('a room needs a name');
-        const next = Object.freeze({ ...r, name, private: action.private === null ? r.private : action.private });
-        return Object.freeze({ ...base, rooms: Object.freeze(model.rooms.map((x) => (x.id === r.id ? next : x))) });
-      }
-      case 'anon': {
-        if (action.seat === null) return Object.freeze({ ...base, anonAll: action.on });
-        seatOf(model, action.seat);
-        const rest = model.anonSeats.filter((id) => id !== action.seat);
-        return Object.freeze({ ...base, anonSeats: Object.freeze(action.on ? [...rest, action.seat] : rest) });
-      }
-      case 'addSeat': {
-        const n = model.seats.length;
-        if (n >= MAX_SEATS) throw new Error(`the table seats at most ${MAX_SEATS} people`);
-        const name = action.name.trim();
-        if (!name) throw new Error('a participant needs a name');
-        if (model.seats.some((s) => s.name.toLowerCase() === name.toLowerCase())) throw new Error(`there is already someone called ${name}`);
-        const seat = Object.freeze({ id: 's' + n, index: n, name, color: SEAT_COLORS[n] });
-        return Object.freeze({ ...base, seats: Object.freeze([...model.seats, seat]), seatsChange: Object.freeze({ at: action.at, prevCount: n }) });
-      }
-      case 'addTopic': {
-        const title = action.title.trim().replace(/\s+/g, ' ');
-        if (!title) throw new Error('a topic needs a title');
-        const topic = Object.freeze({ id: 't' + (model.topics.length + 1), title, createdAt: action.at });
-        return Object.freeze({ ...base, topics: Object.freeze([...model.topics, topic]) });
-      }
-      case 'addTheme': {
-        const theme = Object.freeze({ id: 'th' + (model.themes.length + 1), ...themeDesign(action.theme), createdAt: action.at, editedAt: action.at });
-        return Object.freeze({ ...base, themes: Object.freeze([...model.themes, theme]) });
-      }
-      case 'updateTheme': {
-        const old = themeOf(model, action.theme);
-        const theme = Object.freeze({ ...old, ...themeDesign(action.design), editedAt: action.at });
-        return Object.freeze({ ...base, themes: Object.freeze(model.themes.map((x) => (x.id === old.id ? theme : x))) });
-      }
-      case 'setTheme': {
-        if (action.theme !== null) themeOf(model, action.theme);
-        if (currentTheme(model) === action.theme) return Object.freeze(base);
-        return Object.freeze({ ...base, themeLog: Object.freeze([...model.themeLog, Object.freeze({ theme: action.theme, at: action.at })]) });
-      }
-      case 'addOutcome': {
-        const tp = topicOf(model, action.topic);
-        const m = msgOf(model, action.msg);
-        if (model.outcomes.some((x) => x.topic === tp.id && x.msg.id === m.id)) throw new Error(`that's already an outcome of “${tp.title}”`);
-        const poll = m.kind === 'poll' ? Object.freeze(pollCounts(model, m)) : null;
-        const entry = Object.freeze({ id: 'oc' + (model.outcomes.length + 1), topic: tp.id, at: action.at, msg: snapshotMsg(m), room: m.room, poll });
-        return Object.freeze({ ...base, outcomes: Object.freeze([...model.outcomes, entry]) });
-      }
-      case 'closePoll': {
-        const m = msgOf(model, action.msg);
-        if (m.kind !== 'poll') throw new Error('only polls can be closed');
-        if (model.closed.some((c) => c.msg === m.id)) throw new Error('that poll is already closed');
-        if (!(livesOf(model).get(m.id).dieAt > action.at)) throw new Error('that poll has already faded');
-        return Object.freeze({ ...base, closed: Object.freeze([...model.closed, Object.freeze({ msg: m.id, at: action.at })]) });
-      }
-      case 'recordMsg': {
-        const m = msgOf(model, action.msg);
-        if (model.history.some((h) => h.id === m.id)) throw new Error('that message is already in the chat history');
-        if (m.room !== null && roomOf(model, m.room).private) throw new Error('that was said in a private room, so it can\'t go on the record');
-        const entry = Object.freeze({ ...snapshotMsg(m), topic: logAt(model.topicLog, 'topic', m.at), theme: logAt(model.themeLog, 'theme', m.at), room: m.room });
-        const k = model.history.findIndex((h) => h.at > m.at);
-        const history = k === -1 ? [...model.history, entry] : [...model.history.slice(0, k), entry, ...model.history.slice(k)];
-        return Object.freeze({ ...base, history: Object.freeze(history) });
-      }
-      case 'setTopic': {
-        if (action.topic !== null) topicOf(model, action.topic);
-        if (currentTopic(model) === action.topic) return Object.freeze(base);
-        return Object.freeze({ ...base, topicLog: Object.freeze([...model.topicLog, Object.freeze({ topic: action.topic, at: action.at })]) });
-      }
-      case 'record': {
-        if (model.record.on === action.on) return Object.freeze(base);
-        const rec = Object.freeze({ on: action.on, at: action.at });
-        return Object.freeze({ ...base, record: rec, recordLog: Object.freeze([...model.recordLog, rec]) });
-      }
-      case 'caption':
-        return Object.freeze({ ...base, caption: action.text === null ? null : Object.freeze({ text: action.text, at: action.at }) });
-      default: bug('unhandled action ' + action.type);
-    }
-  }
-
   // ───────────────────────────── text specs (pure) ─────────────────────────────
   function pollCounts(model, m) {
-    const vs = model.votes[m.id] === undefined ? [] : model.votes[m.id];
+    const vs = own(model.votes, m.id) ?? [];
     const counts = m.poll.options.map((_, i) => vs.filter((v) => v.option === i).length);
     return { counts, total: vs.length };
   }
   function reactionSummary(model, m) {
-    const rs = model.reactions[m.id] === undefined ? [] : model.reactions[m.id];
+    const rs = own(model.reactions, m.id) ?? [];
     const order = [];
     const counts = new Map();
     for (const r of rs) { if (!counts.has(r.emoji)) order.push(r.emoji); counts.set(r.emoji, (counts.get(r.emoji) || 0) + 1); }
@@ -902,7 +96,7 @@
   }
   function textSpec(model, m, compact, t) {
     const seat = seatOf(model, m.seat);
-    const visibleReactions = reactionSummary({ reactions: { [m.id]: (model.reactions[m.id] || []).filter((r) => r.at + 0.55 <= t) } }, m);
+    const visibleReactions = reactionSummary({ reactions: { [m.id]: (own(model.reactions, m.id) ?? []).filter((r) => r.at + 0.55 <= t) } }, m);
     const spec = { kind: m.kind, effect: m.effect, text: m.text, look: m.look, color: m.anon ? ANON_COLOR : seat.color, reactions: visibleReactions, compact, pinned: !!activePin(model, m.id) };
     if (m.kind === 'link') spec.link = m.link;
     if (m.kind === 'poll') { const c = pollCounts(model, m); spec.poll = { question: m.poll.question, options: m.poll.options, counts: c.counts, total: c.total }; }
@@ -1099,7 +293,7 @@
       if (m.anon) { const a = hash01(m.seed, 91) * TAU; u = { x: Math.cos(a), y: Math.sin(a) }; }
       else u = seatUnit(m.seat);
       out.push({ at: m.at + (m.effect === 'slam' ? 0.18 : 0), x: u.x * TABLE_R, y: u.y * TABLE_R, s });
-      for (const r of model.reactions[m.id] === undefined ? [] : model.reactions[m.id]) {
+      for (const r of own(model.reactions, m.id) ?? []) {
         const ru = seatUnit(r.seat);
         out.push({ at: r.at + 0.55, x: ru.x * TABLE_R, y: ru.y * TABLE_R, s: 0.5 });
       }
@@ -1210,7 +404,7 @@
       const a = lerp(aOld, aNew, kRing);
       seatPop.set(s.id, i < sc.prevCount ? 1 : easeOutBack(kRing));
       const ring = { x: Math.cos(a), y: Math.sin(a) };
-      const mv = model.seatMoves[s.id];
+      const mv = own(model.seatMoves, s.id);
       let u = ring;
       if (mv !== undefined) {
         const from = mv.from === null ? ring : mv.from, to = mv.to === null ? ring : mv.to;
@@ -1221,47 +415,6 @@
     });
     return { cx, cy, R, seatR, seatPos, seatPop };
   }
-
-  // ───────────────────────────── levels: maximised rooms as their own tables ─────────────────────────────
-  const viewMemo = new WeakMap();
-  /**
-   * Pure (memoised by model identity). One table projected into the flat shape layout draws: only the seats sitting
-   * there (evenly spaced round a fresh ring), only the chat that belongs there, and that table's own breakout and seat
-   * moves. `open` is the set of maximised rooms to assume (the current one, or the one before a zoom for animation).
-   */
-  function projectLevel(model, key, open) {
-    const memoKey = key + '|' + [...open].sort().join(',');
-    let per = viewMemo.get(model);
-    if (per === undefined) { per = new Map(); viewMemo.set(model, per); }
-    const hit = per.get(memoKey);
-    if (hit !== undefined) return hit;
-    if (key !== 'main' && !open.has(key)) bug('projecting a room that is not open: ' + key);
-    const lv = levelState(model, key);
-    const seatIds = new Set(model.seats.filter((x) => levelOfSeat(model, x.id, open) === key).map((x) => x.id));
-    const seats = model.seats.filter((x) => seatIds.has(x.id));
-    const messages = model.messages.filter((m) => seatIds.has(m.seat) && levelOfRoom(model, m.room, open) === key);
-    const ids = new Set(messages.map((m) => m.id));
-    // A breakout that has been maximised from here has taken its members away, so this table shows no breakout.
-    const arOpen = lv.activeRoom !== null && open.has(lv.activeRoom);
-    const proj = Object.freeze({
-      ...model, level: key,
-      seats: Object.freeze(seats), messages: Object.freeze(messages),
-      reactions: Object.freeze(Object.fromEntries(Object.entries(model.reactions).filter(([id]) => ids.has(id)).map(([id, rs]) => [id, Object.freeze(rs.filter((x) => seatIds.has(x.seat)))]))),
-      emotes: Object.freeze(model.emotes.filter((e) => seatIds.has(e.seat))),
-      shots: Object.freeze(model.shots.filter((sh) => sh.level === key)),
-      seatMoves: lv.seatMoves,
-      breakout: arOpen ? Object.freeze({ members: null, prev: null, at: 0 }) : lv.breakout,
-      activeRoom: arOpen ? null : lv.activeRoom,
-      seatsChange: seats.length === model.seats.length ? model.seatsChange : Object.freeze({ at: 0, prevCount: seats.length }),
-    });
-    livesMemo.set(proj, livesOf(model)); // lives are decided on the whole room, never re-derived per table
-    per.set(memoKey, proj);
-    return proj;
-  }
-  /** Pure. The table `level` (null = main, or a maximised room id) as it stands now, in layout's flat shape. */
-  function levelView(model, level) { return projectLevel(model, levelKey(level), openRooms(model)); }
-  /** Pure. The table `seat` is at now: null for the main table, else a maximised room id. */
-  function seatLevel(model, seat) { const k = levelOfSeat(model, seat, openRooms(model)); return k === 'main' ? null : k; }
 
   const ZOOM_S = 1.1; // maximise / leave animation length
   function zoomFor(model, me, t) {
@@ -1396,7 +549,7 @@
       // volume: 0 → 70% size, tucked by the speaker; 0.5 → as-is; 1 → 130% size and ~0.36R further into the circle
       const vol = { scale: 0.7 + 0.6 * m.volume, reach: Math.max(0, m.volume - 0.5) * 2 * 0.36 };
       // votes: the bubble eases (with an overshoot) from its old score size to its new one, popping up or squishing down
-      const rated = (model.ratings[m.id] === undefined ? [] : model.ratings[m.id]).filter((r) => r.at <= t);
+      const rated = (own(model.ratings, m.id) ?? []).filter((r) => r.at <= t);
       if (rated.length > 0) {
         const last = rated[rated.length - 1];
         const k = clamp01((t - last.at) / 0.45);
@@ -1410,8 +563,7 @@
         // no seat glow or facing — position must not hint at who said it.
         const c = roomFocusFor(m.seat);
         // golden-angle spiral by send order keeps consecutive anonymous bubbles apart
-        const n = parseInt(m.id.slice(1), 10);
-        if (!Number.isInteger(n)) bug('message id without a sequence number: ' + m.id);
+        const n = m.sendIndex;
         const ang = n * 2.39996 + hash01(m.seed, 77) * 0.3 + Math.sin(t * 0.25 + (m.seed % 97)) * 0.06;
         const rad = R * (n % 2 === 0 ? 0.3 : 0.46);
         pose = { x: c.x + Math.cos(ang) * rad, y: c.y + Math.sin(ang) * rad, scale: vol.scale, alpha: 1 };
@@ -1493,7 +645,7 @@
       for (const r of rated) { // vote arrows: up floats off the top in orange, down sinks off the bottom in blue
         const tau = t - r.at;
         if (r.dir === 0 || tau >= 0.9) continue;
-        const off = (hash01(m.seed, r.seat.charCodeAt(1)) - 0.5) * half[0] * scale;
+        const off = (hash01(m.seed, strHash(r.seat)) - 0.5) * half[0] * scale;
         const e = easeOutCubic(tau / 0.9);
         particles.push({
           mode: 4, x: x + off, y: r.dir > 0 ? y - half[1] * scale - 8 - e * 54 : y + half[1] * scale + 8 + e * 46,
@@ -1532,7 +684,7 @@
           particles.push({ mode: 2, x: x + Math.sin(ph * 9 + i * 2) * half[0] * scale, y: y + half[1] * scale - ph * 90, size: 10 + ph * 18, rot: 0, alpha: (1 - ph) * 0.35 * alpha, color: [0.45, 1, 0.4] });
         }
       }
-      const rs = model.reactions[m.id] === undefined ? [] : model.reactions[m.id];
+      const rs = own(model.reactions, m.id) ?? [];
       for (const r of rs) {
         const tau = t - r.at;
         if (tau < 0 || tau > 1.3) continue;
@@ -1737,112 +889,6 @@
     for (const s of frame.seats) if (Math.hypot(x - s.x, y - s.y) <= s.r + 10) return { kind: 'seat', seat: s.id };
     return null;
   }
-
-  // ───────────────────────────── scripted studies (pure) ─────────────────────────────
-  Schemas.Study = Type.Object({
-    name: Type.String({ minLength: 1, description: 'Human name of the study.', examples: ['Atmosphere'] }),
-    seats: Type.Integer({ min: 2, max: 8, description: 'Participants in the loop.', examples: [4] }),
-    seed: Type.Integer({ min: 0, description: 'Visual seed.', examples: [3] }),
-    period: Type.Number({ min: 2, description: 'Loop length in seconds; the script restarts from an empty room.', examples: [16] }),
-    settings: partial(Schemas.Settings),
-    steps: Type.Array(Type.Object({
-      t: Type.Number({ min: 0, description: 'Seconds into the loop. Steps must be sorted by t.', examples: [0.3] }),
-      action: Type.Object({}, { description: 'An action without `at` (filled from t).' }),
-    }, { description: 'One scripted action.' }), { minItems: 1, description: 'The scripted timeline.' }),
-  }, { description: 'A looping, deterministic demo timeline.' });
-  function checkStudy(st) {
-    // Steps' actions are validated by reduce; only check the envelope here.
-    const env = { ...st, steps: st.steps.map((s) => ({ t: s.t, action: {} })) };
-    check(Schemas.Study, env, 'study');
-    for (let i = 1; i < st.steps.length; i++) if (st.steps[i].t < st.steps[i - 1].t) throw new Error(`study "${st.name}": step ${i} is earlier than step ${i - 1}`);
-    const last = st.steps[st.steps.length - 1].t;
-    if (last >= st.period) throw new Error(`study "${st.name}": last step at ${last}s is outside the ${st.period}s loop`);
-    scriptModelAt(st, st.period - 1e-6); // replay once so script errors surface at mount, not mid-loop
-  }
-  /** Pure. Model after applying every step with t ≤ tau. */
-  function scriptModelAt(st, tau) {
-    let m = createModel({ seats: st.seats, seed: st.seed, settings: st.settings });
-    for (const s of st.steps) {
-      if (s.t > tau) break;
-      try { m = reduce(m, { ...s.action, at: s.t }); }
-      catch (e) { throw new Error(`study "${st.name}" step at ${s.t}s: ${e.message}`); }
-    }
-    return m;
-  }
-  const say = (seat, text, effect, target) => ({ type: 'say', seat, text, effect, target, look: null, volume: 0.5 });
-  const toSeat = (id) => ({ kind: 'seat', id });
-  const toMsg = (id) => ({ kind: 'msg', id });
-  const studies = Object.freeze({
-    atmosphere: { name: 'Atmosphere', seats: 4, seed: 11, period: 16, settings: { ttlScale: 1.4 }, steps: [
-      { t: 0.3, action: say('s0', 'the fog is rolling in again 💨', 'auto', null) },
-      { t: 2.4, action: say('s1', 'did you hear that? 👻', 'auto', null) },
-      { t: 4.6, action: say('s2', '(it came from the cellar)', 'auto', toMsg('m2')) },
-      { t: 6.8, action: say('s3', 'it is right behind you 💀', 'auto', toSeat('s2')) },
-      { t: 9.2, action: say('s0', '~ just the radiator, probably', 'auto', toMsg('m4')) },
-      { t: 14.4, action: { type: 'clear' } },
-    ] },
-    volume: { name: 'Volume', seats: 4, seed: 5, period: 14, settings: { ttlScale: 1.2 }, steps: [
-      { t: 0.3, action: say('s0', 'psst… are you awake?', 'whisper', null) },
-      { t: 1.9, action: say('s1', 'yeah, what is up?', 'auto', toSeat('s0')) },
-      { t: 3.4, action: say('s0', 'THE DEPLOY IS ON FIRE', 'auto', null) },
-      { t: 5.0, action: say('s2', 'NOT IT!!', 'auto', null) },
-      { t: 6.6, action: say('s3', 'STOP.', 'auto', toMsg('m4')) },
-      { t: 8.4, action: say('s1', '(it was me)', 'auto', null) },
-      { t: 12.6, action: { type: 'clear' } },
-    ] },
-    emoji: { name: 'Emoji', seats: 4, seed: 23, period: 13, settings: { ttlScale: 1.6 }, steps: [
-      { t: 0.3, action: say('s0', 'karaoke tonight, who is in?', 'auto', null) },
-      { t: 1.5, action: say('s1', '🎤', 'auto', null) },
-      { t: 2.4, action: { type: 'react', seat: 's2', msg: 'm1', emoji: '🔥' } },
-      { t: 2.8, action: { type: 'react', seat: 's3', msg: 'm1', emoji: '🔥' } },
-      { t: 3.1, action: { type: 'react', seat: 's1', msg: 'm1', emoji: '😂' } },
-      { t: 4.2, action: say('s2', '🎉🎉🎉', 'auto', null) },
-      { t: 5.8, action: say('s3', 'only if I pick the first song', 'auto', toMsg('m1')) },
-      { t: 7.0, action: { type: 'react', seat: 's0', msg: 'm4', emoji: '👍' } },
-      { t: 7.3, action: { type: 'react', seat: 's1', msg: 'm4', emoji: '👍' } },
-      { t: 7.6, action: { type: 'react', seat: 's2', msg: 'm4', emoji: '😮' } },
-      { t: 8.6, action: say('s0', '🔥', 'auto', toSeat('s3')) },
-      { t: 11.6, action: { type: 'clear' } },
-    ] },
-    directed: { name: 'Directed', seats: 5, seed: 41, period: 16, settings: { ttlScale: 1.5 }, steps: [
-      { t: 0.3, action: say('s0', 'so… who broke the build?', 'auto', null) },
-      { t: 1.9, action: say('s1', 'Cam pushed last', 'auto', toSeat('s2')) },
-      { t: 3.5, action: say('s2', 'I only touched the docs!', 'auto', toMsg('m2')) },
-      { t: 5.1, action: say('s3', 'CI says Friday, 4:59pm', 'auto', toMsg('m1')) },
-      { t: 6.8, action: say('s4', 'ah. that is a red flag', 'auto', toSeat('s3')) },
-      { t: 8.6, action: say('s0', 'I deployed at 4:58', 'whisper', toMsg('m4')) },
-      { t: 14.4, action: { type: 'clear' } },
-    ] },
-    stacking: { name: 'Stacking', seats: 3, seed: 17, period: 24, settings: { ttlScale: 2 }, steps: [].concat(...['push', 'orbit', 'replace'].map((mode, i) => {
-      const o = i * 8;
-      return [
-        { t: o + 0.0, action: { type: 'settings', settings: { stacking: mode } } },
-        { t: o + 0.0, action: { type: 'caption', text: 'stacking · ' + mode } },
-        { t: o + 0.4, action: say('s0', 'first thought', 'auto', null) },
-        { t: o + 1.4, action: say('s0', 'second thought', 'auto', null) },
-        { t: o + 2.4, action: say('s0', 'actually, a third', 'auto', null) },
-        { t: o + 3.6, action: say('s1', 'take your time', 'auto', toSeat('s0')) },
-        { t: o + 4.6, action: say('s0', 'ok. final answer.', 'auto', null) },
-        { t: o + 7.0, action: { type: 'clear' } },
-      ];
-    })) },
-    practical: { name: 'Practical', seats: 4, seed: 29, period: 22, settings: {}, steps: [
-      { t: 0.3, action: say('s0', '/poll Friday lunch? | Ramen | Tacos | Salad bar', 'auto', null) },
-      { t: 1.7, action: { type: 'vote', seat: 's1', msg: 'm1', option: 0 } },
-      { t: 2.2, action: { type: 'vote', seat: 's2', msg: 'm1', option: 1 } },
-      { t: 2.7, action: { type: 'vote', seat: 's3', msg: 'm1', option: 0 } },
-      { t: 3.6, action: say('s1', 'menu for the ramen place https://example.com/menus/ramen-friday', 'auto', null) },
-      { t: 5.6, action: { type: 'pin', msg: 'm1' } },
-      { t: 5.8, action: { type: 'hold', msg: 'm1', on: true } },
-      { t: 6.4, action: { type: 'pin', msg: 'm2' } },
-      { t: 7.6, action: say('s2', 'pinned both, holding the poll. vote by noon', 'auto', null) },
-      { t: 8.6, action: { type: 'vote', seat: 's0', msg: 'm1', option: 0 } },
-      { t: 9.6, action: say('s3', 'ramen it is 🍜', 'auto', toMsg('m1')) },
-      { t: 10.6, action: { type: 'react', seat: 's2', msg: 'm4', emoji: '🎉' } },
-      { t: 17.5, action: { type: 'hold', msg: 'm1', on: false } },
-      { t: 20.6, action: { type: 'clear' } },
-    ] },
-  });
 
   // ═════════════════════════════ EDGE: text rasteriser ═════════════════════════════
   const F_SANS = '"Instrument Sans", system-ui, sans-serif';
@@ -2152,7 +1198,7 @@ uniform vec2 uHullC; uniform vec2 uHullP[12]; uniform int uHullN; uniform float 
 // topic layer: 0 = the default room; moods 1 colour 2 rain 3 sky 4 sunset; tables 1 colour 2 felt 3 wood 4 marble 5 photo 6 balls 7 ocean 8 smoke
 uniform int uMood, uTable; uniform vec3 uMoodColor, uTableColor; uniform sampler2D uImage; uniform float uLayerAlpha, uActivity;
 uniform vec3 uBalls[36]; uniform int uBallN; uniform vec4 uImp[8]; uniform int uImpN;
-// per-effect theme settings (see Schemas.ThemeFx): backdrop x/y, circle x..w; three accent colours
+// per-effect theme settings (see ThemeFx in themes.mjs): backdrop x/y, circle x..w; three accent colours
 uniform vec2 uMoodFx; uniform vec4 uTableFx; uniform vec3 uAccent[3];
 ${GLSL_NOISE}
 float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 pa=p-a, ba=b-a; float h=clamp(dot(pa,ba)/max(dot(ba,ba),1e-4),0.,1.); return length(pa-ba*h); }
@@ -2676,16 +1722,14 @@ void main(){
   // ═════════════════════════════ EDGE: stage factory ═════════════════════════════
   /**
    * Mounts a fully-running stage on a <canvas>. Returns a ready interface — no init() step.
-   * opts: { model } (interactive) XOR { script } (looping study); onError(err) is required;
+   * opts: { model } is required, and so is onError(err);
    *       clock?: () => seconds (defaults to performance.now — inject for deterministic tests);
    *       epoch?: clock reading that maps to stage time 0 (defaults to the clock at creation).
    */
   function createStage(canvas, opts) {
     if (!(canvas instanceof HTMLCanvasElement)) throw new Error('createStage needs a <canvas> element');
     if (!opts || typeof opts.onError !== 'function') throw new Error('createStage needs an onError(err) callback so failures are visible');
-    const hasModel = opts.model !== undefined, hasScript = opts.script !== undefined;
-    if (hasModel === hasScript) throw new Error('createStage needs exactly one of { model } or { script }');
-    if (hasScript) checkStudy(opts.script);
+    if (opts.model === undefined) throw new Error('createStage needs a { model }');
     if (opts.clock !== undefined && typeof opts.clock !== 'function') throw new Error('clock must be a function returning seconds');
     const clock = opts.clock !== undefined ? opts.clock : () => performance.now() / 1000;
     const dpr = Math.min(2, window.devicePixelRatio);
@@ -2698,11 +1742,10 @@ void main(){
     if (opts.epoch !== undefined && !Number.isFinite(opts.epoch)) throw new Error('epoch must be a finite clock reading in seconds');
     const t0 = opts.epoch !== undefined ? opts.epoch : clock();
     const now = () => clock() - t0;
-    let model = hasModel ? opts.model : null;
+    let model = opts.model;
     let me = null; // the seat this viewer is ("you"); labels it and is what the host lets you drag
     let preview = null; // this viewer's unsaved theme preview (see setPreview), never part of the model
     let frame = null, raf = 0, visible = true, size = { w: 0, h: 0 }, disposed = false;
-    let scriptMemo = { n: -1, model: null };
     const sim = createBallSim();
 
     const ro = new ResizeObserver((es) => { const r = es[0].contentRect; size = { w: r.width, h: r.height }; renderer.resize(size.w, size.h); draw(); }); // resizing blanks the canvas: redraw before it paints
@@ -2716,11 +1759,6 @@ void main(){
         .catch((e) => { if (!disposed) opts.onError(new Error('web fonts failed to load: ' + e.message)); });
     }
 
-    function modelFor(lt) {
-      const n = opts.script.steps.filter((s) => s.t <= lt).length;
-      if (n !== scriptMemo.n) scriptMemo = { n, model: scriptModelAt(opts.script, lt) };
-      return scriptMemo.model;
-    }
     function tick() {
       raf = requestAnimationFrame(tick);
       draw();
@@ -2728,10 +1766,7 @@ void main(){
     function draw() {
       if (!visible || size.w === 0 || size.h === 0) return;
       try {
-        const t = now();
-        const lt = hasScript ? t % opts.script.period : t;
-        const m = hasScript ? modelFor(lt) : model;
-        frame = layout(m, lt, size, (spec) => cache.get(spec), me, sim, preview);
+        frame = layout(model, now(), size, (spec) => cache.get(spec), me, sim, preview);
         renderer.render(frame, cache);
         cache.sweep();
       } catch (e) {
@@ -2743,10 +1778,9 @@ void main(){
 
     return Object.freeze({
       now,
-      model: () => { if (hasScript) throw new Error('this stage plays a script; it has no editable model'); return model; },
-      setModel(m) { if (hasScript) throw new Error('this stage plays a script; it has no editable model'); model = m; },
+      model: () => model,
+      setModel(m) { model = m; },
       setMe(id) {
-        if (hasScript) throw new Error('this stage plays a script; it has no viewer seat');
         if (id !== null) seatOf(model, id);
         me = id;
       },
@@ -2757,9 +1791,8 @@ void main(){
        * restarts the preview pool; other changes apply instantly.
        */
       setPreview(design) {
-        if (hasScript) throw new Error('this stage plays a script; it has no theme to preview');
         if (design === null) { preview = null; return; }
-        check(Schemas.ThemeDesign, design, 'preview theme');
+        check(ThemeDesign, design, 'preview theme');
         if (design.image !== null && design.table !== 'photo') throw new Error('only a photo table takes an image');
         preview = Object.freeze({ design, since: preview === null ? now() : preview.since });
       },
@@ -2789,8 +1822,8 @@ void main(){
   }
 
   root.ChatGL = Object.freeze({
-    VERSION, Schemas, Type, check, EFFECTS, SEAT_NAMES, SEAT_COLORS, DEFAULT_SETTINGS, FADE,
-    LOOK_FONTS, LOOK_COLORS, MOODS, TABLES, REACTIVE_TABLES, BALL_PALETTES, MAX_SEATS, currentTopic, currentTheme, roomForSeat, levelView, seatLevel, roomTimeline, levelPath: (model, level) => levelPath(model, levelKey(level)), ZOOM_S, scoreAt, activeHold, seatGeometry, createBallSim, kicksOf, parseMessage, inferEffect, createModel, reduce, isAnon, livesOf, layout, hitTest, toRoom, seatsIn, scriptModelAt, studies,
+    VERSION, FADE, LOOK_FONTS, LOOK_COLORS, MOODS, TABLES, REACTIVE_TABLES, BALL_PALETTES, MAX_SEATS, ZOOM_S,
+    currentTopic, currentTheme, levelKey, levelRoom, levelView, seatLevel, roomTimeline, levelPath, scoreAt, activeHold, seatGeometry, createBallSim, kicksOf, isAnon, livesOf, own, layout, hitTest, toRoom, seatsIn,
     createStage,
   });
-})(typeof window !== 'undefined' ? window : globalThis);
+})(globalThis);

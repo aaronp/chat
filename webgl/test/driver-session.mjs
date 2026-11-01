@@ -1,5 +1,6 @@
-// Drives the chat through the engine: actions become events, events fold into the stage model. Same interface as
-// driver-legacy.mjs, and stage times are seconds from epochMs. Not a *.test.mjs file on purpose.
+// Drives the chat through the engine: actions become events, events fold into the stage model. A driver is
+// { model(), do(action, atSeconds), q } where q holds the stage queries tests call, and stage times are seconds from
+// epochMs. Not a *.test.mjs file on purpose.
 import { createSession } from '../session.mjs';
 import { livesOf, levelView, seatLevel, roomTimeline, levelPath, currentTopic, currentTheme, isAnon, scoreAt } from '../stage-model.mjs';
 

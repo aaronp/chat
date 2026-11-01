@@ -10,7 +10,8 @@ rather than copy wholesale.
 ## Contents
 
 - `index.html` — the dashboard: links to the WebGL and traditional UIs.
-- `webgl/` — the WebGL UI, a self-contained export with its own README.
+- `webgl/` — the WebGL UI, with its own README. It runs on `engine/`.
+- `engine/` — the chat engine: events in, state out, no browser code. See its README.
 - `Main.dc.html` — the traditional UI's artboard (a Design Component: an `<x-dc>`
   template + a small logic class). The values to replicate live in its
   inline `style="…"` attributes and the `<helmet><style>` block.
@@ -20,7 +21,8 @@ rather than copy wholesale.
 ## Viewing
 
 `make dev` serves the folder and prints the URL (some browsers block the
-scripts over file://). `make test` checks the address-bar helpers.
+scripts over file://). `make test` checks the address-bar helpers, the
+engine and the chat's behaviour; `make smoke` drives the WebGL page in Chromium.
 
 The address bar carries the UI state, so links can open a given view:
 `?menu=display|room|topic|message`, `?history=closed`,

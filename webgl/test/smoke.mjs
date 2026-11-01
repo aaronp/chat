@@ -1,0 +1,289 @@
+// Opens the real page in Chromium (software GL) and uses it as a person would. Fails on any page error. Not part of
+// `make test`, as it needs a browser and a local port: `make smoke`. CHROME overrides the browser; SMOKE_SHOTS sets where
+// the screenshots go (default: a new folder under the temp directory).
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { extname, join, resolve, sep } from 'node:path';
+
+const TIMEOUT_MS = 90_000;
+const REPO = resolve(import.meta.dirname, '../..');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let chrome = null, server = null, ws = null, profile = null;
+function cleanup() {
+  try { ws?.close(); } catch {}
+  // Its own process group, so the helper processes go too.
+  if (chrome?.pid) { try { process.kill(-chrome.pid, 'SIGKILL'); } catch {} }
+  chrome = null;
+  server?.closeAllConnections(); server?.close(); server = null;
+  if (profile) { try { rmSync(profile, { recursive: true, force: true }); } catch {} profile = null; }
+}
+function die(message) { cleanup(); console.error('FAIL: ' + message); process.exit(1); }
+process.on('exit', cleanup);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => die('stopped by ' + sig));
+setTimeout(() => die(`no result after ${TIMEOUT_MS / 1000} s`), TIMEOUT_MS);
+
+function findChrome() {
+  if (process.env.CHROME) return process.env.CHROME;
+  const cache = join(homedir(), 'Library/Caches/ms-playwright');
+  const newest = existsSync(cache) ? readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => b.slice(9) - a.slice(9))[0] : undefined;
+  if (newest === undefined) throw new Error('no Playwright Chromium in ' + cache + '; set CHROME to a browser binary');
+  const bin = join(cache, newest, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing');
+  if (!existsSync(bin)) throw new Error('expected a browser at ' + bin + '; set CHROME to a browser binary');
+  return bin;
+}
+
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css' };
+function serve() {
+  server = createServer((req, res) => {
+    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    const file = join(REPO, path);
+    if (path === '/favicon.ico') { res.writeHead(204).end(); return; }
+    if (!file.startsWith(REPO + sep) || !existsSync(file)) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
+  });
+  return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server.address().port)));
+}
+
+const errors = [];
+function checkErrors() { if (errors.length > 0) throw new Error('page errors:\n  ' + errors.join('\n  ')); }
+
+async function openBrowser(origin) {
+  profile = mkdtempSync(join(tmpdir(), 'chat-smoke-'));
+  chrome = spawn(findChrome(), ['--headless=new', '--remote-debugging-port=0', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore', detached: true });
+  chrome.on('error', (e) => die('cannot start the browser: ' + e.message));
+  const portFile = join(profile, 'DevToolsActivePort');
+  let target;
+  for (let i = 0; i < 80 && target === undefined; i++) {
+    await sleep(250);
+    if (!existsSync(portFile)) continue;
+    const port = readFileSync(portFile, 'utf8').split('\n')[0];
+    if (!port) continue;
+    try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {}
+  }
+  if (target === undefined) throw new Error('the browser did not offer a page to debug');
+  ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error('cannot reach the browser')); });
+  const pending = new Map();
+  let id = 0;
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    if (d.id !== undefined) {
+      const p = pending.get(d.id); pending.delete(d.id);
+      if (d.error) p.reject(new Error(d.error.message)); else p.resolve(d.result);
+    } else if (d.method === 'Runtime.exceptionThrown') {
+      const x = d.params.exceptionDetails;
+      errors.push(x.exception?.description ?? x.text);
+    } else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') {
+      errors.push(d.params.args.map((a) => a.value ?? a.description).join(' '));
+    } else if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error') {
+      // A failed load of ours is an error; a web font that can't be reached (offline) isn't. Nor is the browser reading
+      // the <x-dc> template's unfilled SVG attributes ("{{x}}") as HTML before the page mounts, as it always has.
+      const e = d.params.entry;
+      const foreign = e.source === 'network' && !e.url?.startsWith(origin);
+      if (!foreign && !/^Error: <\w+> attribute .*"\{\{[^}]*\}\}"/.test(e.text)) errors.push(`${e.text} ${e.url ?? ''}`);
+    }
+  };
+  return (method, params = {}) => new Promise((resolve, reject) => { pending.set(++id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })); });
+}
+
+async function main() {
+  const port = await serve();
+  const origin = `http://127.0.0.1:${port}/`;
+  const send = await openBrowser(origin);
+  const shots = process.env.SMOKE_SHOTS ?? mkdtempSync(join(tmpdir(), 'chat-smoke-shots-'));
+  mkdirSync(shots, { recursive: true });
+
+  const ev = async (expression) => {
+    const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  };
+  const until = async (what, expression, ms = 8000) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      checkErrors();
+      if (await ev(expression)) return;
+      if (Date.now() > end) throw new Error(`never happened: ${what}`);
+      await sleep(100);
+    }
+  };
+  const q = JSON.stringify;
+  const click = async (sel) => { if (!(await ev(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return false; e.click(); return true; })()`))) throw new Error('nothing to click: ' + sel); };
+  const size = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  const type = async (text) => { await ev(`document.querySelector('#rt-msg').focus()`); await send('Input.insertText', { text }); await until('the box shows what was typed', `document.querySelector('#rt-msg').value === ${q(text)}`); };
+  const enter = async () => {
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  };
+  const sent = (what) => until(`${what}: the box cleared with no error`, `document.querySelector('#rt-msg').value === '' && document.querySelector('[role=alert]') === null`);
+  const shot = async (name) => {
+    const { data } = await send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(join(shots, name + '.png'), Buffer.from(data, 'base64'));
+    return data;
+  };
+  // Decodes screenshots in the page, as Node has no PNG decoder: how many pixels differ between them.
+  const compare = (a, b) => ev(`(async () => {
+    const pixels = async (b64) => {
+      const bmp = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob());
+      const c = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d', { willReadFrequently: true });
+      c.drawImage(bmp, 0, 0);
+      return c.getImageData(0, 0, bmp.width, bmp.height).data;
+    };
+    const pa = await pixels(${q(a)}), pb = await pixels(${q(b)});
+    let changed = 0;
+    for (let i = 0; i < pa.length; i += 4) {
+      if (Math.abs(pa[i] - pb[i]) + Math.abs(pa[i + 1] - pb[i + 1]) + Math.abs(pa[i + 2] - pb[i + 2]) > 24) changed++;
+    }
+    return { changed };
+  })()`);
+  const step = (name) => console.log('ok - ' + name);
+
+  try { await run(); } catch (e) {
+    await shot('failed').then(() => console.error('screenshot of the failure: ' + join(shots, 'failed.png')), () => {});
+    throw e;
+  }
+  async function run() {
+
+  await send('Runtime.enable'); await send('Page.enable'); await send('Log.enable');
+  await size(1280, 800);
+  await send('Page.navigate', { url: origin + 'webgl/Main.dc.html' });
+  await until('the page mounted', `!!document.querySelector('canvas') && !!document.querySelector('#rt-msg')`, 20000);
+  await sleep(1500); // the first bubble's entrance
+  if (await ev(`document.querySelector('[role=alert]')?.textContent ?? ''`)) throw new Error('the page shows an error: ' + await ev(`document.querySelector('[role=alert]').textContent`));
+  step('the page loads');
+
+  // The table draws: a new bubble changes far more than the idle stage does.
+  const idleA = await shot('1-loaded');
+  await sleep(800);
+  const idleB = await shot('_idle');
+  const idle = await compare(idleB, idleA);
+  await type('hello table');
+  await enter();
+  await sent('a message');
+  await sleep(1500);
+  const after = await shot('2-sent');
+  const moved = await compare(after, idleB);
+  if (moved.changed < idle.changed + 500) throw new Error(`sending drew nothing: ${moved.changed} pixels changed, ${idle.changed} when idle`);
+  step(`a message sends and draws (${moved.changed} pixels changed, ${idle.changed} when idle)`);
+
+  await type('/poll Lunch? | A | B');
+  await enter();
+  await sent('a poll');
+  await sleep(1000);
+  await shot('3-poll');
+  step('a poll sends');
+
+  const tab = async (label, expected) => {
+    await ev(`[...document.querySelectorAll('.rt-tab')].find((t) => t.textContent.includes(${q(label)})).click()`);
+    const panel = `document.querySelector('[role=tabpanel][aria-label=${q(label)}]')`;
+    await until(`the ${label} tab opens showing "${expected}"`, `${panel}?.textContent.includes(${q(expected)})`);
+  };
+  await click('button[aria-label="People, pinned, topics and chat history"]');
+  await until('the panel opens', `!!document.querySelector('.rt-panel')`);
+  await tab('Pinned', 'Nothing pinned yet');
+  await tab('Topics', 'Friday lunch');
+  await tab('Themes', 'Rainy ocean');
+  await tab('Chat', 'minuting');
+  await sleep(500);
+  await shot('4-panel');
+  step('the Pinned, Topics, Themes and Chat tabs open');
+
+  await click('.rt-rec');
+  await until('minuting turns on', `document.querySelector('.rt-rec').getAttribute('aria-pressed') === 'true'`);
+  await type('for the record');
+  await enter();
+  await sent('a minuted message');
+  await tab('Chat', 'for the record');
+  step('a minuted message appears in the Chat tab');
+
+  // Pixels of the 1280x800 layout with the panel closed, once the table has finished sliding back (software GL draws few
+  // frames, so that's slow): a new bubble above the speaker's seat, and Dee's seat, opposite, which no bubble of theirs reaches.
+  const BUBBLE = [640, 498], DEE = [640, 60], PINNED_TILE = [1060, 100];
+  const mouse = (type, [x, y], o = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...o });
+  const closePanel = async () => { await click('button[aria-label="Close panel"]'); await until('the panel closes', `document.querySelector('.rt-panel') === null`); await until('the table settles', `Math.round(document.querySelector('canvas').getBoundingClientRect().width) === innerWidth`); await sleep(500); };
+
+  await closePanel();
+  await type('pin me');
+  await enter();
+  await sent('a message to pin');
+  await sleep(900);
+  await mouse('mousePressed', BUBBLE);
+  await mouse('mouseMoved', [BUBBLE[0] + 40, BUBBLE[1]]);
+  await until('dragging the bubble shows the drop tiles', `document.body.textContent.includes('Pin it to the table')`);
+  await mouse('mouseMoved', PINNED_TILE);
+  await mouse('mouseReleased', PINNED_TILE);
+  await tab('Pinned', 'pin me');
+  const pinned = `document.querySelector('[role=tabpanel]').textContent`;
+  if (!(await ev(pinned)).includes('in the chat')) throw new Error('a new pin should read "in the chat": ' + await ev(pinned));
+  // The status goes by the stage's clock: nothing is sent here, and the pin still fades once its bubble has gone.
+  for (const end = Date.now() + 25000; ;) {
+    await tab('People', 'at the table');
+    await tab('Pinned', 'pin me');
+    if ((await ev(pinned)).includes('faded from the chat')) break;
+    if (Date.now() > end) throw new Error('the pin never read "faded from the chat"');
+    await sleep(500);
+  }
+  step('a dragged bubble pins, and its status follows the clock');
+
+  await closePanel();
+  await mouse('mousePressed', DEE, { modifiers: 8 });
+  await mouse('mouseReleased', DEE, { modifiers: 8 });
+  await until('shift-clicking a seat starts a room', `!!document.querySelector('input[aria-label="Room name"]')`);
+  await type('in the room');
+  await enter();
+  await sent('a room message');
+  await click('.rt-max');
+  await until('maximising shows the way back', `!!document.querySelector('.rt-crumb[aria-label="Back to Everyone"]')`);
+  await sleep(1400);
+  await shot('4b-room');
+  await click('button[aria-label="People, pinned, topics and chat history"]');
+  await tab('Chat', 'Rooms over time');
+  const cols = `document.querySelectorAll('.rt-col')`;
+  if (await ev(`${cols}.length`) !== 2) throw new Error('expected a column for Everyone and one for the room');
+  const roomColour = await ev(`getComputedStyle(${cols}[1]).backgroundColor`);
+  if (roomColour !== 'rgb(255, 181, 71)') throw new Error('the first room should have the first lane colour, not ' + roomColour);
+  await ev(`${cols}[1].click()`);
+  await until("the room's column shows its chat", `document.querySelector('section[aria-label^="Room: "]')?.parentElement.textContent.includes('in the room')`);
+  await click('[aria-label^="Exit"]');
+  await until('back at the overview', `${cols}.length === 2`);
+  await ev(`${cols}[0].click()`);
+  await until("Everyone's column shows the main table's chat", `document.querySelector('[role=tabpanel]').textContent.includes('for the record') && !document.querySelector('[role=tabpanel]').textContent.includes('in the room')`);
+  await shot('4c-columns');
+  await closePanel();
+  await click('.rt-crumb[aria-label="Back to Everyone"]');
+  await until('leaving returns to the main table', `document.querySelector('.rt-crumb[aria-label="Back to Everyone"]') === null`);
+  step('a room starts and maximises, and its chat has its own column');
+
+  const refused = '/poll Refused? | A | B';
+  await click('.rt-wheel-btn');
+  await click('[aria-label="Turn to Shout"]');
+  await until('the wheel lands on Shout', `!!document.querySelector('[aria-label="Send (Shout)"]')`);
+  await type(refused);
+  await click('[aria-label="Send (Shout)"]');
+  await until('the reason shows', `document.querySelector('[role=alert]')?.textContent.includes('poll')`);
+  await sleep(300);
+  await until('the typed text stays in the box', `document.querySelector('#rt-msg').value === ${q(refused)}`);
+  console.log('   refusal: ' + await ev(`document.querySelector('[role=alert]').textContent`));
+  await shot('5-refused');
+  step('a refusal shows the reason and keeps the text');
+
+  const canvas = `(() => { const c = document.querySelector('canvas'), b = c.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height), bw: c.width, bh: c.height }; })()`;
+  const before = await ev(canvas);
+  await size(1024, 640);
+  await until('the canvas follows the window', `(() => { const c = document.querySelector('canvas'), b = c.getBoundingClientRect(); return Math.round(b.width) !== ${before.w} && c.width === Math.round(b.width) && c.height === Math.round(b.height); })()`);
+  await sleep(500);
+  await shot('6-resized');
+  console.log('   canvas: ' + q(before) + ' -> ' + q(await ev(canvas)));
+  step('the canvas follows a resize');
+
+  checkErrors();
+  rmSync(join(shots, '_idle.png'), { force: true });
+  console.log('screenshots: ' + shots);
+  console.log('PASS');
+  }
+}
+
+main().then(() => { cleanup(); process.exit(0); }, (e) => die(e.message));

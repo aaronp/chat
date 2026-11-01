@@ -1,5 +1,5 @@
 // The flat stage model the renderer draws, folded from engine events: `stageReduce` is today's reduce keyed on event kind,
-// and the stage queries below are copied from chatgl.js until Task 11 removes the originals. Fade timing, levels and
+// and the stage queries below are what the renderer and the page read. Fade timing, levels and
 // everything else on screen are worked out here, never in the engine.
 import { messages, metadata, participants, rooms, settings, topics, outcomes, reactions, inferEffect, DeliverySchema } from '../engine/index.mjs';
 import { Type, check } from '../engine/schema.mjs';
@@ -15,7 +15,7 @@ export const SETTING_KEYS = F({ stacking: 'messages.stacking', expiry: 'messages
 
 function bug(msg) { throw new Error('bug: this should never happen — ' + msg); }
 // IDs come from peers, and `constructor` is a valid one.
-const own = (obj, key) => (Object.hasOwn(obj, key) ? obj[key] : undefined);
+export const own = (obj, key) => (Object.hasOwn(obj, key) ? obj[key] : undefined);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 function hash01(a, b) { // deterministic [0,1)
   let h = (Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul((b | 0) + 0x165667b1, 0x85ebca6b)) >>> 0;
@@ -24,7 +24,7 @@ function hash01(a, b) { // deterministic [0,1)
 }
 
 // ───────────────────────────── stage queries ─────────────────────────────
-const FREEZE_S = 4; // how long a snowballed bubble stays iced
+export const FREEZE_S = 4; // how long a snowballed bubble stays iced
 const SEAT_HIT = F({ upvote: 'bounce', downvote: 'shrink', snowball: 'freeze', fire: 'fire', bomb: 'blowup' });
 /** Pure. A bubble's vote score at time t (each seat's latest vote at or before t). */
 export function scoreAt(model, id, t) {
@@ -35,7 +35,7 @@ export function scoreAt(model, id, t) {
   for (const d of last.values()) s += d;
   return s;
 }
-const EMOTE_DUR = F({ fire: 3.5, shudder: 1.6, bounce: 2.2, blowup: 2.4, inflate: 3, shrink: 3, blush: 3, freeze: 3.2 });
+export const EMOTE_DUR = F({ fire: 3.5, shudder: 1.6, bounce: 2.2, blowup: 2.4, inflate: 3, shrink: 3, blush: 3, freeze: 3.2 });
 export function roomOf(model, id) { const r = model.rooms.find((x) => x.id === id); if (!r) throw new Error(`no room "${id}"`); return r; }
 /**
  * Pure. Every room ever started, as a timeline: when it ran, when it was maximised, who was in it, and its
@@ -218,7 +218,7 @@ export function levelView(model, level) { return projectLevel(model, levelKey(le
 export function seatLevel(model, seat) { return levelRoom(levelOfSeat(model, seat, openRooms(model))); }
 
 // ───────────────────────────── the stage model ─────────────────────────────
-/** Today's createModel shape with no seats; seats arrive as participant.joined events. */
+/** An empty stage; seats arrive as participant.joined events. */
 export function createStageModel({ seed, epochMs }) {
   return F({
     v: 1, seed, epochMs, seats: F([]),
