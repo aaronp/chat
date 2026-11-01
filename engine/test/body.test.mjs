@@ -15,7 +15,9 @@ test('/poll Q | A | B makes a poll', () => {
 
 test('poll mistakes are errors', () => {
   assert.throws(() => parseBody('/poll Lunch? | Ramen'), /at least two options/);
-  assert.throws(() => parseBody('/poll Q | a | b | c | d | e'), /at most 4/);
+  const opts = (n) => Array.from({ length: n }, (_, i) => 'o' + i).join(' | ');
+  assert.equal(parseBody('/poll Q | ' + opts(12)).poll.options.length, 12);
+  assert.throws(() => parseBody('/poll Q | ' + opts(13)), /at most 12/);
   assert.throws(() => parseBody('/poll | a | b'), /question is empty/);
   assert.throws(() => parseBody('/poll Q | a | '), /option 2 is empty/);
   assert.throws(() => parseBody('/nope'), /unknown command \/nope/);

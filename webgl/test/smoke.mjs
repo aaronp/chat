@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { homedir, tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 
-const TIMEOUT_MS = 90_000;
+const TIMEOUT_MS = 150_000;
 const REPO = resolve(import.meta.dirname, '../..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -238,20 +238,30 @@ async function main() {
   await shot('4a-pinned');
   step('a dragged bubble pins, and its status follows the clock');
 
+  // A bubble dropped on the "As an outcome" tile. The tile is drawn in the page, so ask it where the tile is.
+  const saveOutcome = async (from, tile = 'As an outcome of “Friday lunch”') => {
+    await mouse('mousePressed', from);
+    await mouse('mouseMoved', [from[0] + 40, from[1]]);
+    await until('dragging the bubble shows the drop tiles', `document.body.textContent.includes(${q(tile)})`);
+    await sleep(300);
+    const { x, y } = await ev(`(() => { const b = [...document.querySelectorAll('*')].find((e) => e.children.length === 0 && e.textContent.includes('As an outcome')).getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+    await mouse('mouseMoved', [x, y]);
+    await mouse('mouseReleased', [x, y]);
+  };
+  await closePanel();
+  await type('no topic yet');
+  await enter();
+  await sent('a message to save with no topic');
+  await sleep(900);
+  await saveOutcome(BUBBLE, 'As an outcome, with no topic');
+  await tab('Topics', 'no topic yet');
+  if (!(await ev(`document.querySelector('[role=tabpanel][aria-label="Topics"] [aria-label="Outcomes of No topic"]')?.textContent.includes('no topic yet')`))) throw new Error('the outcome should be listed under No topic');
+  step('with no topic set, a bubble saves as an outcome under No topic');
+
   await tab('Topics', 'Friday lunch');
   await click('[aria-label="Set topic Friday lunch"]');
   await until('the topic becomes current', `!!document.querySelector('[aria-label="Clear topic: Friday lunch"]')`);
   await closePanel();
-  // A bubble dropped on the "As an outcome" tile. The tile is drawn in the page, so ask it where the tile is.
-  const saveOutcome = async (from) => {
-    await mouse('mousePressed', from);
-    await mouse('mouseMoved', [from[0] + 40, from[1]]);
-    await until('dragging the bubble shows the drop tiles', `document.body.textContent.includes('As an outcome of “Friday lunch”')`);
-    await sleep(300);
-    const { x, y } = await ev(`(() => { const b = [...document.querySelectorAll('*')].find((e) => e.children.length === 0 && e.textContent.includes('As an outcome of')).getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
-    await mouse('mouseMoved', [x, y]);
-    await mouse('mouseReleased', [x, y]);
-  };
   await type('we decided');
   await enter();
   await sent('a message to save');
@@ -369,6 +379,91 @@ async function main() {
   await shot('6-resized');
   console.log('   canvas: ' + q(before) + ' -> ' + q(await ev(canvas)));
   step('the canvas follows a resize');
+
+  // A fresh table, so nothing else is in the line of fire once the first bubble has gone.
+  await size(1280, 800);
+  await send('Page.navigate', { url: origin + 'webgl/Main.dc.html' });
+  await until('the page mounted again', `!!document.querySelector('canvas') && !!document.querySelector('#rt-msg')`, 20000);
+  // Pulls the middle token straight back, which aims at the seat opposite, and reads the aim's label without letting go there.
+  const aimOpposite = async (pull) => {
+    const rest = await ev(`(() => { const b = document.querySelectorAll('.rt-ammo')[2].getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+    await mouse('mousePressed', rest);
+    await mouse('mouseMoved', [rest[0], rest[1] + pull]);
+    await sleep(150);
+    const label = await ev(`document.querySelector('[role=status]')?.textContent ?? ''`);
+    await mouse('mouseMoved', rest);
+    await mouse('mouseReleased', rest);
+    return label;
+  };
+  const reaches = async (what, pull) => {
+    let label;
+    for (const end = Date.now() + 20000; Date.now() < end; await sleep(500)) { // the first bubble is in the way until it fades
+      label = await aimOpposite(pull);
+      if (label.includes('Dee')) return;
+    }
+    throw new Error(`${what}: a shot should reach Dee, across the table, but the aim reads "${label}"`);
+  };
+  await reaches('half a pull at 1280x800', 80);
+  await size(1920, 1080);
+  await until('the canvas follows', `document.querySelector('canvas').getBoundingClientRect().width === 1920`);
+  await sleep(1500);
+  await reaches('a full pull at 1920x1080', 140);
+  // Letting go, in both cases: straight across at Dee, then a full-power miss, far off to the side, which must be accepted.
+  const release = async (dx, dy) => {
+    const rest = await ev(`(() => { const b = document.querySelectorAll('.rt-ammo')[2].getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`);
+    await mouse('mousePressed', rest);
+    await mouse('mouseMoved', [rest[0] + dx, rest[1] + dy]);
+    await sleep(150);
+    const label = await ev(`document.querySelector('[role=status]')?.textContent ?? ''`);
+    await mouse('mouseReleased', [rest[0] + dx, rest[1] + dy]);
+    await sleep(300);
+    const refused = await ev(`document.querySelector('[role=alert]')?.textContent ?? ''`);
+    if (refused) throw new Error(`the shot (${label}) was refused: ${refused}`);
+    return label;
+  };
+  await release(0, 140);
+  await shot('8-shot-across');
+  await sleep(1500);
+  if (!(await release(130, 40)).startsWith('Miss')) throw new Error('that shot should have been a miss');
+  await shot('8-shot-miss');
+  step('the slingshot reaches across the table, in a normal window and a large one');
+  await size(1280, 800);
+  await sleep(1500);
+
+  await click('button[aria-label^="More: poll"]');
+  await ev(`[...document.querySelectorAll('.rt-tray button')].find((b) => b.textContent.includes('Poll')).click()`);
+  const fill = async (sel, text) => { await ev(`(() => { const all = document.querySelectorAll(${q(sel)}); all[all.length - 1].focus(); })()`); await send('Input.insertText', { text }); await sleep(60); };
+  await fill('input[aria-label="Poll question"]', 'Where should we go for the team lunch next Friday?');
+  for (let i = 1; i <= 12; i++) await fill('.rt-tray input[aria-label^="Option"], .rt-tray input[aria-label="Next option"]', `Restaurant number ${i} on the list`);
+  if (await ev(`document.querySelectorAll('.rt-tray input[aria-label^="Option"], .rt-tray input[aria-label="Next option"]').length`) !== 12) throw new Error('the poll form should stop at 12 options');
+  await until('the form says 12 is the limit', `document.querySelector('.rt-tray').textContent.includes('Polls take up to 12 options.')`);
+  await shot('8-poll-form');
+  await ev(`[...document.querySelectorAll('.rt-tray button')].find((b) => b.textContent.includes('Send poll')).click()`);
+  await until('the poll sends', `document.querySelector('.rt-tray') === null`);
+  await sleep(1500);
+  const big = await ev(`document.querySelector('[role=alert]')?.textContent ?? ''`);
+  if (big) throw new Error('a 12-option poll was refused: ' + big);
+  await shot('8-poll-12');
+  // The card is only on the canvas: vote on the twelfth option (bottom right), then pin the poll, to read the vote back.
+  const TWELFTH = [720, 448], BIG_POLL_PIN = [785, 150];
+  await mouse('mousePressed', TWELFTH);
+  await mouse('mouseReleased', TWELFTH);
+  await sleep(500);
+  await shot('8-poll-12-voted');
+  await mouse('mousePressed', BIG_POLL_PIN);
+  await mouse('mouseReleased', BIG_POLL_PIN);
+  await click('button[aria-label="People, pinned, topics and chat history"]');
+  await until('the panel opens', `!!document.querySelector('.rt-panel')`);
+  await tab('Pinned', 'Restaurant number 12 on the list');
+  const card = await ev(`document.querySelector('[role=tabpanel][aria-label="Pinned"]').textContent`);
+  if (!card.includes('Restaurant number 12 on the list — 1')) throw new Error('the vote on the twelfth option should count');
+  await shot('8-poll-12-pinned');
+  await closePanel();
+  await size(375, 667);
+  await sleep(1500);
+  await shot('8-poll-12-phone');
+  await size(1280, 800);
+  step('a 12-option poll sends from the form, and its twelfth option takes a vote');
 
   checkErrors();
   rmSync(join(shots, '_idle.png'), { force: true });

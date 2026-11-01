@@ -42,7 +42,7 @@ export const dataSchemas = {
       kind: Type.Enum(['text', 'emoji', 'link', 'poll'], { description: 'What the body is.' }),
       text: Type.String({ description: 'The words; for a link, the comment beside it.' }),
       link: Type.Nullable(Type.Object({ url: Type.String({}), domain: Type.String({}), title: Type.String({}) }, { description: 'The link, for kind link.' })),
-      poll: Type.Nullable(Type.Object({ question: Type.String({}), options: Type.Array(Type.String({}), { minItems: 2, maxItems: 4 }) }, { description: 'The poll, for kind poll.' })),
+      poll: Type.Nullable(Type.Object({ question: Type.String({}), options: Type.Array(Type.String({}), { minItems: 2, maxItems: 12 }) }, { description: 'The poll, for kind poll.' })),
     }, { description: 'What parseBody returns.' }),
     target: Type.Nullable(Type.Object({
       kind: Type.Enum(['participant', 'message'], { description: 'Direct at a person or reply to an earlier message.' }),
@@ -67,7 +67,7 @@ export const dataSchemas = {
   'pin.removed': Type.Object({ message: Type.String({ minLength: 1, description: 'Message ID.', examples: ['m1'] }) }, { description: 'Unpin a message.' }),
   'outcome.added': Type.Object({
     id: Type.String({ minLength: 1, description: 'The new outcome\'s ID, chosen by the author.', examples: ['o1'] }),
-    topic: Type.String({ minLength: 1, description: 'Topic ID.', examples: ['t1'] }),
+    topic: Type.Nullable(Type.String({ minLength: 1, description: 'Topic ID, or null for no topic.', examples: ['t1'] })),
     message: Type.String({ minLength: 1, description: 'Message ID.', examples: ['m1'] }),
   }, { description: 'Record a message as an outcome of a topic; a poll\'s result is kept as it stands now.' }),
   'metadata.set': Type.Object({

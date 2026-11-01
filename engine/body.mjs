@@ -24,7 +24,7 @@ export function parseBody(raw) {
   if (/^\/poll\b/i.test(text)) {
     const parts = text.slice(5).split('|').map((s) => s.trim());
     if (parts.length < 3) throw new Error('a poll needs a question and at least two options, e.g. "/poll Lunch? | Ramen | Tacos"');
-    if (parts.length > 5) throw new Error('polls take at most 4 options');
+    if (parts.length > 13) throw new Error('polls take at most 12 options');
     parts.forEach((p, i) => { if (!p) throw new Error(i === 0 ? 'the poll question is empty' : `poll option ${i} is empty`); });
     return Object.freeze({ kind: 'poll', text: '', link: null, poll: Object.freeze({ question: parts[0], options: Object.freeze(parts.slice(1)) }) });
   }

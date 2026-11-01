@@ -160,6 +160,33 @@ test('it can be an outcome of two topics', () => {
   assert.equal(outcomes.ofTopic(s, 't2').length, 1);
 });
 
+test('an outcome can be saved with no topic', () => {
+  const s = run(vote('pl', 1, 'p1'), ev('outcome.added', { id: 'o1', topic: null, message: 'pl' }), vote('pl', 2, 'p2'), ev('outcome.added', { id: 'o2', topic: null, message: 'm1' }));
+  assert.deepEqual(s.log.rejected, []);
+  assert.deepEqual(outcomes.ofTopic(s, null).map((o) => o.id), ['o1', 'o2']);
+  assert.equal(outcomes.get(s, 'o1').topic, null);
+  assert.deepEqual(outcomes.get(s, 'o1').pollResult, { counts: [0, 1, 0], total: 1 });
+  assert.deepEqual(JSON.parse(JSON.stringify(s)), s);
+});
+
+test('a message can be saved with no topic once, and that is separate from any topic, even one called "null"', () => {
+  const s = run(ev('topic.added', { id: 'null', title: 'Odd' }), ev('outcome.added', { id: 'o1', topic: null, message: 'm1' }), ev('outcome.added', { id: 'o2', topic: null, message: 'm1' }));
+  assert.match(lastReason(s), /already an outcome of “No topic”/);
+  assert.equal(outcomes.get(s, 'o2'), null);
+  const t = run(ev('topic.added', { id: 'null', title: 'Odd' }), ev('outcome.added', { id: 'o1', topic: null, message: 'm1' }), ev('outcome.added', { id: 'o2', topic: 'null', message: 'm1' }));
+  assert.deepEqual(t.log.rejected, []);
+  assert.deepEqual(outcomes.ofTopic(t, null).map((o) => o.id), ['o1']);
+  assert.deepEqual(outcomes.ofTopic(t, 'null').map((o) => o.id), ['o2']);
+});
+
+test('a poll can have 12 options and takes a vote on the last, but not 13', () => {
+  const options = (n) => ({ kind: 'poll', text: '', link: null, poll: { question: 'Q?', options: Array.from({ length: n }, (_, i) => 'o' + i) } });
+  const s = run(say('big', options(12)), vote('big', 11, 'p1'), say('huge', options(13)));
+  assert.equal(polls.counts(s, 'big').counts[11], 1);
+  assert.equal(s.log.rejected.length, 1);
+  assert.match(lastReason(s), /options/);
+});
+
 test('an unknown topic is rejected, and so is a duplicate outcome ID', () => {
   assert.match(lastReason(run(ev('outcome.added', { id: 'o1', topic: 'tx', message: 'm1' }))), /no topic "tx"/);
   const s = run(ev('topic.added', { id: 't1', title: 'A' }), ev('outcome.added', { id: 'o1', topic: 't1', message: 'm1' }), ev('outcome.added', { id: 'o1', topic: 't1', message: 'pl' }));

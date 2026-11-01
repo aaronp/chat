@@ -170,6 +170,9 @@ test('translate refuses what today\'s reducer refuses, including limits the engi
   const { s, say } = world();
   assert.match(s.dispatch({ type: 'addTopic', title: 'x'.repeat(81) }, 1).error, /^invalid action\(addTopic\)\.title: must be at most 80 characters/);
   assert.match(s.dispatch(say('Ada', 'x'.repeat(281)), 1).error, /^invalid action\(say\)\.text: must be at most 280 characters/);
+  const twelve = Array.from({ length: 12 }, (_, i) => String(i).padEnd(40, 'x')).join(' | ');
+  assert.equal(s.dispatch(say('Ada', '/poll ' + 'q'.repeat(120) + ' | ' + twelve), 1).error, undefined); // the longest the poll dialogs can send
+  assert.match(s.dispatch(say('Bo', '/nope ' + 'x'.repeat(280)), 1.5).error, /^invalid action\(say\)\.text: must be at most 280 characters/);
   assert.match(s.dispatch({ type: 'nope' }, 1).error, /^invalid action: unknown type "nope"/);
   assert.match(s.dispatch({ type: 'clear' }, -1).error, /^invalid action\(clear\)\.at: must be ≥ 0/);
   assert.equal(s.dispatch(say('Ada', 'x', { seat: 'nobody' }), 1).error, `no seat "nobody" (this room has ${s.participantIds().join(', ')})`);

@@ -1056,9 +1056,12 @@ import {
       if (spec.reactions.length) { chipsOps(spec.reactions, pad, y, true, ops); y += 30; }
       return { w: W, h: Math.ceil(y + pad - 10), ops, regions };
     }
+    const POLL_ONE_COLUMN = 6; // more options than this take two columns, or a card would outgrow the table
     function pollCard(spec, ops, regions) {
-      const W = 292, pad = 14, inner = W - pad * 2;
       const p = spec.poll;
+      const cols = p.options.length > POLL_ONE_COLUMN ? 2 : 1;
+      const W = cols === 2 ? 340 : 292, pad = 14, inner = W - pad * 2;
+      const cw = (inner - (cols - 1) * 6) / cols;
       let y = header(`POLL · ${p.total} ${p.total === 1 ? 'VOTE' : 'VOTES'}`, spec, W, pad, ops, regions);
       const qf = `600 16px ${F_SANS}`;
       const ql = wrap(qf, p.question, inner);
@@ -1067,19 +1070,24 @@ import {
       const max = Math.max(1, ...p.counts);
       p.options.forEach((o, i) => {
         const n = p.counts[i];
-        ops.push({ t: 'rect', x: pad, y, w: inner, h: 36, r: 9, fill: 'rgba(255,255,255,0.06)' });
-        if (n > 0) ops.push({ t: 'rect', x: pad, y, w: Math.max(18, inner * (n / Math.max(p.total, 1))), h: 36, r: 9, fill: rgba(spec.color, n === max ? 0.55 : 0.32) });
-        ops.push({ t: 'text', font: `500 14px ${F_SANS}`, color: '#F3F1EA', x: pad + 12, y: y + 18.5, s: ellipsize(`500 14px ${F_SANS}`, o, inner - 60), align: 'left' });
-        ops.push({ t: 'text', font: `500 12px ${F_MONO}`, color: '#D8D6CF', x: pad + inner - 12, y: y + 18.5, s: String(n), align: 'right' });
-        regions.push({ kind: 'vote', option: i, x: pad, y, w: inner, h: 36 });
-        y += 42;
+        const x = pad + (i % cols) * (cw + 6), oy = y + Math.floor(i / cols) * 42;
+        ops.push({ t: 'rect', x, y: oy, w: cw, h: 36, r: 9, fill: 'rgba(255,255,255,0.06)' });
+        if (n > 0) ops.push({ t: 'rect', x, y: oy, w: Math.max(18, cw * (n / Math.max(p.total, 1))), h: 36, r: 9, fill: rgba(spec.color, n === max ? 0.55 : 0.32) });
+        if (cols === 1) ops.push({ t: 'text', font: `500 14px ${F_SANS}`, color: '#F3F1EA', x: x + 12, y: oy + 18.5, s: ellipsize(`500 14px ${F_SANS}`, o, cw - 60), align: 'left' });
+        else { // narrower columns wrap to two lines, or long options that start alike would look the same
+          const f = `500 12px ${F_SANS}`, ls = wrap(f, o, cw - 36, 2);
+          ls.forEach((l, j) => ops.push({ t: 'text', font: f, color: '#F3F1EA', x: x + 10, y: oy + 18.5 + (j - (ls.length - 1) / 2) * 15, s: l, align: 'left' }));
+        }
+        ops.push({ t: 'text', font: `500 12px ${F_MONO}`, color: '#D8D6CF', x: x + cw - 12, y: oy + 18.5, s: String(n), align: 'right' });
+        regions.push({ kind: 'vote', option: i, x, y: oy, w: cw, h: 36 });
       });
+      y += Math.ceil(p.options.length / cols) * 42;
       // Cancel closes the poll; Save keeps its result as an outcome of the current topic, then closes it.
-      const bh = 30, sw = 108, cw = 76;
+      const bh = 30, sw = 108, cancelW = 76;
       ops.push({ t: 'text', font: `400 10px ${F_MONO}`, color: '#A3A2AC', x: pad, y: y + bh / 2, s: 'TAP TO VOTE', align: 'left' });
-      ops.push({ t: 'rect', x: W - pad - sw - 8 - cw, y, w: cw, h: bh, r: 8, fill: 'rgba(255,255,255,0.06)', stroke: 'rgba(255,255,255,0.22)' });
-      ops.push({ t: 'text', font: `500 12px ${F_SANS}`, color: '#E6E4DD', x: W - pad - sw - 8 - cw / 2, y: y + bh / 2 + 0.5, s: 'Cancel', align: 'center' });
-      regions.push({ kind: 'pollCancel', x: W - pad - sw - 8 - cw, y, w: cw, h: bh });
+      ops.push({ t: 'rect', x: W - pad - sw - 8 - cancelW, y, w: cancelW, h: bh, r: 8, fill: 'rgba(255,255,255,0.06)', stroke: 'rgba(255,255,255,0.22)' });
+      ops.push({ t: 'text', font: `500 12px ${F_SANS}`, color: '#E6E4DD', x: W - pad - sw - 8 - cancelW / 2, y: y + bh / 2 + 0.5, s: 'Cancel', align: 'center' });
+      regions.push({ kind: 'pollCancel', x: W - pad - sw - 8 - cancelW, y, w: cancelW, h: bh });
       ops.push({ t: 'rect', x: W - pad - sw, y, w: sw, h: bh, r: 8, fill: rgba(spec.color, 0.9) });
       ops.push({ t: 'text', font: `600 12px ${F_SANS}`, color: 'rgba(12,12,16,0.9)', x: W - pad - sw / 2, y: y + bh / 2 + 0.5, s: 'Save outcome', align: 'center' });
       regions.push({ kind: 'pollSave', x: W - pad - sw, y, w: sw, h: bh });
@@ -1099,8 +1107,10 @@ import {
       return { w: W, h: 50, ops, regions };
     }
     function compactPoll(spec, ops, regions) {
-      const W = 220, pad = 10, inner = W - pad * 2;
       const p = spec.poll;
+      const cols = p.options.length > POLL_ONE_COLUMN ? 2 : 1;
+      const W = cols === 2 ? 300 : 220, pad = 10, inner = W - pad * 2;
+      const cw = (inner - (cols - 1) * 4) / cols;
       const qf = `600 13px ${F_SANS}`;
       ops.push({ t: 'text', font: qf, color: '#F3F1EA', x: pad, y: pad + 9, s: ellipsize(qf, p.question, inner - 28), align: 'left' });
       ops.push({ t: 'pin', x: W - pad - 20, y: pad - 1, s: 20, filled: true, color: spec.color });
@@ -1109,13 +1119,14 @@ import {
       const max = Math.max(1, ...p.counts);
       p.options.forEach((o, i) => {
         const n = p.counts[i];
-        ops.push({ t: 'rect', x: pad, y, w: inner, h: 22, r: 6, fill: 'rgba(255,255,255,0.06)' });
-        if (n > 0) ops.push({ t: 'rect', x: pad, y, w: Math.max(12, inner * (n / Math.max(p.total, 1))), h: 22, r: 6, fill: rgba(spec.color, n === max ? 0.55 : 0.32) });
-        ops.push({ t: 'text', font: `500 12px ${F_SANS}`, color: '#F3F1EA', x: pad + 8, y: y + 11.5, s: ellipsize(`500 12px ${F_SANS}`, o, inner - 40), align: 'left' });
-        ops.push({ t: 'text', font: `500 11px ${F_MONO}`, color: '#D8D6CF', x: pad + inner - 8, y: y + 11.5, s: String(n), align: 'right' });
-        regions.push({ kind: 'vote', option: i, x: pad, y, w: inner, h: 22 });
-        y += 26;
+        const x = pad + (i % cols) * (cw + 4), oy = y + Math.floor(i / cols) * 26;
+        ops.push({ t: 'rect', x, y: oy, w: cw, h: 22, r: 6, fill: 'rgba(255,255,255,0.06)' });
+        if (n > 0) ops.push({ t: 'rect', x, y: oy, w: Math.max(12, cw * (n / Math.max(p.total, 1))), h: 22, r: 6, fill: rgba(spec.color, n === max ? 0.55 : 0.32) });
+        ops.push({ t: 'text', font: `500 12px ${F_SANS}`, color: '#F3F1EA', x: x + 8, y: oy + 11.5, s: ellipsize(`500 12px ${F_SANS}`, o, cw - 32), align: 'left' });
+        ops.push({ t: 'text', font: `500 11px ${F_MONO}`, color: '#D8D6CF', x: x + cw - 8, y: oy + 11.5, s: String(n), align: 'right' });
+        regions.push({ kind: 'vote', option: i, x, y: oy, w: cw, h: 22 });
       });
+      y += Math.ceil(p.options.length / cols) * 26;
       return { w: W, h: y + pad - 4, ops, regions };
     }
     function rr(ctx, x, y, w, h, r) {

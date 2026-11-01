@@ -264,14 +264,14 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
 
           <sc-if value="{{pollOn}}" hint-placeholder-val="{{ false }}">
             <div class="rt-pop" style="display: flex; flex-direction: column; gap: 8px">
-              <input aria-label="Poll question" placeholder="Ask a question…" value="{{pollQ}}" onChange="{{onPollQ}}" style="height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 10px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 15px; font-weight: 600">
-              <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+              <input aria-label="Poll question" maxLength="120" placeholder="Ask a question…" value="{{pollQ}}" onChange="{{onPollQ}}" style="height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 10px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 15px; font-weight: 600">
+              <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 32vh; overflow-y: auto">
                 <sc-for list="{{pollOpts}}" as="item" hint-placeholder-count="4">
-                  <input aria-label="{{item.label}}" placeholder="{{item.label}}" value="{{item.value}}" onChange="{{item.onChange}}" style="height: 44px; min-width: 0; box-sizing: border-box; padding: 0 14px; border-radius: 10px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
+                  <input aria-label="{{item.label}}" maxLength="40" placeholder="{{item.label}}" value="{{item.value}}" onChange="{{item.onChange}}" style="height: 44px; min-width: 0; box-sizing: border-box; padding: 0 14px; border-radius: 10px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
                 </sc-for>
               </div>
               <sc-if value="{{pollFull}}" hint-placeholder-val="{{ false }}">
-                <p style="margin: 0; font-size: 12px; color: #FFD08A">Polls take up to 4 options.</p>
+                <p style="margin: 0; font-size: 12px; color: #FFD08A">Polls take up to 12 options.</p>
               </sc-if>
               <button type="button" onClick="{{sendPoll}}" style="height: 44px; border-radius: 10px; border: 0; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 600">Send poll</button>
             </div>
@@ -511,9 +511,9 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
             <button type="button" onClick="{{addTopic}}" style="height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 13px; font-weight: 600">Add</button>
             <button type="button" onClick="{{addAndSetTopic}}" style="height: 44px; padding: 0 12px; border-radius: 12px; border: 0; background: #FFB547; color: #1A1206; font-size: 13px; font-weight: 600">Set now</button>
           </div>
-          <p style="margin: 0; font-size: 12px; line-height: 17px; color: #A09EA8">A topic is a name for what you’re discussing — drag one onto the table to switch. Outcomes (decisions, poll results) are saved under the current topic: drag a bubble right onto Save, or press Save outcome on a poll.</p>
+          <p style="margin: 0; font-size: 12px; line-height: 17px; color: #A09EA8">A topic is a name for what you’re discussing — drag one onto the table to switch. Outcomes (decisions, poll results) are saved under the current topic, or under No topic if none is set: drag a bubble right onto Save, or press Save outcome on a poll.</p>
           <sc-for list="{{topicCards}}" as="item" hint-placeholder-count="4">
-            <div class="rt-card" draggable="true" onDragStart="{{item.dragStart}}" onDragEnd="{{endDrag}}" style="display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-radius: 14px; background: #17181E; border: 1px solid {{item.border}}">
+            <div class="rt-card" draggable="{{item.draggable}}" onDragStart="{{item.dragStart}}" onDragEnd="{{endDrag}}" style="display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-radius: 14px; background: #17181E; border: 1px solid {{item.border}}">
               <span style="flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 19px; overflow-wrap: anywhere">{{item.title}}</span>
               <sc-if value="{{item.current}}" hint-placeholder-val="{{ false }}">
                 <span style="padding: 4px 8px; border-radius: 8px; background: rgba(255,181,71,0.15); color: #FFD08A; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; letter-spacing: 0.06em">NOW</span>
@@ -811,9 +811,11 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
         <sc-if value="{{modalPoll}}" hint-placeholder-val="{{ false }}">
           <label for="rt-pq" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Question</label>
           <input id="rt-pq" maxLength="120" value="{{mQuestion}}" onChange="{{onMQ}}" style="height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 15px; font-weight: 600">
-          <sc-for list="{{mOptions}}" as="o" hint-placeholder-count="4">
-            <input id="{{o.id}}" maxLength="40" aria-label="{{o.label}}" placeholder="{{o.label}}" value="{{o.value}}" onChange="{{o.onChange}}" style="height: 42px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
-          </sc-for>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 40vh; overflow-y: auto">
+            <sc-for list="{{mOptions}}" as="o" hint-placeholder-count="4">
+              <input id="{{o.id}}" maxLength="40" aria-label="{{o.label}}" placeholder="{{o.label}}" value="{{o.value}}" onChange="{{o.onChange}}" style="height: 42px; min-width: 0; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
+            </sc-for>
+          </div>
           <sc-if value="{{mFull}}" hint-placeholder-val="{{ false }}">
             <p style="margin: 0; font-size: 12px; color: #FFD08A">{{mLimit}}</p>
           </sc-if>
@@ -929,7 +931,7 @@ function dropTiles() {
 /** Pure. Which tile (id) contains p, or null. */
 function tileAt(tiles, p) { const t = tiles.find((q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h); return t === undefined ? null : t.id; }
 const DOUBLE_CLICK_MS = 400; // two clicks on the same bubble within this are a double-click (hold / release)
-const POLL_MAX_OPTIONS = 4; // the engine's poll limit (one vote slot per option on the bubble)
+const POLL_MAX_OPTIONS = 12; // the engine's poll limit
 /**
  * Pure. The poll dialog's option fields: what has been typed (trailing blanks dropped) plus one empty "next option"
  * field, until the limit. ['yes'] → ['yes', '']; ['yes', 'no', ''] → ['yes', 'no', '']; ['a','b','c','d'] → no extra.
@@ -975,6 +977,8 @@ const AMMO_SPREAD = 0.4;      // radians between neighbouring tokens on the arc
 const SLING_MAX_PULL = 140;   // px: pulling further does not add power
 const SLING_MIN_PULL = 18;    // px: less than this is a tap, not a shot
 const SLING_STEP = 8;         // px: ray-cast step when finding what the shot will hit
+const SLING_FULL_REACH = 5;   // ring radii a full pull flies, so about half a pull crosses the table at any window size
+const SLING_BOUNDS = 2;       // ring radii from the centre: how far a shot's start and end can be, per the launch action
 /** Pure. Token rest spots fanned on an arc behind `seat`, facing away from `centre`. */
 function ammoSpots(seat, centre, seatR, n) {
   const out = Math.atan2(seat.y - centre.y, seat.x - centre.x);
@@ -992,8 +996,16 @@ function slingAim(rest, pointer) {
   const u = { x: dx / d, y: dy / d };
   return { pull, dir: { x: -u.x, y: -u.y }, held: { x: rest.x + u.x * pull, y: rest.y + u.y * pull } };
 }
-/** Pure. Harder pulls fly further and faster. */
-const slingRange = (pull) => Math.max(120, Math.min(1000, pull * 6.5));
+/** Pure. Harder pulls fly further and faster. `R` is the ring's radius in px, as the table grows with the window. */
+const slingRange = (pull, R) => Math.max(120, (pull / SLING_MAX_PULL) * SLING_FULL_REACH * R);
+/** Pure. Shortens the line from `a` (inside the bounds) to `b` where it would leave them, so a long miss keeps its direction. */
+function slingClip(a, b) {
+  const t = Math.min(1, ...['x', 'y'].map((k) => {
+    const d = b[k] - a[k];
+    return d === 0 ? 1 : ((d > 0 ? SLING_BOUNDS : -SLING_BOUNDS) - a[k]) / d;
+  }));
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
 const slingFlight = (dist, pull) => Math.max(0.05, Math.min(4, dist / (420 + pull * 5)));
 /**
  * Pure (given a pure `hitTest`). Walks the ray from `origin` along unit `dir` up to `range` px and returns the first
@@ -1486,7 +1498,8 @@ class Component extends DCLogic {
     const sl = this.sling;
     const a = slingAim(sl.rest, p);
     if (a.pull < SLING_MIN_PULL) return { i: sl.i, pull: a.pull, held: a.held, shot: null };
-    const shot = castShot((x, y) => this.stage.hitTest(x, y), a.held, a.dir, slingRange(a.pull), this.shotSkip(this.st().speaker));
+    const R = 1 / (this.stage.toRoom(1, 0).x - this.stage.toRoom(0, 0).x);
+    const shot = castShot((x, y) => this.stage.hitTest(x, y), a.held, a.dir, slingRange(a.pull, R), this.shotSkip(this.st().speaker));
     return { i: sl.i, pull: a.pull, held: a.held, shot };
   }
   slingDown(i, e) {
@@ -1511,9 +1524,10 @@ class Component extends DCLogic {
   slingCancel() { this.sling = null; this.setState({ aim: null }); }
   // `from` is the release point (the pulled-back token) in stage px: the shot flies straight from there.
   fire(kind, from, shot, pull) {
-    const c = (v) => Math.max(-2, Math.min(2, v));
-    const ring = (p) => { const u = this.stage.toRoom(p.x, p.y); return { x: c(u.x), y: c(u.y) }; };
-    return this.apply({ type: 'launch', seat: this.st().speaker, kind, target: shot.target, from: ring(from), to: ring(shot.point), flight: slingFlight(shot.dist, pull) });
+    const c = (v) => Math.max(-SLING_BOUNDS, Math.min(SLING_BOUNDS, v));
+    const start = this.stage.toRoom(from.x, from.y);
+    const a = { x: c(start.x), y: c(start.y) };
+    return this.apply({ type: 'launch', seat: this.st().speaker, kind, target: shot.target, from: a, to: slingClip(a, this.stage.toRoom(shot.point.x, shot.point.y)), flight: slingFlight(shot.dist, pull) });
   }
   // Tap / Enter on a token: sling it at whoever or whatever you are replying to; otherwise explain the gesture.
   ammoClick(i, e) {
@@ -1728,13 +1742,13 @@ class Component extends DCLogic {
   }
   saveHint() {
     const cur = window.ChatEngine.topics.current(this.chat());
-    return cur === null ? 'Set a topic first' : 'As an outcome of “' + cur.title + '”';
+    return cur === null ? 'As an outcome, with no topic' : 'As an outcome of “' + cur.title + '”';
   }
-  // Save a message (or a poll's result so far) as an outcome of the current topic; `close` also ends a poll.
+  // Save a message (or a poll's result so far) as an outcome of the current topic, or of no topic; `close` also ends a poll.
   saveOutcome(id, close) {
     const cur = window.ChatEngine.topics.current(this.chat());
-    if (cur === null) { this.setState({ error: 'Set a topic first — outcomes are saved to the current topic.' }); return false; }
-    const ok = this.apply(close ? [{ type: 'addOutcome', topic: cur.id, msg: id }, { type: 'closePoll', msg: id }] : [{ type: 'addOutcome', topic: cur.id, msg: id }]);
+    const add = { type: 'addOutcome', topic: cur === null ? null : cur.id, msg: id };
+    const ok = this.apply(close ? [add, { type: 'closePoll', msg: id }] : [add]);
     if (ok) this.setState({ drawer: true, tab: 'topics' });
     return ok;
   }
@@ -2236,13 +2250,17 @@ class Component extends DCLogic {
     // topics
     const form = s.form;
     const tableOpt = form ? TABLE_OPTS.find((o) => o[0] === form.table) : null;
-    const topicCards = topicList.map((tp) => ({
-      title: tp.title, current: cur === tp.id, border: cur === tp.id ? '#FFB547' : '#2A2C36',
-      outcomes: E.outcomes.ofTopic(state, tp.id).map((o) => this.outcomeVals(o)),
-      hasOutcomes: E.outcomes.ofTopic(state, tp.id).length > 0,
-      set: () => this.apply({ type: 'setTopic', topic: tp.id }),
-      dragStart: (e) => { e.dataTransfer.setData('text/plain', 'topic:' + tp.id); e.dataTransfer.effectAllowed = 'copy'; this.setState({ dragging: 'topic', error: null }); },
-    }));
+    const topicCard = (id, title) => {
+      const saved = E.outcomes.ofTopic(state, id);
+      return {
+        title, current: cur === id, border: cur === id ? '#FFB547' : '#2A2C36', draggable: id !== null,
+        outcomes: saved.map((o) => this.outcomeVals(o)), hasOutcomes: saved.length > 0,
+        set: () => this.apply({ type: 'setTopic', topic: id }),
+        dragStart: (e) => { e.dataTransfer.setData('text/plain', 'topic:' + id); e.dataTransfer.effectAllowed = 'copy'; this.setState({ dragging: 'topic', error: null }); },
+      };
+    };
+    // "No topic" only has a card once something has been saved there.
+    const topicCards = [...topicList.map((tp) => topicCard(tp.id, tp.title)), ...(E.outcomes.ofTopic(state, null).length > 0 ? [topicCard(null, 'No topic')] : [])];
     const themeCards = model.themes.map((th) => ({
       name: th.name, current: curTheme === th.id,
       sub: MOOD_OPTS.find((o) => o[0] === th.mood)[1] + ' · ' + TABLE_OPTS.find((o) => o[0] === th.table)[1],

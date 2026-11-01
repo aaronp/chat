@@ -56,7 +56,7 @@ export const ActionSchemas = {
   }, { description: 'Dress the room in a theme: it crossfades to the theme\'s mood and table. Independent of the topic. Setting the current theme again is a no-op.' }),
   addOutcome: Type.Object({
     type: Type.Literal('addOutcome'), at: Schemas.At,
-    topic: Type.String({ minLength: 1, description: 'The topic it is an outcome of (usually the current one).', examples: ['t1'] }),
+    topic: Type.Nullable(Type.String({ minLength: 1, description: 'The topic it is an outcome of (usually the current one), or null for no topic.', examples: ['t1'] })),
     msg: Schemas.MsgId,
   }, { description: 'Save a message as an outcome of a topic — a decision, a poll result, a conclusion — in that topic\'s outcomes, separate from the chat history and kept whether or not the chat is on the record. A poll is saved with its result at that moment. A message can be an outcome of a topic once.' }),
   closePoll: Type.Object({
@@ -76,13 +76,13 @@ export const ActionSchemas = {
   }, { description: 'Go on or off the record. Setting the current state again is a no-op.' }),
   say: Type.Object({
     type: Type.Literal('say'), at: Schemas.At, seat: Schemas.SeatId,
-    text: Type.String({ minLength: 1, maxLength: 280, description: 'What was said. A URL turns the bubble into a link card; "/poll Question | A | B" makes a poll; 1–3 emoji alone render as a bare bouncing emoji with a burst.', examples: ['did you hear that? 👻', '/poll Lunch? | Ramen | Tacos'] }),
+    text: Type.String({ minLength: 1, maxLength: 1000, description: 'What was said, up to 280 characters; a poll can run to 1000, as it has up to 12 options. A URL turns the bubble into a link card; "/poll Question | A | B" makes a poll; 1–3 emoji alone render as a bare bouncing emoji with a burst.', examples: ['did you hear that? 👻', '/poll Lunch? | Ramen | Tacos'] }),
     effect: Schemas.Effect, target: Schemas.Target, look: Schemas.Look,
     volume: Type.Number({ min: 0, max: 1, description: 'How loudly it was said. Scales the bubble (0 → 70%, 0.5 → 100%, 1 → 130%) and, above 0.5, pushes it further from the speaker into the circle — up to about a third of the way to the far side at 1. Below 0.5 the bubble stays tucked by the speaker.', examples: [0.5, 0.9] }),
   }, { description: 'A participant speaks.' }),
   vote: Type.Object({
     type: Type.Literal('vote'), at: Schemas.At, seat: Schemas.SeatId, msg: Schemas.MsgId,
-    option: Type.Integer({ min: 0, max: 3, description: 'Zero-based option index. A seat voting again moves its vote.', examples: [0] }),
+    option: Type.Integer({ min: 0, max: 11, description: 'Zero-based option index. A seat voting again moves its vote.', examples: [0] }),
   }, { description: 'A participant votes in a poll bubble.' }),
   react: Type.Object({
     type: Type.Literal('react'), at: Schemas.At, seat: Schemas.SeatId, msg: Schemas.MsgId,
@@ -185,6 +185,7 @@ const TRANSLATE = {
   },
   say(a, { stage, state, ctx, at, run }) {
     seatOf(stage, a.seat);
+    if (a.text.length > 280 && !/^\/poll\b/i.test(a.text.trim())) throw new Error('invalid action(say).text: must be at most 280 characters');
     const input = { author: a.seat, id: ctx.newId(), text: a.text, effect: a.effect, volume: a.volume, look: a.look };
     run('say', input); // what's wrong with the text itself comes before what's wrong with the target
     const open = openRooms(stage);
@@ -309,7 +310,7 @@ const TRANSLATE = {
   addTopic: (a, { host, run }) => [run('addTopic', { author: host, title: a.title })],
   setTopic: (a, { host, run }) => [run('setTopic', { author: host, topic: a.topic })],
   addOutcome(a, { stage, state, host, run }) {
-    if (topics.get(state, a.topic) === null) throw new Error(`no topic "${a.topic}"`);
+    if (a.topic !== null && topics.get(state, a.topic) === null) throw new Error(`no topic "${a.topic}"`);
     msgOf(stage, a.msg);
     return [run('addOutcome', { author: host, topic: a.topic, message: a.msg })];
   },

@@ -645,6 +645,25 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
       assert.equal(o.topic, w.topic('Lunch')); assert.equal(messages.get(w.d.state(), o.message).body.poll.question, 'Lunch?');
       assert.deepEqual([...o.pollResult.counts], [2, 0]); assert.equal(o.pollResult.total, 2);
     });
+    test('a poll is saved with no topic when none is set, and can be closed in the same step', () => {
+      const w = world();
+      w.say('Ada', '/poll Lunch? | A | B', 0);
+      const id = w.id('Lunch?');
+      w.act('vote', 1, { seat: w.seat('Bo'), msg: id, option: 1 });
+      w.ok([{ type: 'addOutcome', topic: null, msg: id }, { type: 'closePoll', msg: id }], 2);
+      const [o] = outcomes.ofTopic(w.d.state(), null);
+      assert.equal(o.message, id);
+      assert.deepEqual(o.pollResult, { counts: [0, 1], total: 1 });
+      assert.equal(w.actFail('addOutcome', 2.5, { topic: null, msg: id }), 'that\'s already an outcome of “No topic”');
+    });
+    test('a poll takes 12 options, and a vote on the twelfth; 13 are refused', () => {
+      const w = world();
+      const opts = (n) => Array.from({ length: n }, (_, i) => 'o' + i).join(' | ');
+      w.say('Ada', '/poll Big? | ' + opts(12), 0);
+      w.act('vote', 1, { seat: w.seat('Bo'), msg: w.id('Big?'), option: 11 });
+      assert.equal(polls.counts(w.d.state(), w.id('Big?')).counts[11], 1);
+      assert.equal(w.sayFail('Ada', '/poll Huge? | ' + opts(13), 2), 'polls take at most 12 options');
+    });
     test('an outcome of an ordinary message has no poll result, survives the bubble, and can be added once', () => {
       const w = world(); w.act('addTopic', 0, { title: 'Lunch' });
       w.say('Ada', 'we decided', 0); const id = w.id('we decided');

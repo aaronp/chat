@@ -32,7 +32,7 @@ metadata keys are never unknown, they are stored as given. Command input shapes 
 | `reaction.added` | `{ message, emoji }` |
 | `rating.set` | `{ message, dir }` (-1, 0 or 1) |
 | `pin.added` / `pin.removed` | `{ message }` |
-| `outcome.added` | `{ id, topic, message }` |
+| `outcome.added` | `{ id, topic, message }` (`topic` null: no topic) |
 | `setting.set` | `{ key, scope, value }`, scope `{ room }` or `{ participant }` |
 | `metadata.set` | `{ target, key, value }` (null removes) |
 
@@ -56,7 +56,7 @@ Each piece is a namespace, for example `rooms.get(state, id)`.
 | `reactions` | `of(state, message)` |
 | `ratings` | `of(state, message)`, `score` |
 | `pins` | `list`, `isPinned` |
-| `outcomes` | `get`, `ofTopic(state, topic)` |
+| `outcomes` | `get`, `ofTopic(state, topic)` (null: outcomes with no topic) |
 | `visibility` | `canSee(state, viewer, message)`, `forViewer(state, viewer)`, `breakoutOf(state, table)` |
 
 `visibility` is a display courtesy and makes no privacy claim. A maximised room's messages are visible only to those who
