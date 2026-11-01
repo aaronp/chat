@@ -36,6 +36,25 @@ export const dataSchemas = {
   'topic.set': Type.Object({
     topic: Type.Nullable(Type.String({ minLength: 1, description: 'Topic ID, or null for none.', examples: ['t1'] })),
   }, { description: 'Make a topic the current one for the whole chat, or clear it.' }),
+  'message.sent': Type.Object({
+    id: Type.String({ minLength: 1, description: 'The new message\'s ID, chosen by the author.', examples: ['m1'] }),
+    body: Type.Object({
+      kind: Type.Enum(['text', 'emoji', 'link', 'poll'], { description: 'What the body is.' }),
+      text: Type.String({ description: 'The words; for a link, the comment beside it.' }),
+      link: Type.Nullable(Type.Object({ url: Type.String({}), domain: Type.String({}), title: Type.String({}) }, { description: 'The link, for kind link.' })),
+      poll: Type.Nullable(Type.Object({ question: Type.String({}), options: Type.Array(Type.String({}), { minItems: 2, maxItems: 4 }) }, { description: 'The poll, for kind poll.' })),
+    }, { description: 'What parseBody returns.' }),
+    target: Type.Nullable(Type.Object({
+      kind: Type.Enum(['participant', 'message'], { description: 'Direct at a person or reply to an earlier message.' }),
+      id: Type.String({ minLength: 1, description: 'The participant or message ID.' }),
+    }, { description: 'Who or what the message is directed at; null is to the room.' })),
+    meta: Type.Nullable(Type.Any({ description: 'Metadata for this message, as { key: value }, stored under message:<id> in the same step.', examples: [{ delivery: { effect: 'shout', volume: 0.9, look: null } }] })),
+  }, { description: 'Say something.' }),
+  'metadata.set': Type.Object({
+    target: Type.String({ minLength: 1, description: 'What it decorates: message:<id>, participant:<id>, room:<id> or chat. Not checked.', examples: ['message:m1'] }),
+    key: Type.String({ minLength: 1, description: 'Namespaced by owner: plain for shared meaning, a view prefix (webgl.*) otherwise.', examples: ['delivery'] }),
+    value: Type.Nullable(Type.Any({ description: 'Any JSON value; null removes the key.' })),
+  }, { description: 'Set one metadata value; last write wins.' }),
   'setting.set': Type.Object({
     key: Type.String({ minLength: 1, description: 'Setting key, such as messages.duration; a view\'s own start with its prefix (webgl.*).', examples: ['messages.duration'] }),
     scope: Type.Object({
