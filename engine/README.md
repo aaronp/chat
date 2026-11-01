@@ -21,6 +21,7 @@ metadata keys are never unknown, they are stored as given. Command input shapes 
 
 | Kind | `data` |
 |---|---|
+| `chat.created` | `{ title }`; the envelope's `chat` becomes the chat's ID |
 | `participant.joined` | `{ id, name }` |
 | `room.started` | `{ id, parent, name, private, members }` |
 | `room.membersChanged` | `{ room, members }` |
@@ -46,6 +47,7 @@ Each piece is a namespace, for example `rooms.get(state, id)`.
 
 | Piece | Queries |
 |---|---|
+| `chatInfo` | `id(state)`, `title(state)` (null until `chat.created`) |
 | `participants` | `get(state, id)`, `list(state)` |
 | `rooms` | `get`, `tree`, `pathTo`, `tableOf(state, participant)`, `roomFor(state, participant)`, `activeBreakout(state, table)`, `membersAt(state, room, seq)`, `isMaximisedAt(state, room, seq)` |
 | `topics` | `get`, `list`, `current`, `at(state, seq)` |

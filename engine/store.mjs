@@ -1,4 +1,5 @@
 import { apply, initialState } from './chat.mjs';
+import * as chatInfo from './chatinfo.mjs';
 
 export const encodeEvent = (event) => new TextEncoder().encode(JSON.stringify(event));
 
@@ -35,7 +36,8 @@ export function createChat({ chat = null, transport, newId, now }) {
     dropped: () => dropped.slice(),
     send: (event) => transport.send(encodeEvent(event)),
     subscribe(fn) { subscribers.add(fn); return () => subscribers.delete(fn); },
-    ctx: { chat, newId, now },
+    // The chat ID is the replayed one once `chat.created` has folded in, else the one given (the demo has none).
+    ctx: { get chat() { return chatInfo.id(state) ?? chat; }, newId, now },
     ready,
     lost,
     close() { stop(); transport.close(); },

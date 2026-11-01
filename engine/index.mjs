@@ -5,6 +5,7 @@ export { replay, apply, initialState, isRejected } from './chat.mjs';
 export { MAX_EVENT_BYTES } from './events.mjs';
 export { parseBody } from './body.mjs';
 export { inferEffect, DeliverySchema, EFFECTS } from './delivery.mjs';
+export * as chatInfo from './chatinfo.mjs';
 export * as participants from './participants.mjs';
 export * as rooms from './rooms.mjs';
 export * as topics from './topics.mjs';

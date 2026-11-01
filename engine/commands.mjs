@@ -21,10 +21,11 @@ function build(state, kind, author, room, data, ctx) {
 const roomOfMessage = (state, id) => messages.get(state, id)?.room ?? null;
 const idOf = (input, ctx) => input.id ?? ctx.newId();
 
-// Lifecycle, participants, topics and settings use room null; a command about a message uses that message's room.
+// Lifecycle, chat creation, participants, topics and settings use room null; a command about a message uses that message's room.
 const mainTable = (kind, data) => (state, input, ctx) => build(state, kind, input.author, null, data(input, ctx), ctx);
 const aboutMessage = (kind, data) => (state, input, ctx) => build(state, kind, input.author, roomOfMessage(state, input.message), data(input, ctx), ctx);
 
+export const createdChat = mainTable('chat.created', (i) => ({ title: i.title }));
 export const join = mainTable('participant.joined', (i) => ({ id: i.author, name: i.name }));
 export const startBreakout = mainTable('room.started', (i, ctx) => ({ id: idOf(i, ctx), parent: i.parent ?? null, name: i.name, private: i.private ?? false, members: i.members }));
 export const changeMembers = mainTable('room.membersChanged', (i) => ({ room: i.room, members: i.members }));

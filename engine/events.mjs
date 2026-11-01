@@ -6,6 +6,9 @@ export const MAX_EVENT_BYTES = 65536;
 
 // Event kinds this engine understands, with the schema of each one's `data`. Anything else is retained and ignored.
 export const dataSchemas = {
+  'chat.created': Type.Object({
+    title: Type.String({ description: 'Chat title; trimmed, 1-100 characters.', examples: ['Lunch plans'] }),
+  }, { description: 'The chat begins: its envelope `chat` becomes the chat\'s ID. Only the first counts.' }),
   'participant.joined': Type.Object({
     id: Type.String({ minLength: 1, description: 'The new participant\'s ID, chosen by the author.', examples: ['p1'] }),
     name: Type.String({ description: 'Display name; trimmed, 1-16 characters, unique in the chat (case-insensitive).', examples: ['Iris'] }),
