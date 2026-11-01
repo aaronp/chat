@@ -9,7 +9,9 @@ rather than copy wholesale.
 
 ## Contents
 
-- `Main.dc.html` — the artboard (a Design Component: an `<x-dc>`
+- `index.html` — the dashboard: links to the WebGL and traditional UIs.
+- `webgl/` — the WebGL UI, a self-contained export with its own README.
+- `Main.dc.html` — the traditional UI's artboard (a Design Component: an `<x-dc>`
   template + a small logic class). The values to replicate live in its
   inline `style="…"` attributes and the `<helmet><style>` block.
 - `support.js`, `vendor/react*.js` — the runtime that renders the
@@ -29,5 +31,5 @@ current entry.
 ## Publishing
 
 `.github/workflows/pages.yml` publishes the folder to GitHub Pages on push
-to `main`/`master`, with `Main.dc.html` as the index. One-time setup:
+to `main`/`master`, with the dashboard as the index. One-time setup:
 Settings → Pages → Source: "GitHub Actions".

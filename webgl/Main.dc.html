@@ -1,0 +1,2295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Round table playground</title>
+<script src="./vendor/react.js"></script>
+<script src="./vendor/react-dom.js"></script>
+<script src="./support.js"></script>
+<script src="./chatgl.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&amp;family=Caveat:wght@400;700&amp;family=Creepster&amp;family=Great+Vibes&amp;family=Instrument+Sans:wght@400;500;600;700&amp;family=Instrument+Serif:ital@0;1&amp;family=JetBrains+Mono:wght@400;500&amp;family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&amp;family=Special+Elite&amp;family=VT323&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#FFB547}a:hover{color:#FFD08A}
+button{font:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid #FFB547;outline-offset:2px}
+button[aria-pressed="true"]{background:#ECEAE3 !important;color:#0B0C10 !important;border-color:#ECEAE3 !important}
+button:disabled{opacity:.38;cursor:not-allowed}
+#rt-msg:focus,#rt-msg:focus-visible{outline:none}
+.rt-wheel-btn:hover svg{opacity:1 !important}
+.rt-go button:hover{background:rgba(26,18,6,0.08) !important}
+.rt-go button:focus-visible{outline:2px solid #1A1206;outline-offset:-5px;border-radius:12px}
+.rt-keep[aria-pressed="true"]{background:rgba(26,18,6,0.18) !important;color:#1A1206 !important;border-color:transparent !important}
+.rt-drawer{animation:rt-slide .26s cubic-bezier(.2,.8,.2,1)}
+@keyframes rt-slide{from{opacity:0;transform:translateX(40px);max-width:0}to{opacity:1;transform:none;max-width:330px}}
+.rt-aa svg{transition:transform .2s ease}
+.rt-aa[aria-expanded="true"] svg{transform:rotate(180deg)}
+.rt-aa[aria-expanded="true"]{border-color:#FFB547 !important}
+.rt-sw[aria-pressed="true"]{background:transparent !important;border-color:#ECEAE3 !important}
+.rt-plus svg{transition:transform .22s ease}
+.rt-plus[aria-expanded="true"] svg{transform:rotate(45deg)}
+.rt-tray{animation:rt-up .24s cubic-bezier(.2,.8,.2,1)}
+.rt-pop{animation:rt-up .16s ease-out}
+@keyframes rt-up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.rt-send[data-anon="true"] .rt-field{border-color:transparent !important;background:#111219 !important}
+.rt-send[data-anon="true"] .rt-go{background:#C9C9D6 !important;color:#14141A !important}
+.rt-ants{width:calc(100% - 1.5px);height:calc(100% - 1.5px);animation:rt-march 14s linear infinite}
+@keyframes rt-march{to{stroke-dashoffset:-100}}
+.rt-lock[aria-pressed="true"]{background:rgba(255,90,79,0.22) !important;color:#FFB2A5 !important;border-color:transparent !important}
+input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-color:rgba(255,214,150,0.5) !important;background:rgba(0,0,0,0.25) !important}
+.rt-compact:hover{background:rgba(255,255,255,0.05) !important}
+.rt-fxbtn[aria-expanded="true"]{border-color:#FFB547 !important;color:#FFD08A !important}
+.rt-fx .rt-fx-l{display:inline-block}
+.rt-fx:hover .rt-fx-dot,.rt-fx:focus-visible .rt-fx-dot{animation-duration:.7s;animation-iteration-count:infinite}
+.fx-fire:hover .rt-fx-l{color:#FFB35C;text-shadow:0 -2px 8px rgba(255,120,30,.9);animation:fx-flick .25s infinite alternate}
+.fx-shudder:hover .rt-fx-l{animation:fx-shud .08s infinite}
+.fx-bounce:hover .rt-fx-l{animation:fx-bounce .5s infinite}
+.fx-blowup:hover .rt-fx-l{animation:fx-blow .9s infinite}
+.fx-inflate:hover .rt-fx-l{transform:scale(1.25);transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+.fx-shrink:hover .rt-fx-l{transform:scale(.7);transition:transform .25s ease}
+.fx-freeze:hover .rt-fx-l{color:#CFF0FF;text-shadow:0 0 8px rgba(160,220,255,.9);letter-spacing:.08em;transition:letter-spacing .2s}
+.fx-blush:hover .rt-fx-l{color:#FF9CC4;text-shadow:0 0 10px rgba(255,120,170,.8)}
+@keyframes fx-flick{to{text-shadow:0 -4px 12px rgba(255,80,20,1);color:#FFD08A}}
+@keyframes fx-shud{25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}
+@keyframes fx-bounce{50%{transform:translateY(-5px)}}
+@keyframes fx-blow{70%{transform:scale(1.3);color:#FF6A55}80%{transform:scale(.2);opacity:0}100%{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion: reduce){.rt-fx .rt-fx-l{animation:none !important;transition:none !important}}
+.rt-topic-name{animation:rt-up .4s cubic-bezier(.2,.8,.2,1);pointer-events:auto}
+.rt-topic-actions{opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .16s ease,transform .16s ease}
+.rt-topic:hover .rt-topic-actions,.rt-topic:focus-within .rt-topic-actions{opacity:1;transform:none;pointer-events:auto}
+.rt-topic:hover .rt-topic-name{border-color:rgba(255,181,71,0.6) !important}
+.rt-panel{animation:rt-in .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes rt-in{from{transform:translateX(60px);opacity:0}to{transform:none;opacity:1}}
+.rt-tab{border:0;background:transparent;color:#A09EA8}
+.rt-tab[aria-selected="true"]{color:#ECEAE3;box-shadow:inset 0 -2px 0 #FFB547}
+.rt-rec[aria-pressed="true"]{background:#3A1414 !important;border-color:#FF5A4F !important;color:#FFD6D2 !important}
+.rt-rec[aria-pressed="true"] .rt-dot{animation:rt-pulse 1.2s ease-in-out infinite}
+@keyframes rt-pulse{50%{opacity:.25}}
+.rt-chip[aria-pressed="true"]{background:#ECEAE3 !important;color:#0B0C10 !important}
+.rt-card{cursor:grab}
+.rt-card:active{cursor:grabbing}
+.rt-drop{animation:rt-glow 1.4s ease-in-out infinite}
+@keyframes rt-glow{50%{box-shadow:0 0 0 10px rgba(255,181,71,0.12),inset 0 0 60px rgba(255,181,71,0.18)}}
+.rt-themecard:hover{border-color:#4A4C5A !important;background:#1B1C23 !important}
+.rt-themecard:focus-visible{outline:2px solid #FFB547;outline-offset:2px}
+.rt-crumb:hover{background:rgba(255,255,255,0.08) !important;color:#F3F1EA !important}
+.rt-max:hover{background:rgba(255,181,71,0.18) !important}
+.rt-col:hover{filter:brightness(1.15);box-shadow:0 0 0 2px rgba(255,255,255,0.35)}
+.rt-col:focus-visible{outline:2px solid #FFB547;outline-offset:2px}
+.rt-ammo:hover{border-color:#4A4C5A !important;background:rgba(32,33,42,0.96) !important}
+.rt-ammo:active{cursor:grabbing !important}
+.rt-ammo:focus-visible{outline:2px solid #FFB547;outline-offset:2px}
+.rt-target{animation:rt-march 0.6s linear infinite}
+@keyframes rt-march{to{stroke-dashoffset:-11}}
+.rt-file input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.rt-file:focus-within{outline:2px solid #FFB547;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){.rt-ants,.rt-tray,.rt-pop,.rt-drawer,.rt-panel,.rt-drop,.rt-rec .rt-dot,.rt-target{animation:none}canvas{transition:none !important}}
+</style>
+</helmet>
+<div style="position: relative; width: 1280px; height: 940px; background: #0B0C10; color: #ECEAE3; font-family: 'Instrument Sans', system-ui, sans-serif; overflow: hidden">
+
+  <canvas ref="{{stageRef}}" onPointerDown="{{onDown}}" onPointerMove="{{onMove}}" onPointerUp="{{onUp}}" onPointerCancel="{{onCancel}}" role="img" aria-label="Conversation circle: participants around a table with speech bubbles" style="position: absolute; left: 0; top: 0; width: {{stageW}}px; height: {{stageH}}px; display: block; cursor: {{cursor}}; touch-action: none; transition: width .3s cubic-bezier(.2,.8,.2,1)"></canvas>
+  <sc-if value="{{hasTopicName}}" hint-placeholder-val="{{ false }}">
+    <div class="rt-topic" style="position: absolute; left: {{stageMid}}px; top: {{stageCy}}px; transform: translate(-50%, -22px); display: flex; flex-direction: column; align-items: center; pointer-events: none; transition: left .3s cubic-bezier(.2,.8,.2,1)">
+      <div class="rt-topic-name" style="height: 44px; max-width: 320px; box-sizing: border-box; padding: 0 18px; display: flex; align-items: center; gap: 8px; border-radius: 22px; background: rgba(8,8,12,0.6); border: 1px solid rgba(255,255,255,0.22); backdrop-filter: blur(6px); cursor: default">
+        <span aria-hidden="true" style="width: 6px; height: 6px; flex: none; border-radius: 50%; background: {{topicDot}}"></span>
+        <span style="font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #F3F1EA; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{topicName}}</span>
+      </div>
+      <div class="rt-topic-actions" style="display: flex; gap: 6px; padding-top: 6px">
+        <button type="button" onClick="{{changeTopic}}" aria-label="Change topic: {{topicName}}" style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid rgba(255,255,255,0.22); background: rgba(21,22,28,0.92); color: #ECEAE3; font-size: 12px; font-weight: 600">Change</button>
+        <button type="button" onClick="{{clearTopic}}" aria-label="Clear topic: {{topicName}}" style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid rgba(255,255,255,0.22); background: rgba(21,22,28,0.92); color: #ECEAE3; font-size: 12px; font-weight: 600">Clear</button>
+      </div>
+    </div>
+  </sc-if>
+  <sc-if value="{{dragging}}" hint-placeholder-val="{{ false }}">
+    <div class="rt-drop" onDragOver="{{onDropOver}}" onDrop="{{onDropTopic}}" style="position: absolute; left: {{dz.x}}px; top: {{dz.y}}px; width: {{dz.d}}px; height: {{dz.d}}px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 2px dashed #FFB547; background: rgba(255,181,71,0.06)">
+      <span style="padding: 8px 14px; border-radius: 16px; background: rgba(11,12,16,0.8); font-size: 14px; font-weight: 600; color: #FFD08A; pointer-events: none">{{dropLabel}}</span>
+    </div>
+  </sc-if>
+  <sc-if value="{{hasMarquee}}" hint-placeholder-val="{{ false }}">
+    <div aria-hidden="true" style="position: absolute; left: {{mq.x}}px; top: {{mq.y}}px; width: {{mq.w}}px; height: {{mq.h}}px; border: 1px dashed #FFB547; background: rgba(255,181,71,0.08); border-radius: 6px; pointer-events: none"></div>
+  </sc-if>
+
+  <sc-if value="{{aiming}}" hint-placeholder-val="{{ false }}">
+    <svg aria-hidden="true" width="{{stageW}}" height="{{stageH}}" style="position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible">
+      <line x1="{{av.lx1}}" y1="{{av.ly1}}" x2="{{av.lx2}}" y2="{{av.ly2}}" display="{{av.lineDisp}}" stroke="{{av.color}}" stroke-width="2" stroke-dasharray="2 7" stroke-linecap="round" opacity="0.85"></line>
+      <circle cx="{{av.lx2}}" cy="{{av.ly2}}" r="5" display="{{av.lineDisp}}" fill="none" stroke="{{av.color}}" stroke-width="2"></circle>
+      <circle cx="{{av.sx}}" cy="{{av.sy}}" r="{{av.sr}}" display="{{av.seatHlDisp}}" fill="none" stroke="{{av.color}}" stroke-width="3" stroke-dasharray="6 5" class="rt-target"></circle>
+      <rect x="{{av.rx}}" y="{{av.ry}}" width="{{av.rw}}" height="{{av.rh}}" rx="16" display="{{av.msgHlDisp}}" fill="none" stroke="{{av.color}}" stroke-width="3" stroke-dasharray="6 5" class="rt-target"></rect>
+      <line x1="{{av.b1x}}" y1="{{av.b1y}}" x2="{{av.hx}}" y2="{{av.hy}}" display="{{av.bandDisp}}" stroke="#D9B38C" stroke-width="3" stroke-linecap="round"></line>
+      <line x1="{{av.b2x}}" y1="{{av.b2y}}" x2="{{av.hx}}" y2="{{av.hy}}" display="{{av.bandDisp}}" stroke="#D9B38C" stroke-width="3" stroke-linecap="round"></line>
+      <circle cx="{{av.b1x}}" cy="{{av.b1y}}" r="3.5" display="{{av.bandDisp}}" fill="#8A6A4A"></circle>
+      <circle cx="{{av.b2x}}" cy="{{av.b2y}}" r="3.5" display="{{av.bandDisp}}" fill="#8A6A4A"></circle>
+    </svg>
+    <div role="status" style="position: absolute; left: {{av.hx}}px; top: {{av.hy}}px; transform: translate(-50%, 26px); padding: 5px 10px; border-radius: 10px; background: rgba(11,12,16,0.88); border: 1px solid #2A2C36; font-size: 12px; font-weight: 600; color: #F3F1EA; white-space: nowrap; pointer-events: none; z-index: 6">{{av.label}}</div>
+  </sc-if>
+  <div role="group" aria-label="Sling something: pull a token back from behind your seat and let go" style="position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4">
+    <sc-for list="{{ammo}}" as="t" hint-placeholder-val="{{ [] }}">
+      <button type="button" class="rt-ammo" aria-label="{{t.label}}" title="{{t.label}}" onPointerDown="{{t.down}}" onPointerMove="{{t.move}}" onPointerUp="{{t.up}}" onPointerCancel="{{t.cancel}}" onClick="{{t.click}}" style="position: absolute; left: {{t.x}}px; top: {{t.y}}px; width: 30px; height: 30px; padding: 0; transform: translate(-50%, -50%) scale({{t.scale}}); transition: {{t.trans}}; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid #2A2C36; background: rgba(21,22,28,0.92); box-shadow: 0 4px 14px rgba(0,0,0,0.45); cursor: grab; touch-action: none">
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="{{t.path}}" fill="{{t.color}}"></path></svg>
+      </button>
+    </sc-for>
+  </div>
+  <sc-if value="{{hasSlingHint}}" hint-placeholder-val="{{ false }}">
+    <div role="status" class="rt-pop" style="position: absolute; left: {{hintX}}px; top: {{hintY}}px; transform: translate(-50%, calc(-100% - 30px)); max-width: 300px; padding: 8px 12px; border-radius: 12px; background: rgba(21,22,28,0.96); border: 1px solid #2A2C36; font-size: 12px; line-height: 17px; color: #ECEAE3; text-align: center; pointer-events: none; z-index: 6">{{slingHint}}</div>
+  </sc-if>
+
+  <div style="position: absolute; left: 16px; top: 16px">
+      <button type="button" class="rt-rec" aria-pressed="{{recording}}" onClick="{{toggleRecord}}" aria-label="{{recLabel}}" title="{{recLabel}}" style="height: 44px; padding: 0 14px; display: flex; align-items: center; gap: 8px; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3; font-size: 13px; font-weight: 600">
+        <span class="rt-dot" aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: #FF5A4F"></span>{{recText}}
+    </button>
+  </div>
+
+  <div style="position: absolute; top: 16px; left: {{stageMid}}px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; align-items: center; transition: left .3s cubic-bezier(.2,.8,.2,1)">
+  <sc-if value="{{previewing}}" hint-placeholder-val="{{ false }}">
+    <div class="rt-pop" role="status" style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 18px; background: rgba(143,184,255,0.16); border: 1px solid rgba(143,184,255,0.55); color: #DCE7FF; font-size: 12px; font-weight: 600; white-space: nowrap">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+      Previewing “{{previewName}}” · only you can see this until you save
+    </div>
+  </sc-if>
+  <sc-if value="{{hasCrumbs}}" hint-placeholder-val="{{ false }}">
+    <nav class="rt-pop" aria-label="Rooms you are in" style="display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 4px; border-radius: 20px; background: rgba(21,22,28,0.92); border: 1px solid #2A2C36; box-shadow: 0 8px 24px rgba(0,0,0,0.4)">
+      <sc-for list="{{crumbs}}" as="c" hint-placeholder-val="{{ [] }}">
+        <sc-if value="{{c.sep}}" hint-placeholder-val="{{ false }}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5E6070" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+        </sc-if>
+        <sc-if value="{{c.link}}" hint-placeholder-val="{{ true }}">
+          <button type="button" class="rt-crumb" onClick="{{c.go}}" aria-label="{{c.label}}" title="{{c.label}}" style="height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: transparent; color: #CFCDC5; font-size: 13px; font-weight: 500; white-space: nowrap">{{c.name}}</button>
+        </sc-if>
+        <sc-if value="{{c.current}}" hint-placeholder-val="{{ false }}">
+          <span aria-current="location" style="height: 32px; padding: 0 12px; display: flex; align-items: center; border-radius: 16px; background: rgba(255,181,71,0.14); color: #FFD08A; font-size: 13px; font-weight: 700; white-space: nowrap">{{c.name}}</span>
+        </sc-if>
+      </sc-for>
+    </nav>
+  </sc-if>
+  <div style="display: flex; gap: 8px; align-items: center">
+    <sc-if value="{{hasBreakout}}" hint-placeholder-val="{{ false }}">
+      <div class="rt-pop" role="group" aria-label="Breakout room" style="display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 4px 0 5px; border-radius: 22px; background: rgba(255,181,71,0.12); border: 1px solid rgba(255,181,71,0.45)">
+        <button type="button" class="rt-lock" aria-pressed="{{roomPrivate}}" onClick="{{toggleRoomPrivate}}" title="{{roomPrivacyHint}}" aria-label="{{roomPrivacyHint}}" style="height: 34px; padding: 0 11px; display: flex; align-items: center; gap: 6px; border: 0; border-radius: 17px; background: rgba(0,0,0,0.3); color: #FFD08A; font-size: 12px; font-weight: 600">
+          <sc-if value="{{roomPrivate}}" hint-placeholder-val="{{ false }}">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+          </sc-if>
+          <sc-if value="{{roomPublic}}" hint-placeholder-val="{{ true }}">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 7.5-2"></path></svg>
+          </sc-if>
+          {{roomPrivacyLabel}}
+        </button>
+        <input aria-label="Room name" maxLength="40" value="{{roomNameValue}}" onChange="{{onRoomName}}" onBlur="{{commitRoomName}}" onKeyDown="{{onRoomNameKey}}" style="width: 168px; height: 34px; box-sizing: border-box; padding: 0 8px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #F3F1EA; font: inherit; font-size: 13px; font-weight: 600">
+        <span style="font-size: 12px; color: #E0CFA8; white-space: nowrap">{{roomMembersLabel}}</span>
+        <button type="button" class="rt-max" onClick="{{maximise}}" title="Maximise: open this room as its own table, just its members" aria-label="Maximise this room into its own table" style="height: 36px; padding: 0 12px; display: flex; align-items: center; gap: 6px; border-radius: 18px; border: 1px solid rgba(255,181,71,0.6); background: rgba(0,0,0,0.25); color: #FFD08A; font-size: 13px; font-weight: 600">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path></svg>
+          Maximise
+        </button>
+        <button type="button" onClick="{{endBreakout}}" style="height: 36px; padding: 0 14px; border-radius: 18px; border: 0; background: #FFB547; color: #1A1206; font-size: 13px; font-weight: 600">{{endLabel}}</button>
+      </div>
+    </sc-if>
+    <sc-if value="{{moved}}" hint-placeholder-val="{{ false }}">
+      <button type="button" class="rt-pop" onClick="{{recenter}}" style="height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3; font-size: 13px; font-weight: 500">Recenter me</button>
+    </sc-if>
+  </div>
+  </div>
+
+  <div style="position: absolute; top: 16px; right: {{topRight}}px; display: flex; gap: 8px; transition: right .3s cubic-bezier(.2,.8,.2,1)">
+    <button type="button" onClick="{{toggleRoom}}" aria-expanded="{{roomOpen}}" aria-label="Room settings" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>
+    </button>
+    <button type="button" onClick="{{toggleDrawer}}" aria-expanded="{{drawerOpen}}" aria-label="People, pinned, topics and chat history" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M15 4v16"></path></svg>
+    </button>
+  </div>
+  <sc-if value="{{roomOpen}}" hint-placeholder-val="{{ false }}">
+    <div class="rt-pop" role="dialog" aria-label="Room settings" style="position: absolute; top: 68px; right: {{topRight}}px; width: 320px; box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 10px; border-radius: 16px; background: #15161C; border: 1px solid #2A2C36; box-shadow: 0 18px 50px rgba(0,0,0,0.5)">
+      <h2 style="margin: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">When someone speaks again</h2>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+        <sc-for list="{{stacking}}" as="item" hint-placeholder-count="3">
+          <button type="button" aria-pressed="{{item.pressed}}" onClick="{{item.pick}}" style="height: 44px; border-radius: 10px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 13px; font-weight: 500">{{item.label}}</button>
+        </sc-for>
+      </div>
+      <h2 style="margin: 6px 0 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Bubbles fade</h2>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+        <sc-for list="{{expiry}}" as="item" hint-placeholder-count="3">
+          <button type="button" aria-pressed="{{item.pressed}}" onClick="{{item.pick}}" style="height: 44px; border-radius: 10px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 13px; font-weight: 500">{{item.label}}</button>
+        </sc-for>
+      </div>
+      <button type="button" aria-pressed="{{anonAll}}" onClick="{{toggleAnonAll}}" style="margin-top: 6px; height: 44px; border-radius: 10px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 13px; font-weight: 500">Everyone anonymous</button>
+      <button type="button" onClick="{{clearStage}}" style="height: 44px; border-radius: 10px; border: 1px solid #3A3D4A; background: transparent; color: #ECEAE3; font-size: 13px; font-weight: 500">Clear the table</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{hasFatal}}" hint-placeholder-val="{{ false }}">
+    <div role="alert" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 48px; background: rgba(11,12,16,0.92)">
+      <p style="margin: 0; max-width: 480px; font-size: 16px; line-height: 24px; color: #FF9B8A">{{fatal}}</p>
+    </div>
+  </sc-if>
+
+  <div style="position: absolute; left: {{stageMid}}px; bottom: 24px; transform: translateX(-50%); width: 720px; display: flex; flex-direction: column; gap: 8px; transition: left .3s cubic-bezier(.2,.8,.2,1)">
+    <sc-if value="{{hasError}}" hint-placeholder-val="{{ false }}">
+      <p role="alert" class="rt-pop" style="margin: 0; align-self: center; padding: 8px 14px; border-radius: 10px; background: #2A1714; border: 1px solid #5A2E27; font-size: 13px; line-height: 18px; color: #FFB2A5">{{error}}</p>
+    </sc-if>
+
+    <div style="position: relative; display: flex; flex-direction: column; padding: 8px; border-radius: 22px; background: #15161C; border: 1px solid #2A2C36; box-shadow: 0 18px 50px rgba(0,0,0,0.55)">
+
+      <sc-if value="{{trayOpen}}" hint-placeholder-val="{{ false }}">
+        <div class="rt-tray" style="display: flex; flex-direction: column; gap: 12px; padding: 8px 8px 14px; margin-bottom: 8px; border-bottom: 1px solid #23252E">
+          <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+            <button type="button" aria-pressed="{{pollOn}}" onClick="{{openPoll}}" style="height: 44px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 14px; font-weight: 500">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"></path></svg>Poll
+            </button>
+            <button type="button" aria-pressed="{{emojiOn}}" onClick="{{openEmoji}}" style="height: 44px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 14px; font-weight: 500">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"></path></svg>Emoji
+            </button>
+            <button type="button" aria-pressed="{{attachOn}}" onClick="{{openAttach}}" style="height: 44px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 14px; font-weight: 500">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"></path></svg>Attach
+            </button>
+            <button type="button" aria-pressed="{{sendAnonMine}}" onClick="{{toggleAnonMe}}" style="height: 44px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; border: 1px dashed #4A4C5A; background: #1A1B22; color: #ECEAE3; font-size: 14px; font-weight: 500">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9c3-1.5 6-1.5 9 0 3-1.5 6-1.5 9 0-.5 4-2.5 6-5 6-1.8 0-3-1.2-4-2.5-1 1.3-2.2 2.5-4 2.5-2.5 0-4.5-2-5-6z"></path></svg>Anonymous
+            </button>
+          </div>
+
+          <sc-if value="{{pollOn}}" hint-placeholder-val="{{ false }}">
+            <div class="rt-pop" style="display: flex; flex-direction: column; gap: 8px">
+              <input aria-label="Poll question" placeholder="Ask a question…" value="{{pollQ}}" onChange="{{onPollQ}}" style="height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 10px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 15px; font-weight: 600">
+              <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+                <sc-for list="{{pollOpts}}" as="item" hint-placeholder-count="4">
+                  <input aria-label="{{item.label}}" placeholder="{{item.label}}" value="{{item.value}}" onChange="{{item.onChange}}" style="height: 44px; min-width: 0; box-sizing: border-box; padding: 0 14px; border-radius: 10px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
+                </sc-for>
+              </div>
+              <sc-if value="{{pollFull}}" hint-placeholder-val="{{ false }}">
+                <p style="margin: 0; font-size: 12px; color: #FFD08A">Polls take up to 4 options.</p>
+              </sc-if>
+              <button type="button" onClick="{{sendPoll}}" style="height: 44px; border-radius: 10px; border: 0; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 600">Send poll</button>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{emojiOn}}" hint-placeholder-val="{{ false }}">
+            <div class="rt-pop" style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px">
+              <sc-for list="{{emojis}}" as="item" hint-placeholder-count="16">
+                <button type="button" onClick="{{item.pick}}" aria-label="Insert {{item.e}}" style="height: 44px; border-radius: 10px; border: 1px solid transparent; background: #1A1B22; font-size: 22px">{{item.e}}</button>
+              </sc-for>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{attachOn}}" hint-placeholder-val="{{ false }}">
+            <div class="rt-pop" style="display: flex; gap: 8px">
+              <input aria-label="Link to attach" type="url" placeholder="Paste a link — it becomes a card" value="{{attachUrl}}" onChange="{{onAttachUrl}}" onKeyDown="{{onAttachKey}}" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 10px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
+              <button type="button" onClick="{{attach}}" style="height: 44px; padding: 0 16px; border-radius: 10px; border: 0; background: #ECEAE3; color: #0B0C10; font-size: 14px; font-weight: 600">Attach</button>
+            </div>
+          </sc-if>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{hasTarget}}" hint-placeholder-val="{{ false }}">
+        <div class="rt-pop" style="display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px 0 12px; margin-bottom: 6px; border-radius: 14px; background: #1A1B22">
+          <span style="flex: 1; min-width: 0; font-size: 13px; line-height: 18px; color: #CFCDC5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{targetLabel}}</span>
+          <sc-if value="{{msgTarget}}" hint-placeholder-val="{{ false }}">
+            <sc-for list="{{reacts}}" as="item" hint-placeholder-count="5">
+              <button type="button" onClick="{{item.pick}}" aria-label="React with {{item.emoji}}" style="width: 36px; height: 36px; flex: none; border: 0; border-radius: 10px; background: transparent; font-size: 18px">{{item.emoji}}</button>
+            </sc-for>
+            <button type="button" onClick="{{togglePin}}" style="height: 36px; padding: 0 12px; flex: none; border-radius: 10px; border: 1px solid #2A2C36; background: transparent; color: #ECEAE3; font-size: 12px; font-weight: 500">{{pinLabel}}</button>
+          </sc-if>
+          <button type="button" onClick="{{clearTarget}}" aria-label="Stop replying" style="width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 10px; background: transparent; color: #ECEAE3">
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"></path></svg>
+          </button>
+        </div>
+      </sc-if>
+
+      <div class="rt-send" data-anon="{{sendAnon}}" style="display: flex; align-items: center; gap: 8px">
+        <button type="button" onClick="{{toggleSeats}}" aria-expanded="{{seatsOpen}}" aria-label="You are {{meName}}. Switch participant" style="width: 44px; height: 44px; flex: none; border-radius: 22px; border: 2px solid #15161C; box-shadow: 0 0 0 1.5px {{meColor}}; background: {{meColor}}; color: #0E0E12; font-size: 17px; font-weight: 600">{{meInitial}}</button>
+
+        <button type="button" class="rt-fxbtn" onClick="{{toggleFx}}" aria-expanded="{{fxOpen}}" aria-label="Personal effects: fire, shudder, bounce, blow up, inflate, shrink, blush, freeze" title="Personal effects" style="width: 44px; height: 52px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 16px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"></circle><path d="M9 12h.01M15 12h.01M9 16c1.6 1.3 4.4 1.3 6 0"></path><path d="M12 2v2M5 4l1.3 1.3M19 4l-1.3 1.3"></path></svg>
+        </button>
+
+        <div class="rt-field" style="position: relative; flex: 1; min-width: 0; height: 52px; display: flex; align-items: center; gap: 4px; padding: 0 4px; box-sizing: border-box; border-radius: 16px; border: 1px solid #2A2C36; background: #0B0C10">
+          <button type="button" class="rt-plus" onClick="{{toggleTray}}" aria-expanded="{{trayOpen}}" aria-label="More: poll, emoji, attach, anonymous" style="width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 12px; background: transparent; color: #ECEAE3">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+          </button>
+          <input id="rt-msg" type="text" maxLength="280" autocomplete="off" aria-label="Message" placeholder="{{placeholder}}" value="{{draft}}" onChange="{{onDraft}}" onKeyDown="{{onKey}}" style="flex: 1; min-width: 0; height: 44px; border: 0; outline: none; background: transparent; color: {{inputLook.color}}; font-family: {{inputLook.family}}; font-weight: {{inputLook.weight}}; font-style: {{inputLook.italic}}; text-decoration: {{inputLook.strike}}; font-size: {{inputLook.size}}">
+          <sc-if value="{{sendAnon}}" hint-placeholder-val="{{ false }}">
+            <button type="button" onClick="{{clearAnon}}" aria-label="Stop being anonymous" style="height: 36px; padding: 0 8px 0 10px; flex: none; display: flex; align-items: center; gap: 6px; border-radius: 18px; border: 1px dashed #6E6E7C; background: #1A1B22; color: #CFCDC5; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; letter-spacing: 0.04em; white-space: nowrap">
+              {{anonChipLabel}}
+              <svg width="11" height="11" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"></path></svg>
+            </button>
+          </sc-if>
+          <sc-if value="{{sendAnon}}" hint-placeholder-val="{{ false }}">
+            <svg aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none"><rect class="rt-ants" x="0.75" y="0.75" rx="16" ry="16" pathLength="100" fill="none" stroke="#C9C9D6" stroke-width="1.5" stroke-dasharray="1.6 1.1"></rect></svg>
+          </sc-if>
+        </div>
+
+        <div class="rt-go" role="group" aria-label="Message style" style="height: 52px; flex: none; display: flex; align-items: stretch; border-radius: 16px; background: #FFB547; color: #1A1206; overflow: hidden">
+          <button type="button" class="rt-send-btn" onClick="{{sendNow}}" aria-label="Send ({{face.name}})" style="min-width: 84px; padding: 0 6px 0 18px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: transparent; color: inherit; font-weight: 600; user-select: none">
+            <span style="font-family: {{face.font}}; font-style: {{face.italic}}; font-size: {{face.size}}; letter-spacing: {{face.track}}; white-space: nowrap">{{face.label}}</span>
+            <sc-if value="{{hasLookDot}}" hint-placeholder-val="{{ false }}">
+              <span aria-hidden="true" style="width: 10px; height: 10px; flex: none; border-radius: 50%; background: {{lookDot}}; box-shadow: 0 0 0 1.5px #1A1206"></span>
+            </sc-if>
+          </button>
+          <button type="button" class="rt-wheel-btn" onClick="{{toggleWheel}}" onWheel="{{onWheel}}" aria-expanded="{{wheelOpen}}" aria-label="Style: {{face.name}}. Open the style wheel" title="Choose a speech style" style="width: 30px; padding: 0 8px 0 0; display: flex; align-items: center; justify-content: center; border: 0; background: transparent; color: inherit">
+            <svg width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="opacity: 0.75"><path d="M2 6l3-3 3 3M2 10l3 3 3-3"></path></svg>
+          </button>
+          <span aria-hidden="true" style="width: 1px; margin: 12px 0; flex: none; background: rgba(26,18,6,0.28)"></span>
+          <button type="button" class="rt-keep" aria-pressed="{{stylePinned}}" onClick="{{togglePinStyle}}" aria-label="Keep this style after sending" title="{{pinTitle}}" style="width: 44px; display: flex; align-items: center; justify-content: center; border: 0; background: transparent; color: rgba(26,18,6,0.62)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="{{pinFill}}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7"></path></svg>
+          </button>
+        </div>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 10px; padding: 6px 4px 0 0"><!-- volume: left-aligned under the speaker button -->
+        <label for="rt-vol" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Volume</label>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A09EA8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h3l4-4v14l-4-4H4z"></path></svg>
+        <input id="rt-vol" class="rt-vol" type="range" min="0" max="100" step="1" value="{{volumePct}}" onChange="{{onVolume}}" aria-valuetext="{{volumeWord}}" style="flex: 1; min-width: 0; height: 28px; margin: 0; accent-color: #FFB547; cursor: pointer">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A09EA8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h3l4-4v14l-4-4H4z"></path><path d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"></path></svg>
+        <button type="button" onClick="{{resetVolume}}" title="Back to normal volume" style="min-width: 64px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: {{volumeColor}}; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; text-align: right">{{volumeWord}}</button>
+      </div>
+
+      <sc-if value="{{fxOpen}}" hint-placeholder-val="{{ false }}">
+        <div class="rt-pop" role="dialog" aria-label="Personal effects" style="position: absolute; left: 0; bottom: 110px; width: 330px; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 8px; border-radius: 16px; background: #15161C; border: 1px solid #2A2C36; box-shadow: 0 18px 50px rgba(0,0,0,0.55)">
+          <div style="display: flex; align-items: baseline; justify-content: space-between">
+            <h2 style="margin: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Just for a moment</h2>
+            <span style="font-size: 12px; color: #A09EA8">plays on {{meName}}</span>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
+            <sc-for list="{{personalFx}}" as="item" hint-placeholder-count="7">
+              <button type="button" class="rt-fx {{item.cls}}" onClick="{{item.play}}" style="height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 10px; border-radius: 12px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 14px; font-weight: 600; text-align: left">
+                <span aria-hidden="true" class="rt-fx-dot" style="width: 12px; height: 12px; flex: none; border-radius: 50%; background: {{item.dot}}"></span>
+                <span class="rt-fx-l">{{item.label}}</span>
+              </button>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{seatsOpen}}" hint-placeholder-val="{{ false }}">
+        <div class="rt-pop" role="dialog" aria-label="Switch participant" style="position: absolute; left: 0; bottom: 110px; width: 300px; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 8px; border-radius: 16px; background: #15161C; border: 1px solid #2A2C36; box-shadow: 0 18px 50px rgba(0,0,0,0.55)">
+          <h2 style="margin: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Speak as</h2>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
+            <sc-for list="{{seats}}" as="item" hint-placeholder-count="6">
+              <button type="button" aria-pressed="{{item.pressed}}" onClick="{{item.pick}}" style="height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 10px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 14px; font-weight: 500">
+                <span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; flex: none; background: {{item.color}}"></span>{{item.name}}
+              </button>
+            </sc-for>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{wheelOpen}}" hint-placeholder-val="{{ false }}">
+       <div class="rt-pop" style="position: absolute; right: 0; bottom: 110px; height: 300px; display: flex; overflow: hidden; border-radius: 20px; background: #15161C; border: 1px solid #2A2C36; box-shadow: 0 18px 50px rgba(0,0,0,0.55)">
+        <sc-if value="{{lookOpen}}" hint-placeholder-val="{{ false }}">
+        <div class="rt-drawer" role="group" aria-label="Text look" style="width: 330px; flex: none; box-sizing: border-box; padding: 8px 16px 14px; display: flex; flex-direction: column; gap: 10px; border-right: 1px solid #23252E; background: #121318">
+          <div style="display: flex; align-items: center; justify-content: space-between; height: 44px">
+            <h2 style="margin: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Text</h2>
+            <button type="button" onClick="{{resetLook}}" disabled="{{lookIsDefault}}" style="height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #CFCDC5; font-size: 12px">Reset</button>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+            <sc-for list="{{fonts}}" as="item" hint-placeholder-count="6">
+              <button type="button" aria-pressed="{{item.pressed}}" onClick="{{item.pick}}" aria-label="{{item.name}} font" style="height: 44px; padding: 0 4px; border-radius: 10px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-family: {{item.family}}; font-size: {{item.size}}; white-space: nowrap; overflow: hidden">{{item.name}}</button>
+            </sc-for>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px">
+            <sc-for list="{{colors}}" as="item" hint-placeholder-count="7">
+              <button type="button" class="rt-sw" aria-pressed="{{item.pressed}}" onClick="{{item.pick}}" aria-label="{{item.name}} text" style="height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 10px; border: 1px solid transparent; background: transparent">
+                <span aria-hidden="true" style="width: 24px; height: 24px; border-radius: 50%; background: {{item.swatch}}; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.25)"></span>
+              </button>
+            </sc-for>
+          </div>
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+            <button type="button" aria-pressed="{{look.bold}}" onClick="{{toggleBold}}" aria-label="Bold" style="height: 44px; border-radius: 10px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 16px; font-weight: 800">B</button>
+            <button type="button" aria-pressed="{{look.italic}}" onClick="{{toggleItalic}}" aria-label="Italic" style="height: 44px; border-radius: 10px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-family: 'Instrument Serif', Georgia, serif; font-size: 19px; font-style: italic">I</button>
+            <button type="button" aria-pressed="{{look.strike}}" onClick="{{toggleStrike}}" aria-label="Strikethrough" style="height: 44px; border-radius: 10px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 16px; text-decoration: line-through">S</button>
+          </div>
+        </div>
+        </sc-if>
+        <div role="group" aria-label="Message style wheel: scroll, drag or use the arrow keys to turn it; the middle one sends" onWheel="{{onWheel}}" onPointerDown="{{onDrumDown}}" onPointerMove="{{onDrumMove}}" onPointerUp="{{onDrumUp}}" onPointerCancel="{{onDrumUp}}" onKeyDown="{{onDrumKey}}" style="position: relative; width: 230px; height: 300px; flex: none; overflow: hidden; perspective: 520px; touch-action: none; user-select: none">
+          <div aria-hidden="true" style="position: absolute; left: 8px; right: 8px; top: 50%; height: 50px; margin-top: -25px; border-radius: 14px; background: #FFB547"></div>
+          <sc-for list="{{drum}}" as="item" hint-placeholder-count="7">
+            <button type="button" tabindex="{{item.tab}}" onClick="{{item.pick}}" aria-label="{{item.aria}}" style="position: absolute; left: 8px; right: 8px; top: 50%; height: 44px; margin-top: -22px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 12px; background: transparent; color: {{item.color}}; transform: translateY({{item.y}}px) rotateX({{item.rx}}deg); opacity: {{item.o}}; font-family: {{item.font}}; font-style: {{item.italic}}; font-size: {{item.size}}; letter-spacing: {{item.track}}; font-weight: 600">
+              {{item.label}}
+              <sc-if value="{{item.centre}}" hint-placeholder-val="{{ false }}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"></path></svg>
+              </sc-if>
+            </button>
+          </sc-for>
+          <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 0; height: 64px; background: linear-gradient(#15161C, rgba(21,22,28,0)); pointer-events: none"></div>
+          <div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 64px; background: linear-gradient(rgba(21,22,28,0), #15161C); pointer-events: none"></div>
+          <button type="button" class="rt-aa" aria-expanded="{{lookOpen}}" onClick="{{toggleLook}}" aria-label="Text options: font, colour, bold, italic, strikethrough" style="position: absolute; left: 8px; top: 8px; height: 44px; padding: 0 10px; display: flex; align-items: center; gap: 4px; border: 1px solid #2A2C36; border-radius: 12px; background: #1A1B22; color: #ECEAE3; font-family: 'Playfair Display', Georgia, serif; font-size: 16px">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>Aa
+            <sc-if value="{{hasLookDot}}" hint-placeholder-val="{{ false }}">
+              <span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: {{lookDot}}"></span>
+            </sc-if>
+          </button>
+        </div>
+       </div>
+      </sc-if>
+    </div>
+  </div>
+
+  <sc-if value="{{drawerOpen}}" hint-placeholder-val="{{ false }}">
+    <aside class="rt-panel" aria-label="Room panel" style="position: absolute; top: 0; right: 0; bottom: 0; width: 380px; display: flex; flex-direction: column; background: #111217; border-left: 1px solid #23252E; box-shadow: -24px 0 60px rgba(0,0,0,0.45)">
+      <div style="display: flex; align-items: flex-end; gap: 4px; padding: 10px 8px 0 12px; border-bottom: 1px solid #23252E">
+        <div role="tablist" aria-label="Panel sections" style="flex: 1; display: flex">
+          <sc-for list="{{tabs}}" as="item" hint-placeholder-count="4">
+            <button type="button" role="tab" class="rt-tab" aria-selected="{{item.selected}}" onClick="{{item.pick}}" style="flex: 1; height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600">
+              {{item.label}}
+              <sc-if value="{{item.hasCount}}" hint-placeholder-val="{{ false }}">
+                <span style="min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #23252E; color: #CFCDC5; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; line-height: 18px; text-align: center">{{item.count}}</span>
+              </sc-if>
+            </button>
+          </sc-for>
+        </div>
+        <button type="button" onClick="{{toggleDrawer}}" aria-label="Close panel" style="width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 10px; background: transparent; color: #A09EA8">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"></path></svg>
+        </button>
+      </div>
+
+      <div role="tabpanel" aria-label="{{tabLabel}}" style="flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+
+        <sc-if value="{{tabPeople}}" hint-placeholder-val="{{ false }}">
+          <input aria-label="Filter people" placeholder="Filter people…" value="{{peopleQ}}" onChange="{{onPeopleQ}}" style="height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
+          <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px">
+            <sc-for list="{{people}}" as="item" hint-placeholder-count="6">
+              <li style="display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 6px 6px 8px; border-radius: 14px; background: {{item.rowBg}}; opacity: {{item.opacity}}">
+                <span aria-hidden="true" style="width: 34px; height: 34px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: {{item.color}}; color: #0E0E12; font-size: 14px; font-weight: 700">{{item.initial}}</span>
+                <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+                  <span style="font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{item.name}}</span>
+                  <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.03em; color: #A09EA8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{item.sub}}</span>
+                </div>
+                <button type="button" aria-pressed="{{item.isMe}}" onClick="{{item.be}}" aria-label="Speak as {{item.name}}" style="height: 36px; padding: 0 10px; flex: none; border-radius: 10px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 12px; font-weight: 500">{{item.beLabel}}</button>
+                <button type="button" onClick="{{item.reply}}" disabled="{{item.isMe}}" aria-label="Reply to {{item.name}}" style="height: 36px; padding: 0 10px; flex: none; border-radius: 10px; border: 1px solid #2A2C36; background: transparent; color: #ECEAE3; font-size: 12px; font-weight: 500">Reply</button>
+              </li>
+            </sc-for>
+          </ul>
+          <sc-if value="{{noPeople}}" hint-placeholder-val="{{ false }}">
+            <p style="margin: 0; font-size: 13px; color: #A09EA8">Nobody matches “{{peopleQ}}”.</p>
+          </sc-if>
+          <div style="display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid #23252E">
+            <label for="rt-new-person" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Add someone · {{seatCountLabel}}</label>
+            <div style="display: flex; gap: 8px">
+              <input id="rt-new-person" placeholder="Their name" maxLength="16" value="{{newName}}" onChange="{{onNewName}}" onKeyDown="{{onNewNameKey}}" disabled="{{tableFull}}" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
+              <button type="button" onClick="{{addPerson}}" disabled="{{tableFull}}" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 600">Add</button>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{tabPinned}}" hint-placeholder-val="{{ false }}">
+          <sc-if value="{{noPins}}" hint-placeholder-val="{{ false }}">
+            <p style="margin: 0; font-size: 14px; line-height: 21px; color: #A09EA8">Nothing pinned yet. Drag a bubble right onto Pinned (or use the pin on a link or poll card). Pinned bubbles carry on in the chat as usual — they’re listed here, under the topic they were said in, even after they fade. To keep a bubble in place, double-click it to hold it.</p>
+          </sc-if>
+          <sc-for list="{{pinGroups}}" as="g" hint-placeholder-count="2">
+            <h3 style="margin: 6px 0 0; display: flex; align-items: center; gap: 8px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">
+              <sc-if value="{{g.isTopic}}" hint-placeholder-val="{{ true }}"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 50%; background: #FFB547"></span></sc-if>{{g.title}}
+            </h3>
+            <sc-for list="{{g.items}}" as="item" hint-placeholder-count="2">
+              <article style="display: flex; flex-direction: column; gap: 6px; padding: 12px 12px 10px; border-radius: 14px; background: #17181E; border: 1px solid #2A2C36; border-left: 3px solid {{item.color}}">
+                <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.06em; color: #A09EA8">{{item.kind}} · {{item.who}} · {{item.time}} · {{item.status}}</span>
+                <p style="margin: 0; font-size: 15px; line-height: 21px; font-weight: 600">{{item.title}}</p>
+                <sc-if value="{{item.hasDetail}}" hint-placeholder-val="{{ false }}"><p style="margin: 0; font-size: 13px; line-height: 19px; color: #CFCDC5; white-space: pre-line">{{item.detail}}</p></sc-if>
+                <button type="button" onClick="{{item.act}}" style="align-self: flex-start; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid #2A2C36; background: transparent; color: #ECEAE3; font-size: 12px; font-weight: 500">Unpin</button>
+              </article>
+            </sc-for>
+          </sc-for>
+        </sc-if>
+
+        <sc-if value="{{tabTopics}}" hint-placeholder-val="{{ false }}">
+          <label for="rt-new-topic" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">New topic</label>
+          <div style="display: flex; gap: 6px">
+            <input id="rt-new-topic" maxLength="80" placeholder="What are we talking about?" value="{{topicDraft}}" onChange="{{onTopicDraft}}" onKeyDown="{{onTopicKey}}" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
+            <button type="button" onClick="{{addTopic}}" style="height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 13px; font-weight: 600">Add</button>
+            <button type="button" onClick="{{addAndSetTopic}}" style="height: 44px; padding: 0 12px; border-radius: 12px; border: 0; background: #FFB547; color: #1A1206; font-size: 13px; font-weight: 600">Set now</button>
+          </div>
+          <p style="margin: 0; font-size: 12px; line-height: 17px; color: #A09EA8">A topic is a name for what you’re discussing — drag one onto the table to switch. Outcomes (decisions, poll results) are saved under the current topic: drag a bubble right onto Save, or press Save outcome on a poll.</p>
+          <sc-for list="{{topicCards}}" as="item" hint-placeholder-count="4">
+            <div class="rt-card" draggable="true" onDragStart="{{item.dragStart}}" onDragEnd="{{endDrag}}" style="display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-radius: 14px; background: #17181E; border: 1px solid {{item.border}}">
+              <span style="flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 19px; overflow-wrap: anywhere">{{item.title}}</span>
+              <sc-if value="{{item.current}}" hint-placeholder-val="{{ false }}">
+                <span style="padding: 4px 8px; border-radius: 8px; background: rgba(255,181,71,0.15); color: #FFD08A; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; letter-spacing: 0.06em">NOW</span>
+              </sc-if>
+              <button type="button" onClick="{{item.set}}" disabled="{{item.current}}" aria-label="Set topic {{item.title}}" style="height: 36px; padding: 0 12px; flex: none; border-radius: 10px; border: 1px solid #2A2C36; background: transparent; color: #ECEAE3; font-size: 12px; font-weight: 500">Set</button>
+            </div>
+            <sc-if value="{{item.hasOutcomes}}" hint-placeholder-val="{{ false }}">
+              <ol aria-label="Outcomes of {{item.title}}" style="margin: -4px 0 4px 14px; padding: 0 0 0 12px; list-style: none; display: flex; flex-direction: column; gap: 6px; border-left: 2px solid rgba(255,181,71,0.35)">
+                <sc-for list="{{item.outcomes}}" as="o" hint-placeholder-count="2">
+                  <li style="display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 10px; background: #14151A; border: 1px solid #23252E">
+                    <div style="display: flex; align-items: baseline; gap: 8px">
+                      <span style="padding: 1px 6px; border-radius: 6px; background: rgba(255,181,71,0.14); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 9.5px; letter-spacing: 0.06em; color: #FFD08A">{{o.kind}}</span>
+                      <span style="font-size: 12px; font-weight: 700; color: {{o.whoColor}}">{{o.who}}</span>
+                      <span style="margin-left: auto; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; color: #8E8C96">saved {{o.time}}</span>
+                    </div>
+                    <span style="font-size: 13px; line-height: 18px; color: #ECEAE3; overflow-wrap: anywhere">{{o.text}}</span>
+                    <sc-if value="{{o.hasResult}}" hint-placeholder-val="{{ false }}">
+                      <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; line-height: 16px; color: #CFCDC5">{{o.result}}</span>
+                    </sc-if>
+                  </li>
+                </sc-for>
+              </ol>
+            </sc-if>
+          </sc-for>
+          <sc-if value="{{hasTopic}}" hint-placeholder-val="{{ false }}">
+            <button type="button" onClick="{{clearTopic}}" style="height: 40px; border-radius: 12px; border: 1px solid #2A2C36; background: transparent; color: #CFCDC5; font-size: 13px">Clear the topic</button>
+          </sc-if>
+        </sc-if>
+
+        <sc-if value="{{tabThemes}}" hint-placeholder-val="{{ false }}">
+          <sc-if value="{{notCreating}}" hint-placeholder-val="{{ true }}">
+            <button type="button" onClick="{{startTheme}}" style="height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 14px; border: 1px dashed #4A4C5A; background: transparent; color: #ECEAE3; font-size: 14px; font-weight: 600">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>New theme
+            </button>
+          </sc-if>
+          <sc-if value="{{creating}}" hint-placeholder-val="{{ false }}">
+            <div class="rt-pop" style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: #17181E; border: 1px solid #2A2C36">
+              <h3 style="margin: 0; font-size: 15px; font-weight: 700; color: #F3F1EA">{{formTitle}}</h3>
+              <div aria-hidden="true" style="height: 88px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: {{form.moodCss}}">
+                <div style="width: 70px; height: 70px; border-radius: 50%; background: {{form.tableCss}}; background-size: cover; background-position: center; box-shadow: 0 0 0 2px rgba(255,214,150,0.35)"></div>
+              </div>
+              <label for="rt-theme-name" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Name</label>
+              <input id="rt-theme-name" maxLength="40" placeholder="e.g. Sunday morning" value="{{form.name}}" onChange="{{onThemeName}}" style="height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 15px; font-weight: 600">
+
+              <h4 style="font-size: 13px; font-weight: 700; color: #F3F1EA; margin: 4px 0 0">Colours</h4>
+              <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Background</span>
+              <div style="display: flex; gap: 6px">
+                <sc-for list="{{moodColors}}" as="item" hint-placeholder-count="6">
+                  <button type="button" class="rt-sw" aria-pressed="{{item.pressed}}" onClick="{{item.pick}}" aria-label="Background {{item.name}}" title="{{item.name}}" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 10px; border: 1px solid transparent; background: transparent">
+                    <span aria-hidden="true" style="width: 24px; height: 24px; border-radius: 50%; background: {{item.hex}}; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.3)"></span>
+                  </button>
+                </sc-for>
+              </div>
+              <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Table</span>
+              <div style="display: flex; gap: 6px">
+                <sc-for list="{{tableColors}}" as="item" hint-placeholder-count="6">
+                  <button type="button" class="rt-sw" aria-pressed="{{item.pressed}}" onClick="{{item.pick}}" aria-label="Table {{item.name}}" title="{{item.name}}" style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 10px; border: 1px solid transparent; background: transparent">
+                    <span aria-hidden="true" style="width: 24px; height: 24px; border-radius: 50%; background: {{item.hex}}; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.3)"></span>
+                  </button>
+                </sc-for>
+              </div>
+              <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Accents</span>
+              <div role="group" aria-label="Accent colours" style="display: flex; flex-wrap: wrap; gap: 6px">
+                <sc-for list="{{accentSets}}" as="item" hint-placeholder-count="5">
+                  <button type="button" class="rt-chip" aria-pressed="{{item.pressed}}" onClick="{{item.pick}}" aria-label="Accents {{item.name}}" title="{{item.name}}" style="height: 36px; padding: 0 10px; display: flex; align-items: center; gap: 4px; border-radius: 18px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 12px">
+                    <span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: {{item.c0}}"></span><span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: {{item.c1}}"></span><span aria-hidden="true" style="width: 12px; height: 12px; border-radius: 50%; background: {{item.c2}}"></span>
+                    <span style="margin-left: 4px">{{item.name}}</span>
+                  </button>
+                </sc-for>
+              </div>
+
+              <h4 style="font-size: 13px; font-weight: 700; color: #F3F1EA; margin: 4px 0 0">Effects</h4>
+              <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Backdrop · around the table</span>
+              <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
+                <sc-for list="{{moods}}" as="item" hint-placeholder-count="4">
+                  <button type="button" class="rt-chip" aria-pressed="{{item.pressed}}" onClick="{{item.pick}}" style="height: 38px; padding: 0 4px; border-radius: 10px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 12px; font-weight: 500">{{item.label}}</button>
+                </sc-for>
+              </div>
+              <sc-if value="{{hasMoodFx}}" hint-placeholder-val="{{ false }}">
+                <div style="display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #111217; border: 1px solid #23252E">
+                  <sc-for list="{{moodFx}}" as="o" hint-placeholder-count="2">
+                    <sc-if value="{{o.isSlider}}" hint-placeholder-val="{{ true }}">
+                      <div style="display: grid; grid-template-columns: 92px 1fr 40px; align-items: center; gap: 8px">
+                        <label for="{{o.id}}" style="font-size: 12px; color: #CFCDC5">{{o.label}}</label>
+                        <input id="{{o.id}}" type="range" class="rt-range" min="{{o.min}}" max="{{o.max}}" step="{{o.step}}" value="{{o.value}}" onInput="{{o.onInput}}" onChange="{{o.onInput}}" style="width: 100%; accent-color: #FFB547">
+                        <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #A09EA8; text-align: right">{{o.shown}}</span>
+                      </div>
+                    </sc-if>
+                    <sc-if value="{{o.isChoice}}" hint-placeholder-val="{{ false }}">
+                      <div role="group" aria-label="{{o.label}}" style="display: grid; grid-template-columns: 92px repeat(3, minmax(0, 1fr)); align-items: center; gap: 6px">
+                        <span style="font-size: 12px; color: #CFCDC5">{{o.label}}</span>
+                        <sc-for list="{{o.choices}}" as="item" hint-placeholder-count="3">
+                          <button type="button" class="rt-chip" aria-pressed="{{item.pressed}}" onClick="{{item.pick}}" style="height: 32px; padding: 0 4px; border-radius: 10px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 12px; font-weight: 500">{{item.label}}</button>
+                        </sc-for>
+                      </div>
+                    </sc-if>
+                  </sc-for>
+                </div>
+              </sc-if>
+              <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Circle · the chat table</span>
+              <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px">
+                <sc-for list="{{tables}}" as="item" hint-placeholder-count="8">
+                  <button type="button" class="rt-chip" aria-pressed="{{item.pressed}}" onClick="{{item.pick}}" style="height: 38px; padding: 0 4px; border-radius: 10px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 12px; font-weight: 500">{{item.label}}</button>
+                </sc-for>
+              </div>
+              <span style="font-size: 12px; line-height: 17px; color: #A09EA8">{{form.tableHint}}</span>
+              <sc-if value="{{form.isPhoto}}" hint-placeholder-val="{{ false }}">
+                <label class="rt-file" style="position: relative; height: 44px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; border: 1px dashed #4A4C5A; color: #ECEAE3; font-size: 13px; font-weight: 500; cursor: pointer">
+                  <input type="file" accept="image/*" onChange="{{onPhoto}}">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><circle cx="9" cy="10" r="1.6"></circle><path d="M21 16l-5-5-8 8"></path></svg>{{form.photoLabel}}
+                </label>
+              </sc-if>
+              <sc-if value="{{hasTableFx}}" hint-placeholder-val="{{ false }}">
+                <div style="display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #111217; border: 1px solid #23252E">
+                  <sc-for list="{{tableFx}}" as="o" hint-placeholder-count="2">
+                    <sc-if value="{{o.isSlider}}" hint-placeholder-val="{{ true }}">
+                      <div style="display: grid; grid-template-columns: 92px 1fr 40px; align-items: center; gap: 8px">
+                        <label for="{{o.id}}" style="font-size: 12px; color: #CFCDC5">{{o.label}}</label>
+                        <input id="{{o.id}}" type="range" class="rt-range" min="{{o.min}}" max="{{o.max}}" step="{{o.step}}" value="{{o.value}}" onInput="{{o.onInput}}" onChange="{{o.onInput}}" style="width: 100%; accent-color: #FFB547">
+                        <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #A09EA8; text-align: right">{{o.shown}}</span>
+                      </div>
+                    </sc-if>
+                    <sc-if value="{{o.isChoice}}" hint-placeholder-val="{{ false }}">
+                      <div role="group" aria-label="{{o.label}}" style="display: grid; grid-template-columns: 92px repeat(3, minmax(0, 1fr)); align-items: center; gap: 6px">
+                        <span style="font-size: 12px; color: #CFCDC5">{{o.label}}</span>
+                        <sc-for list="{{o.choices}}" as="item" hint-placeholder-count="3">
+                          <button type="button" class="rt-chip" aria-pressed="{{item.pressed}}" onClick="{{item.pick}}" style="height: 32px; padding: 0 4px; border-radius: 10px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 12px; font-weight: 500">{{item.label}}</button>
+                        </sc-for>
+                      </div>
+                    </sc-if>
+                  </sc-for>
+                </div>
+              </sc-if>
+              <div style="display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 6px; margin-top: 4px">
+                <button type="button" onClick="{{cancelTheme}}" style="height: 44px; border-radius: 12px; border: 1px solid #2A2C36; background: transparent; color: #CFCDC5; font-size: 13px">Cancel</button>
+                <button type="button" onClick="{{saveTheme}}" style="height: 44px; border-radius: 12px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 13px; font-weight: 600">{{saveLabel}}</button>
+                <button type="button" onClick="{{saveAndSetTheme}}" style="height: 44px; border-radius: 12px; border: 0; background: #FFB547; color: #1A1206; font-size: 13px; font-weight: 600">{{saveUseLabel}}</button>
+              </div>
+            </div>
+          </sc-if>
+          <p style="margin: 0; font-size: 12px; line-height: 17px; color: #A09EA8">A theme is the room’s look — the mood around the table and what fills the circle. Use any theme with any topic; drag one onto the table to switch.</p>
+          <sc-for list="{{themeCards}}" as="item" hint-placeholder-count="4">
+            <div class="rt-card rt-themecard" role="button" tabindex="0" draggable="true" onClick="{{item.edit}}" onKeyDown="{{item.editKey}}" aria-label="Edit theme {{item.name}}" title="Click to edit · drag onto the table to use" onDragStart="{{item.dragStart}}" onDragEnd="{{endDrag}}" style="display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 16px; background: #17181E; border: 1px solid {{item.border}}; cursor: pointer">
+              <div aria-hidden="true" style="width: 64px; height: 64px; flex: none; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: {{item.moodCss}}">
+                <div style="width: 42px; height: 42px; border-radius: 50%; background: {{item.tableCss}}; background-size: cover; background-position: center"></div>
+              </div>
+              <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
+                <span style="font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{item.name}}</span>
+                <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.04em; color: #A09EA8">{{item.sub}}</span>
+              </div>
+              <sc-if value="{{item.current}}" hint-placeholder-val="{{ false }}">
+                <span style="padding: 4px 8px; border-radius: 8px; background: rgba(255,181,71,0.15); color: #FFD08A; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; letter-spacing: 0.06em">NOW</span>
+              </sc-if>
+              <button type="button" onClick="{{item.set}}" disabled="{{item.current}}" aria-label="Use theme {{item.name}}" style="height: 36px; padding: 0 12px; flex: none; border-radius: 10px; border: 1px solid #2A2C36; background: transparent; color: #ECEAE3; font-size: 12px; font-weight: 500">Use</button>
+            </div>
+          </sc-for>
+          <sc-if value="{{hasTheme}}" hint-placeholder-val="{{ false }}">
+            <button type="button" onClick="{{clearTheme}}" style="height: 40px; border-radius: 12px; border: 1px solid #2A2C36; background: transparent; color: #CFCDC5; font-size: 13px">Back to the plain room</button>
+          </sc-if>
+        </sc-if>
+
+        <sc-if value="{{tabChat}}" hint-placeholder-val="{{ false }}">
+          <sc-if value="{{showRecordPrompt}}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 16px; background: #17181E; border: 1px dashed #3A3D4A">
+                <p style="margin: 0; font-size: 15px; font-weight: 600">Nothing minuted yet</p>
+                <p style="margin: 0; font-size: 13px; line-height: 19px; color: #A09EA8">Chat here is ephemeral. Turn on minuting to keep what’s said in the chat history, with the topic at the time.</p>
+                <button type="button" class="rt-rec" aria-pressed="{{recording}}" onClick="{{toggleRecord}}" style="align-self: flex-start; height: 40px; padding: 0 14px; display: flex; align-items: center; gap: 8px; border-radius: 20px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 13px; font-weight: 600"><span class="rt-dot" aria-hidden="true" style="width: 9px; height: 9px; border-radius: 50%; background: #FF5A4F"></span>{{recText}}</button>
+              </div>
+          </sc-if>
+          <sc-if value="{{showColumns}}" hint-placeholder-val="{{ false }}">
+            <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Rooms over time · pick a column to read it</span>
+            <div role="group" aria-label="Chat columns: Everyone and each room, over time" style="position: relative; height: {{colsHeight}}">
+              <sc-for list="{{ticks}}" as="tk" hint-placeholder-count="3">
+                <span aria-hidden="true" style="position: absolute; left: 0; top: {{tk.top}}; width: 38px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; color: #75737D">{{tk.label}}</span>
+              </sc-for>
+              <sc-for list="{{cols}}" as="col" hint-placeholder-count="3">
+                <button type="button" class="rt-col" onClick="{{col.pick}}" title="{{col.title}}" aria-label="{{col.title}}" style="position: absolute; left: {{col.left}}; top: {{col.top}}; width: {{col.width}}; height: {{col.height}}; padding: 10px 0; display: flex; flex-direction: column; align-items: center; gap: 6px; border: 0; border-radius: 10px; background: {{col.fill}}; color: {{col.ink}}; cursor: pointer; overflow: hidden">
+                  <span style="writing-mode: vertical-rl; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: 100%">{{col.label}}</span>
+                  <sc-if value="{{col.locked}}" hint-placeholder-val="{{ false }}">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+                  </sc-if>
+                </button>
+              </sc-for>
+            </div>
+          </sc-if>
+          <sc-if value="{{showColumnView}}" hint-placeholder-val="{{ false }}">
+              <section aria-label="Room: {{rvName}}" style="display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; border-radius: 16px; background: {{rvCss}}; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08), inset 4px 0 0 {{rvColor}}">
+                <sc-if value="{{canExit}}" hint-placeholder-val="{{ true }}">
+                <div style="display: flex; align-items: center; gap: 6px">
+                  <nav aria-label="Column trail" style="flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 12px; color: #CFCDC5">
+                    <sc-for list="{{rvCrumbs}}" as="c" hint-placeholder-count="1">
+                      <button type="button" class="rt-crumb" onClick="{{c.go}}" style="height: 28px; padding: 0 8px; border: 0; border-radius: 14px; background: transparent; color: #CFCDC5; font-size: 12px">{{c.name}} ›</button>
+                    </sc-for>
+                  </nav>
+                  <button type="button" class="rt-crumb" onClick="{{rvExit}}" aria-label="Exit: back to all the columns" title="Back to all the columns" style="height: 32px; padding: 0 12px; display: flex; align-items: center; gap: 6px; border: 1px solid rgba(255,255,255,0.18); border-radius: 16px; background: rgba(10,10,14,0.5); color: #ECEAE3; font-size: 12px; font-weight: 600">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>Exit
+                  </button>
+                </div>
+                </sc-if>
+                <div style="display: flex; align-items: center; gap: 8px">
+                  <span style="font-size: 17px; font-weight: 700; letter-spacing: 0.02em; text-shadow: 0 1px 6px rgba(0,0,0,0.5)">{{rvName}}</span>
+                  <sc-if value="{{rvPrivate}}" hint-placeholder-val="{{ false }}">
+                    <span style="display: flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 8px; background: rgba(0,0,0,0.35); font-size: 11px; font-weight: 600; color: #E0CFA8"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>Private</span>
+                  </sc-if>
+                </div>
+                <p style="margin: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; color: #E0DED6">{{rvRange}} · {{rvMaxed}}</p>
+                <div role="list" aria-label="Who was in it" style="display: flex; flex-wrap: wrap; gap: 6px">
+                  <sc-for list="{{rvPeople}}" as="p" hint-placeholder-count="3">
+                    <span role="listitem" style="display: flex; align-items: center; gap: 5px; padding: 3px 9px 3px 4px; border-radius: 12px; background: rgba(0,0,0,0.35); font-size: 12px; opacity: {{p.opacity}}"><span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 50%; background: {{p.color}}"></span>{{p.name}}{{p.note}}</span>
+                  </sc-for>
+                </div>
+                <sc-if value="{{rvHasSubs}}" hint-placeholder-val="{{ false }}">
+                  <div role="group" aria-label="Rooms inside" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px">
+                    <span style="font-size: 11px; color: #CFCDC5">Rooms inside:</span>
+                    <sc-for list="{{rvSubs}}" as="x" hint-placeholder-count="1">
+                      <button type="button" class="rt-chip" onClick="{{x.open}}" style="height: 28px; padding: 0 10px; display: flex; align-items: center; gap: 6px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.18); background: rgba(10,10,14,0.5); color: #ECEAE3; font-size: 12px"><span aria-hidden="true" style="width: 4px; height: 14px; border-radius: 2px; background: {{x.color}}"></span>{{x.name}}</button>
+                    </sc-for>
+                  </div>
+                </sc-if>
+                <sc-if value="{{rvNoChat}}" hint-placeholder-val="{{ false }}">
+                  <p style="margin: 0; font-size: 12px; line-height: 17px; color: #CFCDC5">{{rvNoChatText}}</p>
+                </sc-if>
+              </section>
+            <sc-if value="{{showPills}}" hint-placeholder-val="{{ false }}">
+                <div role="group" aria-label="Filter by topic" style="display: flex; flex-wrap: wrap; gap: 6px">
+                  <sc-for list="{{pills}}" as="item" hint-placeholder-count="3">
+                    <button type="button" class="rt-chip" aria-pressed="{{item.pressed}}" onClick="{{item.pick}}" style="height: 34px; padding: 0 12px; display: flex; align-items: center; gap: 6px; border-radius: 17px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 12px; font-weight: 500">
+                      <span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: {{item.dot}}"></span>{{item.label}} · {{item.count}}
+                    </button>
+                  </sc-for>
+                </div>
+            </sc-if>
+            <div style="display: flex; flex-direction: column">
+              <sc-for list="{{rows}}" as="row" hint-placeholder-count="4">
+                <div style="display: flex; flex-direction: column">
+                    <sc-if value="{{row.isGap}}" hint-placeholder-val="{{ false }}">
+                      <p style="margin: 0; padding: 12px 0; text-align: center; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.08em; color: #75737D">— NOT MINUTED —</p>
+                    </sc-if>
+                    <sc-if value="{{row.isSpacer}}" hint-placeholder-val="{{ false }}">
+                      <div style="height: 12px"></div>
+                    </sc-if>
+                    <sc-if value="{{row.isHeader}}" hint-placeholder-val="{{ false }}">
+                      <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px 14px 8px; border-radius: 16px 16px 0 0; background: {{row.css}}; box-shadow: inset 0 1px 0 rgba(255,255,255,0.08)">
+                        <span style="font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; text-shadow: 0 1px 6px rgba(0,0,0,0.6)">{{row.title}}</span>
+                        <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; color: #E0DED6; text-shadow: 0 1px 6px rgba(0,0,0,0.6)">{{row.range}}</span>
+                      </div>
+                    </sc-if>
+                    <sc-if value="{{row.isFull}}" hint-placeholder-val="{{ false }}">
+                      <div style="padding: 3px 8px {{row.padBottom}}; border-radius: {{row.radius}}; background: {{row.css}}">
+                        <div style="display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 12px; background: rgba(10,10,14,0.7); box-shadow: inset 3px 0 0 {{row.laneColor}}">
+                          <div style="display: flex; align-items: baseline; gap: 8px">
+                            <span style="font-size: 12px; font-weight: 700; color: {{row.whoColor}}">{{row.who}}</span>
+                            <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; color: #8E8C96">{{row.time}}</span>
+                            <sc-if value="{{row.hasTag}}" hint-placeholder-val="{{ false }}">
+                              <span style="margin-left: auto; padding: 1px 6px; border-radius: 6px; background: rgba(255,255,255,0.08); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 9.5px; letter-spacing: 0.06em; color: #CFCDC5">{{row.tag}}</span>
+                            </sc-if>
+                          </div>
+                          <p style="margin: 0; font-size: 14px; line-height: 20px; color: {{row.color}}; font-family: {{row.family}}; font-weight: {{row.weight}}; font-style: {{row.italic}}; text-decoration: {{row.strike}}; overflow-wrap: anywhere">{{row.text}}</p>
+                        </div>
+                      </div>
+                    </sc-if>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+        </sc-if>
+      </div>
+    </aside>
+  </sc-if>
+
+  <sc-if value="{{msgDragging}}" hint-placeholder-val="{{ false }}">
+    <div aria-hidden="true" style="position: absolute; inset: 0; z-index: 30; pointer-events: none">
+      <div style="position: absolute; top: 0; bottom: 0; left: {{shade.left}}; width: {{shade.width}}; background: #0E0F13; opacity: {{shade.opacity}}; box-shadow: -20px 0 40px rgba(0,0,0,0.45)"></div>
+      <sc-for list="{{tiles}}" as="t" hint-placeholder-count="4">
+        <div style="position: absolute; left: {{t.left}}; top: {{t.top}}; width: {{t.width}}; height: {{t.height}}; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-radius: 22px; border: 2px dashed {{t.border}}; background: {{t.bg}}; opacity: {{t.opacity}}; transform: translateX({{t.shift}}); box-shadow: 0 18px 40px rgba(0,0,0,0.45); backdrop-filter: blur(6px)">
+          <span style="font-size: 22px; font-weight: 700; letter-spacing: 0.02em; color: #F3F1EA">{{t.label}}</span>
+          <span style="padding: 0 14px; font-size: 13px; line-height: 18px; text-align: center; color: #CFCDC5">{{t.hint}}</span>
+        </div>
+      </sc-for>
+      <div style="position: absolute; left: {{ghost.x}}px; top: {{ghost.y}}px; transform: translate(-50%, -130%) rotate(-3deg); max-width: 260px; padding: 8px 12px; border-radius: 14px; background: #F3F1EA; color: #14110C; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 10px 26px rgba(0,0,0,0.5), inset 3px 0 0 {{ghost.color}}">{{ghost.text}}</div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{hasModal}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(5,5,8,0.62); backdrop-filter: blur(3px)" onKeyDown="{{mKey}}">
+      <div class="rt-pop" role="dialog" aria-modal="true" aria-labelledby="rt-modal-title" style="width: 420px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 22px; border-radius: 20px; background: #17181E; border: 1px solid #2A2C36; box-shadow: 0 30px 80px rgba(0,0,0,0.6)">
+        <h2 id="rt-modal-title" style="margin: 0; font-size: 18px; font-weight: 700; color: #F3F1EA">{{mTitle}}</h2>
+        <sc-if value="{{modalConfirm}}" hint-placeholder-val="{{ false }}">
+          <p style="margin: 0; font-size: 14px; line-height: 21px; color: #CFCDC5">{{mBody}}</p>
+          <div style="display: flex; justify-content: flex-end; gap: 8px">
+            <button type="button" onClick="{{mCancel}}" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #2A2C36; background: transparent; color: #CFCDC5; font-size: 14px">Cancel</button>
+            <button type="button" autofocus="true" onClick="{{mDo}}" style="height: 44px; padding: 0 18px; border-radius: 12px; border: 0; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 700">{{mOk}}</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{modalPoll}}" hint-placeholder-val="{{ false }}">
+          <label for="rt-pq" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Question</label>
+          <input id="rt-pq" maxLength="120" value="{{mQuestion}}" onChange="{{onMQ}}" style="height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 15px; font-weight: 600">
+          <sc-for list="{{mOptions}}" as="o" hint-placeholder-count="4">
+            <input id="{{o.id}}" maxLength="40" aria-label="{{o.label}}" placeholder="{{o.label}}" value="{{o.value}}" onChange="{{o.onChange}}" style="height: 42px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
+          </sc-for>
+          <sc-if value="{{mFull}}" hint-placeholder-val="{{ false }}">
+            <p style="margin: 0; font-size: 12px; color: #FFD08A">{{mLimit}}</p>
+          </sc-if>
+          <p style="margin: 0; font-size: 12px; line-height: 17px; color: #A09EA8">The poll is posted by whoever you’re speaking as, pointing back at the bubble you dragged (it stays put while this is open).</p>
+          <div style="display: flex; justify-content: flex-end; gap: 8px">
+            <button type="button" onClick="{{mCancel}}" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #2A2C36; background: transparent; color: #CFCDC5; font-size: 14px">Cancel</button>
+            <button type="button" onClick="{{mDo}}" style="height: 44px; padding: 0 18px; border-radius: 12px; border: 0; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 700">Start poll</button>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"seatCount":{"editor":"int","min":3,"max":8,"default":6,"section":"Room"},"$preview":{"width":1280,"height":940}}'>
+// The send wheel (a looping drum). Index 0 is the default "Send" (effect "auto": the engine infers style from the text).
+// Each entry previews itself in its own lettering on the drum and on the Send button's face.
+const STYLES = [
+  { id: 'auto', label: 'Send', name: 'Send', font: "'Instrument Sans', system-ui, sans-serif", italic: 'normal', size: '16px', track: '0' },
+  { id: 'whisper', label: 'whisper', name: 'Whisper', font: "'Instrument Serif', Georgia, serif", italic: 'italic', size: '19px', track: '0' },
+  { id: 'shout', label: 'SHOUT', name: 'Shout', font: "'Anton', Impact, sans-serif", italic: 'normal', size: '18px', track: '0.04em' },
+  { id: 'slam', label: 'SLAM', name: 'Slam', font: "'Anton', Impact, sans-serif", italic: 'normal', size: '20px', track: '0.08em' },
+  { id: 'smoke', label: 'smoke', name: 'Smoke', font: "'Instrument Serif', Georgia, serif", italic: 'italic', size: '19px', track: '0.06em' },
+  { id: 'spooky', label: 'spooky', name: 'Spooky', font: "'Creepster', fantasy", italic: 'normal', size: '20px', track: '0.04em' },
+];
+const N = STYLES.length;
+const ROW = 46;          // px between drum rows
+const WHEEL_STEP = 30;   // accumulated wheel delta per notch (trackpads send many small deltas)
+const mod = (a, n) => ((a % n) + n) % n;
+// The text look sent with each message (engine schema: ChatGL.Schemas.Look). All-default is sent as null.
+const DEFAULT_LOOK = Object.freeze({ font: 'default', color: 'default', bold: false, italic: false, strike: false });
+const isDefaultLook = (l) => l.font === 'default' && l.color === 'default' && !l.bold && !l.italic && !l.strike;
+const UI_SANS = "'Instrument Sans', system-ui, sans-serif";
+const cssFamily = (f) => f.replace(/"/g, "'");
+// ── drawer: topics, people, pins, history ──
+const DRAWER_W = 380, FULL_W = 1280, STAGE_H = 770; // stage height leaves room behind the bottom seat for the sling tokens
+// Effects (the colours live in their own section, so the plain options are just 'Plain')
+const MOOD_OPTS = [['colour', 'Plain'], ['rain', 'Rain'], ['sky', 'Sky'], ['sunset', 'Sunset']];
+const TABLE_OPTS = [
+  ['colour', 'Plain', 'A plain cloth in the table colour.'],
+  ['felt', 'Felt', 'Soft card-table felt.'],
+  ['wood', 'Wood', 'Warm wood grain.'],
+  ['marble', 'Marble', 'Veined stone.'],
+  ['photo', 'Photo', 'Your own picture from this computer. It stays in this browser session only.'],
+  ['balls', 'Ball pool', 'Live: every message kicks the balls from the speaker’s side; slams scatter them.'],
+  ['ocean', 'Ocean', 'Live: messages send ripples across the water, and busy chat makes it choppy.'],
+  ['smoke', 'Smoke', 'Live: messages swirl the smoke, and it churns faster as the chat heats up.'],
+];
+const BG_SWATCHES = [['Ink', '#1B1D2A'], ['Navy', '#2B3A55'], ['Plum', '#3D2B4F'], ['Forest', '#1F3D36'], ['Rust', '#4A2C23'], ['Graphite', '#2E2E2E']];
+const TABLE_SWATCHES = [['Green', '#2F6B4F'], ['Walnut', '#7A4E2D'], ['Blue', '#3E5C8A'], ['Berry', '#8A3E5C'], ['Gold', '#C9A227'], ['Bone', '#D9D4C7']];
+// Topics are just names; themes are named looks. Either can be set without the other.
+const SEED_TOPICS = ['Friday lunch', 'Incident review', 'Big ideas', 'Quiet hour'];
+// Accent colour sets (the theme's three accents; the ball pool can use them).
+const ACCENT_PALETTES = [
+  ['Candy', ['#F07167', '#5BC0EB', '#F7D94C']],
+  ['Citrus', ['#FFB547', '#9BC53D', '#FF7A2A']],
+  ['Lagoon', ['#2EC4B6', '#3E8EDE', '#CBF3F0']],
+  ['Dusk', ['#E8A0FF', '#7A5CFA', '#FF6B9A']],
+  ['Mono', ['#F3F1EA', '#9A9AA8', '#4A4C5A']],
+];
+// Every effect's settings, always complete (see the engine's ThemeFx schema). New themes start here.
+const DEFAULT_FX = Object.freeze({
+  rain: { amount: 0.4, speed: 0.5 }, sky: { cover: 0.5, speed: 0.3 }, sunset: { glow: 0.6 },
+  balls: { count: 24, size: 0.5, bounce: 0.5, colors: 'rainbow' }, ocean: { waves: 0.5, speed: 0.5 }, smoke: { density: 0.5, speed: 0.4 },
+});
+const withFx = (fx) => Object.freeze(Object.fromEntries(Object.entries(DEFAULT_FX).map(([k, v]) => [k, Object.freeze({ ...v, ...(fx[k] || {}) })])));
+// The options each effect offers in the editor: [key, label, kind ('amount' 0..1 | 'count' integer | 'choice'), extra].
+const FX_OPTIONS = {
+  rain: [['amount', 'Amount', 'amount'], ['speed', 'Speed', 'amount']],
+  sky: [['cover', 'Cloud cover', 'amount'], ['speed', 'Drift', 'amount']],
+  sunset: [['glow', 'Sun glow', 'amount']],
+  balls: [['count', 'Balls', 'count', [6, 36]], ['size', 'Size', 'amount'], ['bounce', 'Bounce', 'amount'], ['colors', 'Ball colours', 'choice', [['rainbow', 'Rainbow'], ['accents', 'Accents'], ['tones', 'Table tones']]]],
+  ocean: [['waves', 'Wave height', 'amount'], ['speed', 'Speed', 'amount']],
+  smoke: [['density', 'Density', 'amount'], ['speed', 'Swirl speed', 'amount']],
+};
+const SEED_THEMES = [
+  { name: 'Sunset ball pool', mood: 'sunset', moodColor: '#3D2B4F', table: 'balls', tableColor: '#C9A227', image: null, accents: ACCENT_PALETTES[0][1], fx: withFx({}) },
+  { name: 'Rainy ocean', mood: 'rain', moodColor: '#2B3A55', table: 'ocean', tableColor: '#3E5C8A', image: null, accents: ACCENT_PALETTES[2][1], fx: withFx({ rain: { amount: 0.6 } }) },
+  { name: 'Sky and smoke', mood: 'sky', moodColor: '#2B3A55', table: 'smoke', tableColor: '#D9D4C7', image: null, accents: ACCENT_PALETTES[4][1], fx: withFx({}) },
+  { name: 'Green felt', mood: 'colour', moodColor: '#1F3D36', table: 'felt', tableColor: '#2F6B4F', image: null, accents: ACCENT_PALETTES[1][1], fx: withFx({}) },
+];
+// ── dragging a bubble off the table: four big drop targets slide in where the drawer sits ──
+// Rows of targets; a row with two entries is split into two columns. The Save hint names the current topic (render time).
+const DROP_TARGETS = [
+  [['pinned', 'Pinned', 'Pin it to the table']],
+  [['topic-new', 'New topic', 'Make it a topic'], ['topic-save', 'Save', 'As an outcome']],
+  [['chat', 'Chat', 'Add it to the chat history']],
+  [['poll', 'Poll', 'Start a poll about it']],
+];
+const MSG_DRAG_START = 6;     // px of movement before a press on a bubble becomes a drag
+const MSG_DRAG_REVEAL = 220;  // px dragged to the right for the targets to slide fully in
+/** Pure. The drop tiles' rectangles (playground px), stacked in the drawer's column. */
+function dropTiles() {
+  const top = 16, gap = 12, h = Math.floor((940 - 32 - gap * (DROP_TARGETS.length - 1)) / DROP_TARGETS.length);
+  const x0 = FULL_W - DRAWER_W + 16, W = DRAWER_W - 32;
+  return DROP_TARGETS.flatMap((row, i) => {
+    const w = (W - gap * (row.length - 1)) / row.length;
+    return row.map(([id, label, hint], j) => ({ id, label, hint, x: x0 + j * (w + gap), y: top + i * (h + gap), w, h }));
+  });
+}
+/** Pure. Which tile (id) contains p, or null. */
+function tileAt(tiles, p) { const t = tiles.find((q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h); return t === undefined ? null : t.id; }
+const DOUBLE_CLICK_MS = 400; // two clicks on the same bubble within this are a double-click (hold / release)
+const POLL_MAX_OPTIONS = 4; // the engine's poll limit (one vote slot per option on the bubble)
+/**
+ * Pure. The poll dialog's option fields: what has been typed (trailing blanks dropped) plus one empty "next option"
+ * field, until the limit. ['yes'] → ['yes', '']; ['yes', 'no', ''] → ['yes', 'no', '']; ['a','b','c','d'] → no extra.
+ */
+function pollSlots(opts) {
+  let n = opts.length;
+  while (n > 0 && opts[n - 1].trim() === '') n--;
+  const kept = opts.slice(0, n);
+  return kept.length < POLL_MAX_OPTIONS ? [...kept, ''] : kept;
+}
+/** Pure. A message's text as a one-line title (topics, poll questions). */
+function msgTitle(m, max) {
+  const raw = m.kind === 'poll' ? m.poll.question : m.kind === 'link' ? (m.text ? m.text : m.link.title) : m.text;
+  const one = raw.replace(/\s+/g, ' ').trim();
+  return one.length > max ? one.slice(0, max - 1) + '…' : one;
+}
+// Personal effects: [engine emote kind, label, swatch]. Temporary — the engine ends each after 1.6–3.5 s.
+const PERSONAL_FX = [
+  ['fire', 'On fire', 'radial-gradient(circle at 50% 70%, #FFE27A, #FF6A1A 55%, #B21E08)'],
+  ['shudder', 'Shudder', '#8FB8FF'],
+  ['bounce', 'Bounce', '#7BE8BE'],
+  ['blowup', 'Blow up', 'radial-gradient(circle, #FFF2C2, #FF6A55 60%)'],
+  ['inflate', 'Inflate', '#F7D94C'],
+  ['shrink', 'Shrink', '#C79BF2'],
+  ['blush', 'Blush', '#FF9CC4'],
+  ['freeze', 'Freeze', 'radial-gradient(circle at 35% 35%, #FFFFFF, #A8E1FF 55%, #4C9BD6)'],
+];
+// Volume names by fifths of the slider (0–19 hushed … 80–100 loud).
+const VOLUME_WORDS = ['hushed', 'soft', 'normal', 'raised', 'loud'];
+const VOLUME_RETURN_MS = 3000; // after the last send, wait this long…
+const VOLUME_GLIDE_MS = 600;   // …then glide back to normal over this long
+// ── slingshot ammo (pure helpers; the component only does pointer IO) ──
+// [engine launch kind, label, icon path (24×24), icon colour]. Icons are single filled paths so the template stays one <path>.
+const AMMO = [
+  ['upvote', 'Upvote', 'M12 3.5 20.5 13H15.2V20.5H8.8V13H3.5Z', '#FF8B3D'],
+  ['downvote', 'Downvote', 'M12 20.5 3.5 11H8.8V3.5H15.2V11H20.5Z', '#7A9CFF'],
+  ['snowball', 'Snowball', 'M12 4a8 8 0 1 0 .01 0Z', '#EAF6FF'],
+  ['fire', 'Fire', 'M12 2.5c.8 4 6.5 6.2 6.5 11.5a6.5 6.5 0 0 1-13 0c0-3.2 2-4.6 3-6.6.2 2 1.2 3.2 2.4 3.4-.4-3.4-.2-5.8 1.1-8.3Z', '#FF7A2A'],
+  ['bomb', 'Firework bomb', 'M10.5 7.5a7 7 0 1 0 .01 0ZM12.4 8.3 15.6 4.6 16.9 5.8 13.7 9.4ZM19 2.2a1.6 1.6 0 1 0 .01 0Z', '#FFB547'],
+];
+const AMMO_GAP = 56;          // token distance beyond the seat's edge (px)
+const AMMO_SPREAD = 0.4;      // radians between neighbouring tokens on the arc
+const SLING_MAX_PULL = 140;   // px: pulling further does not add power
+const SLING_MIN_PULL = 18;    // px: less than this is a tap, not a shot
+const SLING_STEP = 8;         // px: ray-cast step when finding what the shot will hit
+/** Pure. Token rest spots fanned on an arc behind `seat`, facing away from `centre`. */
+function ammoSpots(seat, centre, seatR, n) {
+  const out = Math.atan2(seat.y - centre.y, seat.x - centre.x);
+  const r = seatR + AMMO_GAP;
+  return Array.from({ length: n }, (_, i) => {
+    const a = out + ((n - 1) / 2 - i) * AMMO_SPREAD; // counter-clockwise, so the bottom seat reads left → right
+    return { x: seat.x + Math.cos(a) * r, y: seat.y + Math.sin(a) * r };
+  });
+}
+/** Pure. Pulling the token from `rest` to `pointer` aims the opposite way; pull is capped at SLING_MAX_PULL. */
+function slingAim(rest, pointer) {
+  const dx = pointer.x - rest.x, dy = pointer.y - rest.y, d = Math.hypot(dx, dy);
+  if (d === 0) return { pull: 0, dir: { x: 0, y: 0 }, held: { ...rest } };
+  const pull = Math.min(d, SLING_MAX_PULL);
+  const u = { x: dx / d, y: dy / d };
+  return { pull, dir: { x: -u.x, y: -u.y }, held: { x: rest.x + u.x * pull, y: rest.y + u.y * pull } };
+}
+/** Pure. Harder pulls fly further and faster. */
+const slingRange = (pull) => Math.max(120, Math.min(1000, pull * 6.5));
+const slingFlight = (dist, pull) => Math.max(0.05, Math.min(4, dist / (420 + pull * 5)));
+/**
+ * Pure (given a pure `hitTest`). Walks the ray from `origin` along unit `dir` up to `range` px and returns the first
+ * hit that `skip` does not reject, as an engine launch target, plus where it lands (the hit point or the ray's end).
+ */
+function castShot(hitTest, origin, dir, range, skip) {
+  for (let d = SLING_STEP; d <= range; d += SLING_STEP) {
+    const p = { x: origin.x + dir.x * d, y: origin.y + dir.y * d };
+    const h = hitTest(p.x, p.y);
+    if (h === null || skip(h)) continue;
+    if (h.kind === 'seat') return { target: { kind: 'seat', id: h.seat }, point: p, dist: d };
+    if (h.kind === 'msg' || h.kind === 'region') return { target: { kind: 'msg', id: h.msg }, point: p, dist: d };
+    throw new Error('bug: this should never happen — unknown hit ' + h.kind);
+  }
+  return { target: null, point: { x: origin.x + dir.x * range, y: origin.y + dir.y * range }, dist: range };
+}
+/**
+ * Pure. Guitar-hero lanes for room stripes: rooms running at the same time get parallel lanes, a sub-room sits to the
+ * right of its parent, and a lane is reused once its last room has ended. rooms: [{ id, parent, start, end|null }].
+ */
+function assignLanes(rooms) {
+  const lane = new Map(), lastEnd = [];
+  for (const r of [...rooms].sort((a, b) => a.start - b.start || a.id.localeCompare(b.id, 'en', { numeric: true }))) {
+    let i = r.parent !== null && lane.has(r.parent) ? lane.get(r.parent) + 1 : 0;
+    while (lastEnd[i] !== undefined && !(lastEnd[i] < r.start)) i++;
+    lane.set(r.id, i);
+    lastEnd[i] = r.end === null ? Infinity : r.end;
+  }
+  return lane;
+}
+const NO_ROOM_VIEW = Object.freeze({ rvName: '', rvColor: 'transparent', rvPrivate: false, rvIsMain: false, rvCss: 'none', rvRange: '', rvMaxed: '', rvPeople: [], rvSubs: [], rvHasSubs: false, rvCrumbs: [], rvExit: () => {}, rvNoChat: false, rvNoChatText: '' });
+const LANE_COLORS = ['#FFB547', '#8FB8FF', '#E8A0FF', '#7BE8BE', '#FF9A6B', '#F7D94C'];
+// The editor's working copy: a full theme design plus which theme it edits (null = a new one) and the photo's file name.
+const NEW_THEME = Object.freeze({ name: '', mood: 'colour', moodColor: '#2B3A55', table: 'felt', tableColor: '#2F6B4F', image: null, accents: ACCENT_PALETTES[0][1], fx: DEFAULT_FX, editing: null, photoName: null });
+const fmtTime = (t) => { const s = Math.max(0, Math.floor(t)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function rgbOf(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function tint(hex, k) { // k > 0 lightens toward white, k < 0 darkens toward black
+  const c = rgbOf(hex).map((v) => Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k)));
+  return 'rgb(' + c.join(',') + ')';
+}
+// CSS stand-ins for the WebGL moods and tables (topic cards, the creator preview, history bands).
+function moodCss(tp) {
+  const c = tp.moodColor;
+  if (tp.mood === 'colour') return 'radial-gradient(circle at 50% 45%, ' + tint(c, 0.2) + ', ' + tint(c, -0.4) + ')';
+  if (tp.mood === 'rain') return 'repeating-linear-gradient(105deg, rgba(200,220,255,0.12) 0 1px, transparent 1px 7px), linear-gradient(' + tint(c, 0.05) + ', ' + tint(c, -0.5) + ')';
+  if (tp.mood === 'sky') return 'radial-gradient(ellipse at 30% 30%, rgba(255,255,255,0.35), transparent 45%), linear-gradient(#1A3360, #6C8DB0)';
+  if (tp.mood === 'sunset') return 'radial-gradient(circle at 50% 72%, rgba(255,170,90,0.9), transparent 35%), linear-gradient(#33194D, #E8743B 62%, #40142C)';
+  throw new Error('bug: this should never happen — mood ' + tp.mood);
+}
+function tableCss(tp, thumbs) {
+  const c = tp.tableColor;
+  switch (tp.table) {
+    case 'colour': return c;
+    case 'felt': return 'radial-gradient(circle, ' + tint(c, 0.1) + ', ' + tint(c, -0.35) + ')';
+    case 'wood': return 'repeating-linear-gradient(90deg, ' + c + ' 0 5px, ' + tint(c, -0.25) + ' 5px 7px, ' + tint(c, 0.08) + ' 7px 11px)';
+    case 'marble': return 'linear-gradient(135deg, ' + tint(c, 0.35) + ' 20%, ' + c + ' 45%, ' + tint(c, 0.45) + ' 60%, ' + tint(c, -0.2) + ')';
+    case 'photo': { const u = tp.image === null ? undefined : thumbs[tp.image]; return u === undefined ? 'repeating-linear-gradient(45deg, #2A2C36 0 6px, #1A1B22 6px 12px)' : "url('" + u + "')"; }
+    case 'balls': { // four sample balls in the theme's ball colours, sized by its ball size
+      const b = tp.fx.balls;
+      const cols = b.colors === 'accents' ? [...tp.accents, tp.accents[0]] : b.colors === 'tones' ? [tint(c, 0.3), tint(c, -0.2), tint(c, 0.5), tint(c, 0)] : b.colors === 'rainbow' ? ['#F07167', '#5BC0EB', '#F7D94C', '#9BC53D'] : null;
+      if (cols === null) throw new Error('bug: this should never happen — ball colours ' + b.colors);
+      const r = Math.round(10 + 12 * b.size);
+      return [[30, 35], [64, 30], [44, 64], [72, 66]].map(([x, y], i) => 'radial-gradient(circle at ' + x + '% ' + y + '%, ' + cols[i] + ' 0 ' + r + '%, transparent ' + (r + 1) + '%)').join(', ') + ', ' + tint(c, -0.65);
+    }
+    case 'ocean': return 'repeating-radial-gradient(circle at 30% 70%, rgba(255,255,255,0.14) 0 2px, transparent 2px 9px), radial-gradient(circle at 40% 35%, ' + tint(c, 0.35) + ', ' + tint(c, -0.45) + ')';
+    case 'smoke': return 'radial-gradient(circle at 35% 40%, ' + tint(c, 0.05) + ', transparent 55%), radial-gradient(circle at 70% 65%, ' + tint(c, -0.2) + ', #111 70%)';
+    default: throw new Error('bug: this should never happen — table ' + tp.table);
+  }
+}
+const EMOJIS = ['😂', '🔥', '👍', '❤️', '😮', '🎉', '👀', '🙏', '💯', '🤔', '😅', '👻', '💨', '🍜', '✨', '🫡'];
+
+class Component extends DCLogic {
+  st() { return this.state || {}; }
+
+  seatCount() {
+    const n = this.props.seatCount ?? 6;
+    if (!Number.isInteger(n) || n < 3 || n > 8) throw new Error('seatCount must be a whole number from 3 to 8 (got ' + n + ')');
+    return n;
+  }
+
+  freshModel(G, at) {
+    const base = G.createModel({ seats: this.seatCount(), seed: 7 });
+    const withTopics = SEED_TOPICS.reduce((m, title) => G.reduce(m, { type: 'addTopic', at, title }), base);
+    const seeded = SEED_THEMES.reduce((m, theme) => G.reduce(m, { type: 'addTheme', at, theme }), withTopics);
+    return G.reduce(seeded, { type: 'say', at, seat: 's0', text: 'drag a bubble to the right to pin it, file it or poll on it', effect: 'auto', target: null, look: null, volume: 0.5 });
+  }
+
+  attach(el) {
+    if (el === null) { this.detach(); return; }
+    if (this.stage) return;
+    this.canvasEl = el;
+    this._previewKey = undefined; // a new stage has no preview yet: the next render sends it
+    const G = window.ChatGL;
+    if (!G) { this.setState({ fatal: 'The chat engine (chatgl.js) did not load, so the stage cannot run.' }); return; }
+    try {
+      const clock = () => performance.now() / 1000;
+      const onError = (e) => this.setState({ fatal: e.message });
+      if (this.model) {
+        // The canvas element was remounted (e.g. by a layout change): resume the same room on the same clock.
+        this.stage = G.createStage(el, { model: this.model, clock, epoch: this.epoch, onError });
+        this.stage.setMe(this.st().speaker);
+        for (const [id, bmp] of Object.entries(this.bitmaps)) this.stage.setImage(id, bmp);
+        return;
+      }
+      this.epoch = clock();
+      const empty = G.createModel({ seats: this.seatCount(), seed: 7 });
+      this.stage = G.createStage(el, { model: empty, clock, epoch: this.epoch, onError });
+      this.model = this.freshModel(G, this.stage.now());
+      this.stage.setModel(this.model);
+      this.stage.setMe('s0');
+      this.mountedSeats = this.seatCount();
+      this.wheelTarget = 0; this.wheelPos = 0; this.wheelAcc = 0; this.raf = 0; this.drum = null; this.suppressPick = false;
+      this.thumbs = {}; this.bitmaps = {}; this.imgSeq = 0;
+      this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      this.setState({
+        rev: 1, speaker: 's0', target: null, draft: '', error: null, fatal: null, marquee: null,
+        volume: 0.5, tray: false, panel: null, wheel: false, wheelPos: 0, stylePinned: false, look: DEFAULT_LOOK, seatsOpen: false, roomOpen: false,
+        drawer: false, tab: 'people', peopleQ: '', newName: '', form: null, dragging: null, chatFilter: 'all', chatRoom: null, roomDraft: null, topicDraft: '', msgDrag: null, modal: null,
+        pollQ: '', pollOpts: pollSlots([]), attachUrl: '',
+      });
+    } catch (e) {
+      this.setState({ fatal: e.message });
+    }
+  }
+
+  detach() { if (this.stage) { this.stage.dispose(); this.stage = null; } }
+
+  componentWillUnmount() { this.detach(); if (this.raf) cancelAnimationFrame(this.raf); this.stopVolumeReturn(); if (this.hintTimer) clearTimeout(this.hintTimer); this.endMsgDrag(); }
+
+  // ── volume drifts back to normal a few seconds after the last message ──
+  stopVolumeReturn() {
+    if (this.volTimer) { clearTimeout(this.volTimer); this.volTimer = 0; }
+    if (this.volRaf) { cancelAnimationFrame(this.volRaf); this.volRaf = 0; }
+  }
+  scheduleVolumeReturn() {
+    this.stopVolumeReturn();
+    if (this.st().volume === 0.5) return;
+    this.volTimer = setTimeout(() => {
+      this.volTimer = 0;
+      const from = this.st().volume;
+      if (this.reduceMotion) { this.setState({ volume: 0.5 }); return; }
+      const t0 = performance.now();
+      const step = (now) => {
+        const k = Math.min(1, (now - t0) / VOLUME_GLIDE_MS);
+        const e = 1 - Math.pow(1 - k, 3); // ease-out
+        this.setState({ volume: k === 1 ? 0.5 : from + (0.5 - from) * e });
+        this.volRaf = k === 1 ? 0 : requestAnimationFrame(step);
+      };
+      this.volRaf = requestAnimationFrame(step);
+    }, VOLUME_RETURN_MS);
+  }
+  setVolume(v) { this.stopVolumeReturn(); this.setState({ volume: v }); }
+
+  componentDidUpdate() {
+    if (!this.stage) return;
+    const n = this.seatCount();
+    if (n === this.mountedSeats) return;
+    this.mountedSeats = n;
+    this.model = this.freshModel(window.ChatGL, this.stage.now());
+    this.stage.setModel(this.model);
+    this.stage.setMe('s0');
+    this.setState({ rev: (this.st().rev || 0) + 1, speaker: 's0', target: null, error: null });
+  }
+
+  // Reduce one action or a list (all stamped with the same time) at the edge. `quiet` skips the re-render.
+  apply(actions, quiet) {
+    if (!this.stage || !this.model) { this.setState({ error: 'The stage is not running yet.' }); return false; }
+    const list = Array.isArray(actions) ? actions : [actions];
+    try {
+      const at = this.stage.now();
+      const next = list.reduce((m, a) => window.ChatGL.reduce(m, { ...a, at }), this.model);
+      this.model = next;
+      this.stage.setModel(next);
+      if (!quiet) this.setState({ rev: (this.st().rev || 0) + 1, error: null });
+      return true;
+    } catch (e) {
+      this.setState({ error: e.message });
+      return false;
+    }
+  }
+
+  // The table the current speaker sits at (null = main) and that table projected flat (its seats, chat, breakout, moves).
+  myLevel() { return window.ChatGL.seatLevel(this.model, this.st().speaker); }
+  view() { return window.ChatGL.levelView(this.model, this.myLevel()); }
+  leaveRoom(id) { this.commitRoomName(); this.apply({ type: 'leave', room: id }); }
+  isPinned(id) { return this.model.pins.some((p) => p.msg === id && p.until === null); }
+  isAnonMe() { return window.ChatGL.isAnon(this.model, this.st().speaker); }
+  closeMenus() { return { seatsOpen: false, roomOpen: false, wheel: false, fxOpen: false }; }
+
+  // ── sending ───────────────────────────────────────────────
+  say(text, effect, look) {
+    const s = this.st();
+    const target = s.target ? { kind: s.target.kind, id: s.target.id } : null;
+    return this.apply({ type: 'say', seat: s.speaker, text, effect, target, look, volume: s.volume });
+  }
+
+  // Back to plain "Send" with the default look (spinning the short way round).
+  resetStyle() {
+    this.setState({ look: DEFAULT_LOOK });
+    this.spinTo(Math.round(this.wheelTarget / N) * N);
+  }
+
+  // Sends with the wheel's style and the chosen look. Unless the style is pinned, both reset afterwards.
+  send() {
+    const s = this.st();
+    if (!s.draft || !s.draft.trim()) { this.setState({ error: 'Type something first.' }); return; }
+    const look = isDefaultLook(s.look) ? null : s.look;
+    if (this.say(s.draft, STYLES[mod(this.wheelTarget, N)].id, look)) {
+      this.setState({ draft: '', target: null, tray: false, panel: null, ...this.closeMenus() });
+      if (!s.stylePinned) this.resetStyle();
+      this.scheduleVolumeReturn();
+    }
+  }
+
+  togglePinStyle() {
+    if (this.st().stylePinned) { this.setState({ stylePinned: false }); this.resetStyle(); }
+    else this.setState({ stylePinned: true });
+  }
+  setLook(patch) { this.setState({ look: Object.freeze({ ...this.st().look, ...patch }), error: null }); }
+
+  clearAnon() {
+    const s = this.st();
+    const acts = [];
+    if (this.model.anonSeats.includes(s.speaker)) acts.push({ type: 'anon', seat: s.speaker, on: false });
+    if (this.model.anonAll) acts.push({ type: 'anon', seat: null, on: false });
+    if (acts.length === 0) throw new Error('bug: this should never happen — clear-anonymous shown while not anonymous');
+    this.apply(acts);
+  }
+
+  sendPoll() {
+    const s = this.st();
+    const q = s.pollQ.trim();
+    const opts = s.pollOpts.map((o) => o.trim()).filter((o) => o.length > 0); // blank option fields are simply unused
+    if (!q) { this.setState({ error: 'Give the poll a question.' }); return; }
+    if (opts.some((o) => o.includes('|')) || q.includes('|')) { this.setState({ error: 'Poll text cannot contain "|".' }); return; }
+    if (this.say('/poll ' + [q, ...opts].join(' | '), 'auto', null)) {
+      this.setState({ pollQ: '', pollOpts: pollSlots([]), tray: false, panel: null, target: null });
+    }
+  }
+
+  attachLink() {
+    const s = this.st();
+    const url = s.attachUrl.trim();
+    try { const u = new URL(url); if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('x'); }
+    catch (e) { this.setState({ error: 'That doesn’t look like a web link (it should start with https://).' }); return; }
+    this.setState({ draft: (s.draft.trim() ? s.draft.trim() + ' ' : '') + url, attachUrl: '', panel: null, tray: false, error: null });
+  }
+
+  // ── the send wheel ───────────────────────────────────────
+  // wheelTarget: integer, unbounded (the drum loops); style = STYLES[mod(wheelTarget, N)].
+  // wheelPos: the float the drum is drawn at, eased toward wheelTarget each animation frame.
+  spinTo(target) {
+    if (!Number.isInteger(target)) throw new Error('bug: this should never happen — wheel target ' + target);
+    this.wheelTarget = target;
+    if (this.reduceMotion) { this.wheelPos = target; this.setState({ wheelPos: target }); return; }
+    if (this.raf) return;
+    const step = () => {
+      const d = this.wheelTarget - this.wheelPos;
+      if (Math.abs(d) < 0.004) { this.raf = 0; this.wheelPos = this.wheelTarget; this.setState({ wheelPos: this.wheelPos }); return; }
+      this.wheelPos += d * 0.3;
+      this.setState({ wheelPos: this.wheelPos });
+      this.raf = requestAnimationFrame(step);
+    };
+    this.raf = requestAnimationFrame(step);
+  }
+  onWheel(e) {
+    this.wheelAcc += e.deltaY;
+    while (Math.abs(this.wheelAcc) >= WHEEL_STEP) {
+      const dir = Math.sign(this.wheelAcc);
+      this.wheelAcc -= dir * WHEEL_STEP;
+      this.spinTo(this.wheelTarget + dir);
+    }
+  }
+  // Dragging the drum: capture only once it is clearly a drag, so plain clicks still reach the rows.
+  onDrumDown(e) { this.drum = { id: e.pointerId, y0: e.clientY, pos0: this.wheelPos, moved: false, el: e.currentTarget }; }
+  onDrumMove(e) {
+    const d = this.drum;
+    if (!d || d.id !== e.pointerId) return;
+    const dy = e.clientY - d.y0;
+    if (!d.moved) { if (Math.abs(dy) < 5) return; d.moved = true; d.el.setPointerCapture(e.pointerId); if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; } }
+    const r = d.el.getBoundingClientRect();
+    const scale = d.el.offsetHeight / r.height; // canvas zoom
+    this.wheelPos = d.pos0 - (dy * scale) / ROW;
+    this.wheelTarget = Math.round(this.wheelPos);
+    this.setState({ wheelPos: this.wheelPos });
+  }
+  onDrumUp() {
+    const d = this.drum;
+    this.drum = null;
+    if (!d || !d.moved) return;
+    this.suppressPick = true; // the click that follows a drag is not a pick
+    this.spinTo(Math.round(this.wheelPos));
+  }
+  onDrumKey(e) {
+    if (e.key === 'ArrowUp') { e.preventDefault(); this.spinTo(this.wheelTarget - 1); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); this.spinTo(this.wheelTarget + 1); }
+    else if (e.key === 'Escape') { e.preventDefault(); this.setState({ wheel: false }); }
+  }
+  // Clicking the middle row sends; clicking any other row turns the drum to it.
+  pickDrum(abs) {
+    if (this.suppressPick) { this.suppressPick = false; return; }
+    if (abs === this.wheelTarget) this.send();
+    else this.spinTo(abs);
+  }
+  drumRows() {
+    const pos = this.wheelPos;
+    const base = Math.round(pos);
+    const rows = [];
+    for (let k = -3; k <= 3; k++) {
+      const abs = base + k;
+      const off = abs - pos;
+      const st = STYLES[mod(abs, N)];
+      const centre = abs === this.wheelTarget && Math.abs(off) < 0.5;
+      rows.push({
+        ...st,
+        y: (off * ROW).toFixed(2), rx: (-off * 26).toFixed(2), o: Math.max(0, 1 - Math.abs(off) * 0.3).toFixed(3),
+        color: centre ? '#1A1206' : '#ECEAE3', centre, tab: centre ? 0 : -1,
+        aria: centre ? 'Send as ' + st.name : 'Turn to ' + st.name,
+        pick: () => this.pickDrum(abs),
+      });
+    }
+    return rows;
+  }
+
+  // ── stage pointer: drag self, marquee breakout, clicks ──
+  setBreakout(others) {
+    const me = this.st().speaker;
+    const rest = others.filter((id) => id !== me);
+    const members = rest.length === 0 ? null : [me, ...rest];
+    const V = this.view();
+    if (members === null && V.breakout.members === null) return;
+    const starting = members !== null && V.activeRoom === null;
+    this.apply({ type: 'breakout', level: this.myLevel(), members, room: starting ? { name: this.defaultRoomName(members, new Date()), private: false } : null });
+  }
+  // Default room name: wall-clock start time + members' initials, e.g. "17:38 · A·B·D". `now` is passed in (edge IO).
+  defaultRoomName(members, now) {
+    const hh = String(now.getHours()).padStart(2, '0'), mm = String(now.getMinutes()).padStart(2, '0');
+    return hh + ':' + mm + ' · ' + members.map((id) => this.seat(id).name.charAt(0).toUpperCase()).join('·');
+  }
+  commitRoomName() {
+    const draft = this.st().roomDraft;
+    if (draft === null) return;
+    const id = this.view().activeRoom;
+    this.setState({ roomDraft: null });
+    if (id === null) return; // the room ended while typing; nothing to rename
+    if (!draft.trim()) { this.setState({ error: 'A room needs a name — kept the old one.' }); return; }
+    this.apply({ type: 'roomSettings', room: id, name: draft, private: null });
+  }
+  toggleMember(id) {
+    const s = this.st();
+    if (id === s.speaker) { this.setState({ error: 'You are always in your own breakout.' }); return; }
+    const bo = this.view().breakout.members;
+    const cur = bo === null ? [] : bo;
+    this.setBreakout(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
+  }
+  local(e) {
+    const r = this.canvasEl.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * (this.canvasEl.clientWidth / r.width), y: (e.clientY - r.top) * (this.canvasEl.clientHeight / r.height) };
+  }
+  onDown(e) {
+    if (!this.stage || !this.canvasEl) return;
+    const p = this.local(e);
+    const hit = this.stage.hitTest(p.x, p.y);
+    const s = this.st();
+    const mode = hit !== null && hit.kind === 'seat' && hit.seat === s.speaker ? 'moveSelf' : hit === null ? 'marquee' : hit.kind === 'seat' ? 'click' : 'bubble';
+    this.drag = { x0: p.x, y0: p.y, hit, mode, mod: e.ctrlKey || e.metaKey || e.shiftKey, moved: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (s.seatsOpen || s.roomOpen || s.wheel) this.setState(this.closeMenus());
+  }
+  // Hovering a bubble shows a pointer: click to reply to it, double-click to hold it.
+  updateHoverCursor(p) {
+    const h = this.stage.hitTest(p.x, p.y);
+    const over = h !== null && (h.kind === 'msg' || h.kind === 'region');
+    if (over !== !!this.st().overMsg) this.setState({ overMsg: over });
+  }
+  onMove(e) {
+    const d = this.drag;
+    if (!d) { if (this.stage && this.canvasEl && !this.msgDragOff) this.updateHoverCursor(this.local(e)); return; }
+    const p = this.local(e);
+    if (!d.moved && Math.hypot(p.x - d.x0, p.y - d.y0) < (d.mode === 'bubble' ? MSG_DRAG_START : 4)) return;
+    d.moved = true;
+    if (d.mode === 'bubble') { this.drag = null; this.startMsgDrag(d.hit.msg, d.x0, p); return; }
+    if (d.mode === 'moveSelf') {
+      const u = this.stage.toRoom(p.x, p.y);
+      const c = (v) => Math.max(-1.3, Math.min(1.3, v)); // keep the seat on stage
+      this.apply({ type: 'moveSeat', seat: this.st().speaker, to: { x: c(u.x), y: c(u.y) }, instant: true }, true);
+    } else if (d.mode === 'marquee') {
+      this.setState({ marquee: { x0: d.x0, y0: d.y0, x1: p.x, y1: p.y } });
+    }
+  }
+  onUp(e) {
+    const d = this.drag;
+    this.drag = null;
+    if (!d) return;
+    if (d.mode === 'moveSelf' && d.moved) { this.setState({ rev: (this.st().rev || 0) + 1 }); return; }
+
+    if (d.mode === 'marquee' && d.moved) {
+      const p = this.local(e);
+      const inside = this.stage.seatsIn(d.x0, d.y0, p.x, p.y);
+      const bo = this.view().breakout.members;
+      const cur = bo === null ? [] : bo;
+      this.setState({ marquee: null });
+      this.setBreakout(d.mod ? [...cur, ...inside.filter((id) => !cur.includes(id))] : inside);
+      return;
+    }
+    this.click(d.hit, d.mod, e.timeStamp);
+  }
+  onCancel() { this.drag = null; this.setState({ marquee: null }); }
+  // Double-click a bubble: hold it in place (it stops fading and moving), or let it go.
+  toggleHold(id) {
+    const held = this.model.holds.some((h) => h.msg === id && h.until === null);
+    this.apply({ type: 'hold', msg: id, on: !held });
+  }
+  // Click a bubble: reply to it (your next message points at it), like clicking a person; click again to stop.
+  // A second click on the same bubble within DOUBLE_CLICK_MS is a double-click: it undoes the first click's reply
+  // change and holds/releases instead. (Pointer events don't report click counts reliably, so we time it here.)
+  clickBubble(id, at) {
+    const s = this.st();
+    const last = this.lastBubbleClick;
+    if (last !== undefined && last.id === id && at - last.at < DOUBLE_CLICK_MS) {
+      this.lastBubbleClick = undefined;
+      this.setState({ target: last.before, error: null });
+      this.toggleHold(id);
+      return;
+    }
+    this.lastBubbleClick = { id, at, before: s.target };
+    const same = s.target !== null && s.target.kind === 'msg' && s.target.id === id;
+    this.setState({ target: same ? null : { kind: 'msg', id }, error: null });
+  }
+  click(hit, mod, at) {
+    const s = this.st();
+    if (hit === null) { this.setState({ target: null }); return; }
+    if (hit.kind === 'seat') {
+      if (mod) { this.toggleMember(hit.seat); return; }
+      this.setState({ target: hit.seat === s.speaker ? null : { kind: 'seat', id: hit.seat }, error: null });
+      return;
+    }
+    if (hit.kind === 'msg') { this.clickBubble(hit.msg, at); return; }
+    if (hit.kind === 'region') {
+      if (hit.region.kind === 'vote') { this.apply({ type: 'vote', seat: s.speaker, msg: hit.msg, option: hit.region.option }); return; }
+      if (hit.region.kind === 'pin') { this.apply({ type: this.isPinned(hit.msg) ? 'unpin' : 'pin', msg: hit.msg }); return; }
+      if (hit.region.kind === 'pollSave') { this.saveOutcome(hit.msg, true); return; }
+      if (hit.region.kind === 'pollCancel') { this.apply({ type: 'closePoll', msg: hit.msg }); return; }
+      throw new Error('bug: this should never happen — unknown region ' + hit.region.kind);
+    }
+    throw new Error('bug: this should never happen — unknown hit ' + hit.kind);
+  }
+
+  // ── slingshot: pull a token back from behind your seat, aim, let go ──
+  ammoGeom(s) {
+    const G = window.ChatGL;
+    const g = G.seatGeometry(G.levelView(this.model, G.seatLevel(this.model, s.speaker)), Infinity, { w: s.drawer ? FULL_W - DRAWER_W : FULL_W, h: STAGE_H });
+    const seat = g.seatPos.get(s.speaker);
+    if (seat === undefined) throw new Error('bug: this should never happen — no seat for ' + s.speaker);
+    return { g, seat: { x: seat.x, y: seat.y }, spots: ammoSpots(seat, { x: g.cx, y: g.cy }, g.seatR, AMMO.length) };
+  }
+  // Your own seat and your own (signed) bubbles sit right in front of you, so the ray passes through them.
+  shotSkip(me) {
+    return (h) => {
+      if (h.kind === 'seat') return h.seat === me;
+      const m = this.model.messages.find((x) => x.id === h.msg);
+      return m !== undefined && m.seat === me && !m.anon;
+    };
+  }
+  aimAt(p) {
+    const sl = this.sling;
+    const a = slingAim(sl.rest, p);
+    if (a.pull < SLING_MIN_PULL) return { i: sl.i, pull: a.pull, held: a.held, shot: null };
+    const shot = castShot((x, y) => this.stage.hitTest(x, y), a.held, a.dir, slingRange(a.pull), this.shotSkip(this.st().speaker));
+    return { i: sl.i, pull: a.pull, held: a.held, shot };
+  }
+  slingDown(i, e) {
+    if (!this.stage || !this.canvasEl || !this.model) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const { spots } = this.ammoGeom(this.st());
+    this.sling = { i, rest: spots[i] };
+    this.setState({ aim: { i, pull: 0, held: spots[i], shot: null }, slingHint: null, ...this.closeMenus() });
+  }
+  slingMove(e) { if (this.sling) this.setState({ aim: this.aimAt(this.local(e)) }); }
+  slingUp(e) {
+    const sl = this.sling;
+    if (!sl) return;
+    const aim = this.aimAt(this.local(e));
+    this.sling = null;
+    this.setState({ aim: null });
+    if (aim.shot === null) return; // a tap: the click handler that follows deals with it
+    this.slungAt = e.timeStamp;
+    this.fire(AMMO[sl.i][0], aim.held, aim.shot, aim.pull);
+  }
+  slingCancel() { this.sling = null; this.setState({ aim: null }); }
+  // `from` is the release point (the pulled-back token) in stage px: the shot flies straight from there.
+  fire(kind, from, shot, pull) {
+    const c = (v) => Math.max(-2, Math.min(2, v));
+    const ring = (p) => { const u = this.stage.toRoom(p.x, p.y); return { x: c(u.x), y: c(u.y) }; };
+    return this.apply({ type: 'launch', seat: this.st().speaker, kind, target: shot.target, from: ring(from), to: ring(shot.point), flight: slingFlight(shot.dist, pull) });
+  }
+  // Tap / Enter on a token: sling it at whoever or whatever you are replying to; otherwise explain the gesture.
+  ammoClick(i, e) {
+    if (this.slungAt !== undefined && e.timeStamp - this.slungAt < 500) return; // the click after a real shot
+    if (!this.stage || !this.model) { this.setState({ error: 'The stage is not running yet.' }); return; }
+    const s = this.st();
+    const [kind, label] = AMMO[i];
+    if (s.target === null) { this.hint(label + ': pull it back and let go to sling it — or pick a reply target first, then tap.'); return; }
+    const { g, spots } = this.ammoGeom(s);
+    const from = spots[i];
+    let at;
+    if (s.target.kind === 'seat') {
+      const p = g.seatPos.get(s.target.id);
+      if (p === undefined) throw new Error('bug: this should never happen — target seat ' + s.target.id + ' missing');
+      at = { x: p.x, y: p.y };
+    } else if (s.target.kind === 'msg') {
+      const box = this.stage.bubbleBox(s.target.id);
+      if (box === null) { this.setState({ error: 'That bubble has left the table.' }); return; }
+      at = { x: box.x, y: box.y };
+    } else throw new Error('bug: this should never happen — target kind ' + s.target.kind);
+    const dist = Math.max(1, Math.hypot(at.x - from.x, at.y - from.y));
+    this.fire(kind, from, { target: { kind: s.target.kind, id: s.target.id }, point: at, dist }, 90);
+  }
+  hint(text) {
+    if (this.hintTimer) clearTimeout(this.hintTimer);
+    this.setState({ slingHint: text });
+    this.hintTimer = setTimeout(() => { this.hintTimer = 0; this.setState({ slingHint: null }); }, 3200);
+  }
+  ammoVals(s) {
+    const aim = s.aim || null;
+    const { g, seat, spots } = this.ammoGeom(s);
+    // The composer's panels (the + tray, style wheel, effects, speaker picker) grow up over the tokens: hide them meanwhile.
+    const covered = aim === null && (!!s.tray || !!s.wheel || !!s.fxOpen || !!s.seatsOpen);
+    const ammo = covered ? [] : AMMO.map(([kind, label, path, color], i) => {
+      if (!this._ammoH) this._ammoH = AMMO.map((_, j) => ({ down: (e) => this.slingDown(j, e), move: (e) => this.slingMove(e), up: (e) => this.slingUp(e), cancel: () => this.slingCancel(), click: (e) => this.ammoClick(j, e) }));
+      const live = aim !== null && aim.i === i;
+      const p = live ? aim.held : spots[i];
+      return { kind, label: label + ' — pull back to aim, let go to sling', path, color, x: p.x, y: p.y, trans: live ? 'none' : 'left .3s cubic-bezier(.2,.8,.2,1), top .3s cubic-bezier(.2,.8,.2,1), transform .15s', scale: live ? 1.15 : 1, ...this._ammoH[i] };
+    });
+    const none = 'none';
+    const av = { color: '#FFB547', bandDisp: none, b1x: 0, b1y: 0, b2x: 0, b2y: 0, hx: 0, hy: 0, lineDisp: none, lx1: 0, ly1: 0, lx2: 0, ly2: 0, seatHlDisp: none, sx: 0, sy: 0, sr: 0, msgHlDisp: none, rx: 0, ry: 0, rw: 0, rh: 0, label: '' };
+    if (aim !== null) {
+      const rest = spots[aim.i];
+      // fork prongs either side of the token's rest spot, across the seat→token direction
+      const ox = rest.x - seat.x, oy = rest.y - seat.y, ol = Math.hypot(ox, oy);
+      const n = { x: -oy / ol, y: ox / ol };
+      Object.assign(av, { color: AMMO[aim.i][3], bandDisp: aim.pull > 2 ? 'inline' : none, b1x: rest.x + n.x * 16, b1y: rest.y + n.y * 16, b2x: rest.x - n.x * 16, b2y: rest.y - n.y * 16, hx: aim.held.x, hy: aim.held.y });
+      const sh = aim.shot;
+      if (sh !== null) {
+        Object.assign(av, { lineDisp: 'inline', lx1: aim.held.x, ly1: aim.held.y, lx2: sh.point.x, ly2: sh.point.y }); // from the pulled-back token
+        if (sh.target === null) av.label = 'Miss — lands on the table';
+        else if (sh.target.kind === 'seat') {
+          const p = g.seatPos.get(sh.target.id);
+          Object.assign(av, { seatHlDisp: 'inline', sx: p.x, sy: p.y, sr: g.seatR + 9, label: AMMO[aim.i][1] + ' → ' + this.seat(sh.target.id).name });
+        } else {
+          const box = !this.stage ? null : this.stage.bubbleBox(sh.target.id);
+          const m = this.model.messages.find((x) => x.id === sh.target.id);
+          if (box !== null) Object.assign(av, { msgHlDisp: 'inline', rx: box.x - box.w / 2 - 6, ry: box.top - 6, rw: box.w + 12, rh: box.bottom - box.top + 12 });
+          av.label = AMMO[aim.i][1] + ' → ' + (m === undefined ? 'bubble' : this.who(m) + '’s bubble');
+        }
+      } else av.label = 'Pull further…';
+    }
+    const hintAt = spots[Math.floor(AMMO.length / 2)];
+    return { ammo, aiming: aim !== null, av, hasSlingHint: !!s.slingHint, slingHint: s.slingHint || '', hintX: hintAt.x, hintY: hintAt.y };
+  }
+
+  // ── drawer actions ───────────────────────────────────────
+  pickSpeaker(id) {
+    const s = this.st();
+    this.stage.setMe(id);
+    const G = window.ChatGL;
+    const sameTable = G.seatLevel(this.model, id) === G.seatLevel(this.model, s.speaker);
+    this.setState({ speaker: id, seatsOpen: false, target: !sameTable || (s.target && s.target.kind === 'seat' && s.target.id === id) ? null : s.target });
+  }
+  addPerson() {
+    const name = (this.st().newName || '').trim();
+    if (!name) { this.setState({ error: 'Type a name first.' }); return; }
+    if (this.apply({ type: 'addSeat', name })) this.setState({ newName: '' });
+  }
+  addTopic(setNow) {
+    const title = (this.st().topicDraft || '').trim();
+    if (!title) { this.setState({ error: 'Type a topic first.' }); return; }
+    const id = 't' + (this.model.topics.length + 1); // ids are assigned in creation order by the engine
+    if (this.apply(setNow ? [{ type: 'addTopic', title }, { type: 'setTopic', topic: id }] : [{ type: 'addTopic', title }])) this.setState({ topicDraft: '' });
+  }
+  saveTheme(setNow) {
+    const f = this.st().form;
+    if (!f.name.trim()) { this.setState({ error: 'Give the theme a name.' }); return; }
+    if (f.table === 'photo' && f.image === null) { this.setState({ error: 'Choose a photo for the table first.' }); return; }
+    const design = { name: f.name, mood: f.mood, moodColor: f.moodColor, table: f.table, tableColor: f.tableColor, image: f.table === 'photo' ? f.image : null, accents: [...f.accents], fx: f.fx };
+    const id = f.editing !== null ? f.editing : 'th' + (this.model.themes.length + 1); // new ids are assigned in creation order by the engine
+    const save = f.editing !== null ? { type: 'updateTheme', theme: f.editing, design } : { type: 'addTheme', theme: design };
+    if (this.apply(setNow ? [save, { type: 'setTheme', theme: id }] : [save])) this.setState({ form: null });
+  }
+  // ── live theme preview: the editor's working copy shown on this viewer's stage only ──
+  /** Pure. The design to preview (or null): while the theme editor is open on the Themes tab. */
+  previewDesign(s) {
+    const f = s.form;
+    if (f === null || !s.drawer || s.tab !== 'themes') return null;
+    return { name: f.name.trim() || 'Preview', mood: f.mood, moodColor: f.moodColor, table: f.table, tableColor: f.tableColor, image: f.table === 'photo' ? f.image : null, accents: [...f.accents], fx: f.fx };
+  }
+  previewVals(s) {
+    const d = this.previewDesign(s);
+    // Edge effect, run from render like a UI framework's effect hook: hand the stage the preview when it changes.
+    // Only a local stage variable changes (no state), so this cannot loop.
+    const key = d === null ? 'none' : JSON.stringify(d);
+    if (this.stage && key !== this._previewKey) { this._previewKey = key; this.stage.setPreview(d); }
+    return { previewing: d !== null, previewName: d === null ? '' : d.name };
+  }
+  // Open the editor on an existing theme (a copy; nothing changes until it's saved).
+  editTheme(id) {
+    const th = this.model.themes.find((x) => x.id === id);
+    if (th === undefined) throw new Error('bug: this should never happen — editing unknown theme ' + id);
+    this.setState({ form: Object.freeze({ name: th.name, mood: th.mood, moodColor: th.moodColor, table: th.table, tableColor: th.tableColor, image: th.image, accents: th.accents, fx: th.fx, editing: id, photoName: th.image === null ? null : 'current photo' }), error: null });
+  }
+  setFx(effect, key, value) {
+    const f = this.st().form;
+    this.setForm({ fx: Object.freeze({ ...f.fx, [effect]: Object.freeze({ ...f.fx[effect], [key]: value }) }) });
+  }
+  // The selected effect's options as editor controls.
+  fxControls(form, effect) {
+    const opts = FX_OPTIONS[effect];
+    if (opts === undefined) return [];
+    return opts.map(([key, label, kind, extra]) => {
+      const v = form.fx[effect][key];
+      const id = 'rt-fx-' + effect + '-' + key;
+      if (kind === 'amount') return { id, label, isSlider: true, isChoice: false, min: 0, max: 100, step: 1, value: Math.round(v * 100), shown: Math.round(v * 100) + '%', choices: [], onInput: (e) => this.setFx(effect, key, Number(e.target.value) / 100) };
+      if (kind === 'count') return { id, label, isSlider: true, isChoice: false, min: extra[0], max: extra[1], step: 1, value: v, shown: String(v), choices: [], onInput: (e) => this.setFx(effect, key, Math.round(Number(e.target.value))) };
+      if (kind === 'choice') return { id, label, isSlider: false, isChoice: true, min: 0, max: 0, step: 1, value: 0, shown: '', choices: extra.map(([cv, cl]) => ({ label: cl, pressed: v === cv, pick: () => this.setFx(effect, key, cv) })), onInput: () => {} };
+      throw new Error('bug: this should never happen — option kind ' + kind);
+    });
+  }
+  setForm(patch) { this.setState({ form: Object.freeze({ ...this.st().form, ...patch }), error: null }); }
+  onPhoto(e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { this.setState({ error: 'That file is not an image.' }); return; }
+    createImageBitmap(file)
+      .then((bmp) => {
+        const id = 'img' + (++this.imgSeq);
+        this.stage.setImage(id, bmp);
+        this.bitmaps[id] = bmp; // kept so a remounted stage can re-register it
+        this.thumbs[id] = URL.createObjectURL(file);
+        this.setForm({ image: id, photoName: file.name });
+      })
+      .catch((err) => this.setState({ error: 'Could not read that image: ' + err.message }));
+  }
+  dropTopic(e) {
+    e.preventDefault();
+    const d = e.dataTransfer.getData('text/plain');
+    this.setState({ dragging: null });
+    if (d.startsWith('topic:')) { this.apply({ type: 'setTopic', topic: d.slice(6) }); return; }
+    if (d.startsWith('theme:')) { this.apply({ type: 'setTheme', theme: d.slice(6) }); return; }
+    this.setState({ error: 'Only topics and themes can be dropped on the table.' });
+  }
+
+  // ── dragging a bubble onto Pinned / Topics / Chat / Poll ──
+  msgDragVals(s) {
+    const d = s.msgDrag || null;
+    if (d === null) return { msgDragging: false, tiles: [], shade: { left: '0px', width: '0px', opacity: 0 }, ghost: { x: 0, y: 0, text: '', color: '#ECEAE3' } };
+    const k = Math.max(0, Math.min(1, (d.x - d.x0) / MSG_DRAG_REVEAL));
+    const over = k > 0.15 ? tileAt(dropTiles(), d) : null;
+    const m = this.model.messages.find((x) => x.id === d.id);
+    return {
+      msgDragging: true,
+      // a solid backing behind the targets, so the drawer doesn't show through the gaps between them
+      shade: { left: (FULL_W - DRAWER_W) + 'px', width: DRAWER_W + 'px', opacity: k },
+      tiles: dropTiles().map((t, i) => ({
+        ...t, hint: t.id === 'topic-save' ? this.saveHint() : t.hint, left: t.x + 'px', top: t.y + 'px', width: t.w + 'px', height: t.h + 'px', hot: over === t.id,
+        opacity: k, shift: ((1 - k) * (60 + i * 18)) + 'px',
+        border: over === t.id ? '#FFB547' : 'rgba(255,255,255,0.18)', bg: over === t.id ? 'linear-gradient(rgba(255,181,71,0.16), rgba(255,181,71,0.16)), #17181E' : '#17181E', // solid, so the drawer behind doesn't show through
+      })),
+      ghost: { x: d.x, y: d.y, text: m === undefined ? 'That bubble faded' : msgTitle(m, 48), color: m === undefined || m.anon ? '#C9C9D6' : this.seat(m.seat).color },
+    };
+  }
+  // The drag is tracked on the window, not the canvas: the pointer leaves the canvas to reach the targets (over the
+  // drawer, below the circle), and the canvas can be re-created mid-drag, which would drop a pointer capture.
+  startMsgDrag(id, x0, p) {
+    this.endMsgDrag();
+    const move = (e) => { const q = this.local(e); this.setState({ msgDrag: { ...this.st().msgDrag, x: q.x, y: q.y } }); };
+    const up = (e) => { const q = this.local(e); this.endMsgDrag(); const target = (q.x - x0) / MSG_DRAG_REVEAL > 0.15 ? tileAt(dropTiles(), q) : null; if (target !== null) this.dropMsg(target, id); };
+    const cancel = () => this.endMsgDrag();
+    const key = (e) => { if (e.key === 'Escape') this.endMsgDrag(); };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel); window.addEventListener('keydown', key);
+    this.msgDragOff = () => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel); window.removeEventListener('keydown', key);
+    };
+    this.setState({ overMsg: false, msgDrag: { id, x0, x: p.x, y: p.y } });
+  }
+  endMsgDrag() {
+    if (!this.msgDragOff) return;
+    this.msgDragOff(); this.msgDragOff = null;
+    this.setState({ msgDrag: null });
+  }
+  // One saved outcome for the Topics tab: what was said (or asked), by whom, and for a poll its result when saved.
+  outcomeVals(o) {
+    const m = o.msg;
+    const kind = m.kind === 'poll' ? 'POLL' : m.kind === 'link' ? 'LINK' : m.kind === 'emoji' ? 'EMOJI' : 'NOTE';
+    const text = m.kind === 'poll' ? m.poll.question : m.kind === 'link' ? (m.text ? m.text + ' · ' : '') + m.link.title : m.text;
+    let result = '';
+    if (o.poll !== null) {
+      const best = Math.max(...o.poll.counts);
+      const winners = m.poll.options.filter((_, i) => o.poll.counts[i] === best);
+      result = m.poll.options.map((opt, i) => opt + ' ' + o.poll.counts[i]).join(' · ') + '  →  ' + (o.poll.total === 0 ? 'no votes' : winners.length > 1 ? 'tied: ' + winners.join(' / ') : winners[0]);
+    }
+    return { kind, text, who: this.who(m), whoColor: m.anon ? '#C9C9D6' : this.seat(m.seat).color, time: fmtTime(o.at), result, hasResult: result !== '' };
+  }
+  saveHint() {
+    const cur = window.ChatGL.currentTopic(this.model);
+    return cur === null ? 'Set a topic first' : 'As an outcome of “' + this.model.topics.find((x) => x.id === cur).title + '”';
+  }
+  // Save a message (or a poll's result so far) as an outcome of the current topic; `close` also ends a poll.
+  saveOutcome(id, close) {
+    const cur = window.ChatGL.currentTopic(this.model);
+    if (cur === null) { this.setState({ error: 'Set a topic first — outcomes are saved to the current topic.' }); return false; }
+    const ok = this.apply(close ? [{ type: 'addOutcome', topic: cur, msg: id }, { type: 'closePoll', msg: id }] : [{ type: 'addOutcome', topic: cur, msg: id }]);
+    if (ok) this.setState({ drawer: true, tab: 'topics' });
+    return ok;
+  }
+  dropMsg(target, id) {
+    const m = this.model.messages.find((x) => x.id === id);
+    if (m === undefined) { this.setState({ error: 'That bubble faded before it landed.' }); return; }
+    const onRecord = this.model.record.on;
+    if (target === 'topic-save') { this.saveOutcome(id, false); return; }
+    if (target === 'topic-new') {
+      const title = msgTitle(m, 80);
+      if (this.apply({ type: 'addTopic', title })) this.setState({ drawer: true, tab: 'topics', error: null });
+      return;
+    }
+    if (target === 'pinned') {
+      if (this.isPinned(id)) { this.setState({ error: 'That bubble is already pinned.' }); return; }
+      if (onRecord) { if (this.apply({ type: 'pin', msg: id })) this.setState({ drawer: true, tab: 'pinned' }); return; }
+      this.setState({ modal: { kind: 'confirm', act: 'pin', msg: id, title: 'Pin while not minuted?', body: 'This chat isn’t being minuted. Pinning keeps “' + msgTitle(m, 60) + '” in the pinned list (under the topic it was said in) after it fades, where everyone can see it.', ok: 'Pin it' } });
+      return;
+    }
+    if (target === 'chat') {
+      if (this.model.history.some((h) => h.id === id)) { this.setState({ error: 'That’s already in the chat history.' }); return; }
+      if (onRecord) { if (this.apply({ type: 'recordMsg', msg: id })) this.setState({ drawer: true, tab: 'chat' }); return; }
+      this.setState({ modal: { kind: 'confirm', act: 'chat', msg: id, title: 'Add to the chat history?', body: 'This chat isn’t being minuted. This adds just “' + msgTitle(m, 60) + '” to the chat history, filed at the time it was said. Minuting stays off.', ok: 'Add to chat' } });
+      return;
+    }
+    if (target === 'poll') {
+      // Hold the bubble while the dialog is open, so the poll can still point back at it however long the typing takes.
+      const live = window.ChatGL.livesOf(this.model).get(id).dieAt - window.ChatGL.FADE > this.stage.now();
+      const heldAlready = this.model.holds.some((h) => h.msg === id && h.until === null);
+      const held = live && !heldAlready && this.apply({ type: 'hold', msg: id, on: true }, true);
+      this.setState({ modal: { kind: 'poll', msg: id, held, question: msgTitle(m, 120), options: pollSlots([]) } });
+      return;
+    }
+    throw new Error('bug: this should never happen — drop target ' + target);
+  }
+  confirmModal() {
+    const md = this.st().modal;
+    if (md === null || md.kind !== 'confirm') throw new Error('bug: this should never happen — confirm without a confirm dialog');
+    this.setState({ modal: null });
+    if (md.act === 'pin') { if (this.apply({ type: 'pin', msg: md.msg })) this.setState({ drawer: true, tab: 'pinned' }); return; }
+    if (md.act === 'chat') { if (this.apply({ type: 'recordMsg', msg: md.msg })) this.setState({ drawer: true, tab: 'chat', chatRoom: null }); return; }
+    throw new Error('bug: this should never happen — confirm action ' + md.act);
+  }
+  startPoll() {
+    const md = this.st().modal;
+    if (md === null || md.kind !== 'poll') throw new Error('bug: this should never happen — poll start without a poll dialog');
+    const q = md.question.trim(), opts = md.options.map((o) => o.trim()).filter((o) => o);
+    if (!q) { this.setState({ error: 'The poll needs a question.' }); return; }
+    if (opts.length < 2) { this.setState({ error: 'Give the poll at least two options.' }); return; }
+    if ([q, ...opts].some((x) => x.includes('|'))) { this.setState({ error: 'Poll text can’t contain “|”.' }); return; }
+    // Point back at the dragged bubble when it's still on stage (it is whenever we held it); otherwise post it plain.
+    const G = window.ChatGL;
+    const alive = this.model.messages.some((x) => x.id === md.msg) && G.livesOf(this.model).get(md.msg).dieAt - G.FADE > this.stage.now();
+    const say = { type: 'say', seat: this.st().speaker, text: '/poll ' + q + ' | ' + opts.join(' | '), effect: 'auto', target: alive ? { kind: 'msg', id: md.msg } : null, look: null, volume: this.st().volume };
+    if (this.apply([say, ...this.releaseHold(md)])) this.setState({ modal: null });
+  }
+  // The hold we placed for the poll dialog (if it's still ours to release), as actions.
+  releaseHold(md) {
+    const ours = md.held && this.model.holds.some((h) => h.msg === md.msg && h.until === null);
+    return ours ? [{ type: 'hold', msg: md.msg, on: false }] : [];
+  }
+  closeModal() {
+    const md = this.st().modal;
+    if (md === null) return;
+    const rel = md.kind === 'poll' ? this.releaseHold(md) : [];
+    this.setState({ modal: null });
+    if (rel.length) this.apply(rel);
+  }
+  modalVals(s) {
+    const md = s.modal || null;
+    const base = { hasModal: md !== null, modalConfirm: false, modalPoll: false, mTitle: '', mBody: '', mOk: '', mQuestion: '', mOptions: [], mFull: false, mLimit: '' };
+    if (md === null) return base;
+    if (!this._modalH) this._modalH = {
+      cancel: () => this.closeModal(), ok: () => this.confirmModal(), start: () => this.startPoll(),
+      onQ: (e) => this.setState({ modal: { ...this.st().modal, question: e.target.value } }),
+      key: (e) => { if (e.key === 'Escape') { e.preventDefault(); this.closeModal(); } },
+    };
+    const H = this._modalH;
+    if (md.kind === 'confirm') return { ...base, modalConfirm: true, mTitle: md.title, mBody: md.body, mOk: md.ok, mCancel: H.cancel, mDo: H.ok, mKey: H.key };
+    if (md.kind === 'poll') return {
+      ...base, modalPoll: true, mTitle: 'Start a poll', mQuestion: md.question, onMQ: H.onQ, mCancel: H.cancel, mDo: H.start, mKey: H.key,
+      mOptions: md.options.map((v, i) => {
+        const isNext = i === md.options.length - 1 && v === '' && i > 0;
+        return { id: 'rt-po-' + i, label: isNext ? 'Next option' : 'Option ' + (i + 1), value: v,
+          onChange: (e) => { const cur = this.st().modal; const next = [...cur.options]; next[i] = e.target.value; this.setState({ modal: { ...cur, options: pollSlots(next) } }); } };
+      }),
+      mFull: md.options.length >= POLL_MAX_OPTIONS && md.options.every((o) => o.trim() !== ''),
+      mLimit: 'Polls take up to ' + POLL_MAX_OPTIONS + ' options.',
+    };
+    throw new Error('bug: this should never happen — dialog kind ' + md.kind);
+  }
+  who(m) { return m.anon ? 'Anonymous' : this.seat(m.seat).name; }
+  pinCard(m, live) {
+    const kind = m.kind === 'poll' ? 'POLL' : m.kind === 'link' ? 'LINK' : m.kind === 'emoji' ? 'EMOJI' : 'NOTE';
+    let title, detail = '';
+    if (m.kind === 'poll') {
+      title = m.poll.question;
+      const votes = live && this.model.votes[m.id] !== undefined ? this.model.votes[m.id] : [];
+      detail = m.poll.options.map((o, i) => o + (live ? ' — ' + votes.filter((v) => v.option === i).length : '')).join('\n');
+    } else if (m.kind === 'link') {
+      title = m.link.title;
+      detail = m.link.domain + (m.text ? '\n“' + m.text + '”' : '');
+    } else title = m.text.length > 120 ? m.text.slice(0, 119) + '…' : m.text;
+    return { kind, title, detail, hasDetail: detail.length > 0, who: this.who(m), time: fmtTime(m.at), color: m.anon ? '#9A9AA8' : this.seat(m.seat).color };
+  }
+  // ── chat history: plain coloured columns (Everyone + each room); pick one to read just that column's chat ──
+  roomColor(id) { return LANE_COLORS[(parseInt(id.slice(1), 10) - 1) % LANE_COLORS.length]; }
+  roomName(id) { const r = this.model.rooms.find((x) => x.id === id); if (!r) throw new Error('bug: this should never happen — unknown room ' + id); return r.name; }
+  pickColumn(id) {
+    if (!this._pickCol) this._pickCol = new Map();
+    if (!this._pickCol.has(id)) this._pickCol.set(id, () => this.setState({ chatRoom: id }));
+    return this._pickCol.get(id);
+  }
+  /**
+   * The overview: one plain coloured column per room, side by side, guitar-hero style, plus "Everyone" (the main
+   * table) on the left for the whole session. Time runs down in steps — one per moment a room started or ended — so a
+   * column's length shows when it ran relative to the others, with quiet spans squeezed out. Rooms that overlap get
+   * parallel columns; a sub-room sits right of its parent; a column slot is reused once its room has ended.
+   */
+  columnVals(panelW) {
+    const tl = window.ChatGL.roomTimeline(this.model);
+    const lane = assignLanes(tl);
+    const lanes = 1 + (tl.length === 0 ? 0 : Math.max(...tl.map((r) => lane.get(r.id))) + 1);
+    const times = [...new Set(tl.flatMap((r) => (r.end === null ? [r.start] : [r.start, r.end])))].sort((a, b) => a - b);
+    const running = tl.some((r) => r.end === null);
+    const steps = times.length + (running ? 1 : 0); // a final "now" step for rooms still running
+    const step = (t) => { const k = times.indexOf(t); if (k === -1) throw new Error('bug: this should never happen — time ' + t + ' is not a step'); return k; };
+    const AXIS = 44, GAP = 6, STEP = 64;
+    const w = Math.min(64, Math.floor((panelW - AXIS) / lanes) - GAP);
+    const x = (l) => AXIS + l * (w + GAP);
+    const H = Math.max(1, steps) * STEP;
+    const cols = [{
+      label: 'Everyone', title: 'Everyone — the main table’s chat', color: '#ECEAE3', fill: 'rgba(236,234,227,0.16)', ink: '#ECEAE3',
+      left: x(0) + 'px', top: '0px', width: w + 'px', height: H + 'px', locked: false, pick: this.pickColumn('main'),
+    }, ...tl.map((r) => {
+      const i0 = step(r.start), i1 = r.end === null ? steps - 1 : step(r.end);
+      const color = this.roomColor(r.id);
+      return {
+        label: r.name, color, fill: color, ink: '#14110C', locked: r.private,
+        title: r.name + (r.private ? ' (private)' : '') + ' · ' + fmtTime(r.start) + '–' + (r.end === null ? 'now' : fmtTime(r.end)) + ' — show its chat',
+        left: x(lane.get(r.id) + 1) + 'px', top: (i0 * STEP + 6) + 'px', width: w + 'px', height: ((i1 - i0) * STEP + STEP - 12) + 'px', pick: this.pickColumn(r.id),
+      };
+    })];
+    // each time label sits level with the tops of the columns that start then
+    const ticks = [...times.map((t, k) => ({ label: fmtTime(t), top: (k * STEP + 6) + 'px' })), ...(running ? [{ label: 'now', top: ((steps - 1) * STEP + 6) + 'px' }] : [])];
+    return { cols, ticks, colsHeight: H + 'px', hasRooms: tl.length > 0 };
+  }
+  // One column's chat: topic-coloured segments of what was said in it on the record (nothing from other columns).
+  historyRows(filter, column) {
+    const m = this.model;
+    const G = window.ChatGL;
+    const room = column === 'main' ? null : column;
+    const sessionOf = (at) => m.recordLog.filter((r) => r.on && r.at <= at).length;
+    const kept = m.history.filter((h) => h.room === room && (room !== null || filter === 'all' || (filter === 'none' ? h.topic === null : h.topic === filter)));
+    const segs = [];
+    for (const h of kept) {
+      const ses = sessionOf(h.at);
+      const last = segs.length ? segs[segs.length - 1] : null;
+      if (last === null || last.topic !== h.topic || last.theme !== h.theme || last.session !== ses) segs.push({ topic: h.topic, theme: h.theme, session: ses, entries: [h], gapBefore: last !== null && last.session !== ses });
+      else last.entries.push(h);
+    }
+    const blank = { isGap: false, isSpacer: false, isHeader: false, isFull: false };
+    const rows = [];
+    segs.forEach((sg, si) => {
+      const tp = sg.topic === null ? null : m.topics.find((x) => x.id === sg.topic);
+      if (sg.topic !== null && tp === undefined) throw new Error('bug: this should never happen — history references unknown topic ' + sg.topic);
+      const th = sg.theme === null ? null : m.themes.find((x) => x.id === sg.theme);
+      if (sg.theme !== null && th === undefined) throw new Error('bug: this should never happen — history references unknown theme ' + sg.theme);
+      const css = th ? 'linear-gradient(rgba(0,0,0,0.28), rgba(0,0,0,0.28)), ' + moodCss(th) : '#17181E'; // dressed in the theme of the time
+      const t0 = sg.entries[0].at;
+      if (sg.gapBefore) rows.push({ ...blank, isGap: true });
+      else if (si > 0) rows.push({ ...blank, isSpacer: true });
+      rows.push({ ...blank, isHeader: true, css, title: tp ? tp.title : 'No topic', range: fmtTime(t0) + '–' + fmtTime(sg.entries[sg.entries.length - 1].at) });
+      sg.entries.forEach((h, i) => {
+        const last = i === sg.entries.length - 1;
+        const lk = h.look;
+        const text = h.kind === 'poll' ? 'Poll: ' + h.poll.question + ' (' + h.poll.options.join(' / ') + ')' : h.kind === 'link' ? (h.text ? h.text + ' ' : '') + h.link.url : h.text;
+        const tag = h.kind === 'poll' ? 'POLL' : h.kind === 'link' ? 'LINK' : h.kind === 'text' && h.effect !== 'plain' ? h.effect.toUpperCase() : '';
+        rows.push({
+          ...blank, isFull: true, css, radius: last ? '0 0 16px 16px' : '0', padBottom: last ? '10px' : '3px',
+          who: this.who(h), whoColor: h.anon ? '#C9C9D6' : this.seat(h.seat).color, time: fmtTime(h.at), text, tag, hasTag: tag.length > 0,
+          laneColor: room === null ? 'transparent' : this.roomColor(room),
+          color: lk && lk.color !== 'default' ? G.LOOK_COLORS[lk.color].onDark : '#ECEAE3',
+          family: lk && lk.font !== 'default' ? cssFamily(G.LOOK_FONTS[lk.font].family) : UI_SANS,
+          weight: lk && lk.bold ? 700 : 400, italic: lk && lk.italic ? 'italic' : 'normal', strike: lk && lk.strike ? 'line-through' : 'none',
+        });
+      });
+    });
+    return rows;
+  }
+  // The selected column's header, styled like a topic header in the column's colour.
+  roomViewVals(column) {
+    const tl = window.ChatGL.roomTimeline(this.model);
+    const back = this.pickColumn(null);
+    if (column === 'main') {
+      const top = tl.filter((x) => x.parent === null);
+      return {
+        rvName: 'Everyone', rvColor: '#ECEAE3', rvPrivate: false, rvIsMain: true,
+        rvCss: 'linear-gradient(135deg, rgba(236,234,227,0.18), rgba(23,24,30,0.95) 70%), #17181E',
+        rvRange: 'The main table · whole session', rvMaxed: top.length + (top.length === 1 ? ' room' : ' rooms') + ' started here',
+        rvPeople: this.model.seats.map((st) => ({ name: st.name, color: st.color, opacity: 1, note: '' })),
+        rvSubs: top.map((x) => ({ name: x.name, color: this.roomColor(x.id), open: this.pickColumn(x.id) })), rvHasSubs: top.length > 0,
+        rvCrumbs: [{ name: 'All columns', go: back }], rvExit: back,
+        rvNoChat: !this.model.history.some((h) => h.room === null), rvNoChatText: 'Nothing said at the main table has been minuted yet.',
+      };
+    }
+    const r = tl.find((x) => x.id === column);
+    if (r === undefined) throw new Error('bug: this should never happen — room view for unknown room ' + column);
+    const color = this.roomColor(column);
+    const trail = [];
+    for (let p = r.parent; p !== null; p = tl.find((x) => x.id === p).parent) trail.unshift(p);
+    const subs = tl.filter((x) => x.parent === column);
+    return {
+      rvName: r.name, rvColor: color, rvPrivate: r.private, rvIsMain: false,
+      rvCss: 'linear-gradient(135deg, ' + color + '55, rgba(23,24,30,0.95) 70%), #17181E',
+      rvRange: fmtTime(r.start) + '–' + (r.end === null ? 'now' : fmtTime(r.end)) + (r.end === null ? ' · running' : ' · ran ' + fmtTime(r.end - r.start)),
+      rvMaxed: r.opened.length === 0 ? 'Never maximised' : 'Maximised ' + r.opened.length + '×' + (r.opened.some((o) => o.to === null) ? ' · open now' : ''),
+      rvPeople: r.everyone.map((sid) => { const st = this.seat(sid); const still = r.members.includes(sid); return { name: st.name, color: st.color, opacity: still ? 1 : 0.5, note: still ? '' : ' (left)' }; }),
+      rvSubs: subs.map((x) => ({ name: x.name, color: this.roomColor(x.id), open: this.pickColumn(x.id) })), rvHasSubs: subs.length > 0,
+      rvCrumbs: [{ name: 'All columns', go: back }, ...trail.map((p) => ({ name: tl.find((x) => x.id === p).name, go: this.pickColumn(p) }))],
+      rvExit: back,
+      rvNoChat: !this.model.history.some((h) => h.room === column),
+      rvNoChatText: r.private ? 'Private room — its chat is never recorded. Only when it ran and who was in it are kept.' : 'Nothing said in this room was minuted.',
+    };
+  }
+
+  // ── labels ───────────────────────────────────────────────
+  seat(id) { const x = this.model.seats.find((q) => q.id === id); if (!x) throw new Error('bug: this should never happen — unknown seat ' + id); return x; }
+  targetLabel(target) {
+    if (target.kind === 'seat') return 'Replying to ' + this.seat(target.id).name;
+    const m = this.model.messages.find((x) => x.id === target.id);
+    if (!m) return 'Replying to a bubble that has faded';
+    const what = m.kind === 'poll' ? 'poll: ' + m.poll.question : m.kind === 'link' ? 'link: ' + m.link.title : m.text;
+    return '↪ ' + (m.anon ? 'Anonymous' : this.seat(m.seat).name) + ': “' + (what.length > 30 ? what.slice(0, 29) + '…' : what) + '”';
+  }
+  roomMembersLabel(speaker) {
+    const members = this.view().breakout.members;
+    return members.length + ' people' + (members.includes(speaker) ? '' : ' · you’re outside');
+  }
+  placeholder(s) {
+    const anon = this.isAnonMe();
+    const who = s.target && s.target.kind === 'seat' ? 'Reply to ' + this.seat(s.target.id).name : s.target ? 'Reply' : 'Message the table';
+    return (anon ? who + ' anonymously' : who) + '…';
+  }
+
+  renderVals() {
+    if (!this._ref) {
+      this._ref = (el) => this.attach(el);
+      this._down = (e) => this.onDown(e);
+      this._move = (e) => this.onMove(e);
+      this._up = (e) => this.onUp(e);
+      this._cancel = () => this.onCancel();
+    }
+    const s = this.st();
+    const model = this.model;
+    const ready = !!model && !!s.speaker;
+    if (!ready) {
+      return {
+        stageRef: this._ref, onDown: this._down, onMove: this._move, onUp: this._up, onCancel: this._cancel, cursor: 'default',
+        hasMarquee: false, mq: { x: 0, y: 0, w: 0, h: 0 }, hasFatal: !!s.fatal, fatal: s.fatal || '', hasError: false, error: '',
+        hasBreakout: false, hasCrumbs: false, crumbs: [], endLabel: '', roomPrivate: false, roomPublic: true, roomPrivacyLabel: '', roomPrivacyHint: '', roomNameValue: '', roomMembersLabel: '', moved: false, roomOpen: false, stacking: [], expiry: [], anonAll: false,
+        trayOpen: false, pollFull: false, pollOn: false, emojiOn: false, attachOn: false, pollOpts: [], emojis: [], seats: [], reacts: [], drum: [],
+        hasTarget: false, msgTarget: false, targetLabel: '', pinLabel: '', sendAnon: false, sendAnonMine: false, seatsOpen: false, wheelOpen: false,
+        fxOpen: false, personalFx: [], volumePct: 50, volumeWord: '', volumeColor: '#CFCDC5',
+        face: STYLES[0], stylePinned: false, pinFill: 'none', pinTitle: '', lookOpen: false, hasLookDot: false, lookDot: 'transparent', fonts: [], colors: [],
+        look: DEFAULT_LOOK, lookIsDefault: true, anonChipLabel: '',
+        inputLook: { color: '#ECEAE3', family: UI_SANS, weight: 400, italic: 'normal', strike: 'none', size: '15px' },
+        stageW: FULL_W, stageMid: FULL_W / 2, stageH: STAGE_H, stageCy: STAGE_H / 2, topRight: 16, dragging: false,
+        ammo: [], aiming: false, av: { color: '#FFB547', bandDisp: 'none', lineDisp: 'none', seatHlDisp: 'none', msgHlDisp: 'none', label: '' }, hasSlingHint: false, slingHint: '', hintX: 0, hintY: 0, dz: { x: 0, y: 0, d: 0 },
+        hasTopicName: false, topicName: '', topicDot: 'transparent',
+        previewing: false, previewName: '', msgDragging: false, tiles: [], shade: { left: '0px', width: '0px', opacity: 0 }, ghost: { x: 0, y: 0, text: '', color: '#ECEAE3' }, hasModal: false, modalConfirm: false, modalPoll: false, mOptions: [],
+        recording: false, recText: 'Not minuted', recLabel: 'Start minuting', drawerOpen: false, tabs: [], tabLabel: '',
+        tabPeople: false, tabPinned: false, tabTopics: false, tabThemes: false, tabChat: false,
+        meName: '', meColor: '#2A2C36', meInitial: '', placeholder: '', draft: '', pollQ: '', attachUrl: '',
+      };
+    }
+    const G = window.ChatGL;
+    const settings = model.settings;
+    const target = s.target || null;
+    const msgTarget = target && target.kind === 'msg' ? target.id : null;
+    const mq = s.marquee ? { x: Math.min(s.marquee.x0, s.marquee.x1), y: Math.min(s.marquee.y0, s.marquee.y1), w: Math.abs(s.marquee.x1 - s.marquee.x0), h: Math.abs(s.marquee.y1 - s.marquee.y0) } : { x: 0, y: 0, w: 0, h: 0 };
+    const V = this.view();
+    const myMove = V.seatMoves[s.speaker];
+    const me = this.seat(s.speaker);
+    const setPanel = (p) => () => this.setState({ panel: s.panel === p ? null : p, error: null });
+    return {
+      stageRef: this._ref, onDown: this._down, onMove: this._move, onUp: this._up, onCancel: this._cancel,
+      ...this.ammoVals(s),
+      ...this.msgDragVals(s),
+      ...this.modalVals(s),
+      ...this.previewVals(s),
+      stageH: STAGE_H, stageCy: STAGE_H / 2,
+      cursor: s.marquee ? 'crosshair' : s.overMsg ? 'pointer' : 'default',
+      hasMarquee: !!s.marquee, mq,
+      hasFatal: !!s.fatal, fatal: s.fatal || '',
+      hasError: !!s.error, error: s.error || '',
+
+      hasBreakout: V.breakout.members !== null,
+      ...this.roomVals(s),
+      ...this.crumbVals(V),
+      endBreakout: () => { this.commitRoomName(); this.apply({ type: 'breakout', level: this.myLevel(), members: null, room: null }); },
+      endLabel: V.level === 'main' ? 'Back to everyone' : 'End breakout',
+      maximise: () => { const id = this.view().activeRoom; this.commitRoomName(); this.apply({ type: 'maximise', room: id }); },
+      moved: !!myMove && myMove.to !== null,
+      recenter: () => this.apply({ type: 'moveSeat', seat: s.speaker, to: null, instant: false }),
+
+      roomOpen: !!s.roomOpen,
+      toggleRoom: () => this.setState({ roomOpen: !s.roomOpen, seatsOpen: false, wheel: false }),
+      stacking: [['push', 'Push aside'], ['orbit', 'Orbit'], ['replace', 'Replace']].map(([id, label]) => ({ label, pressed: settings.stacking === id, pick: () => this.apply({ type: 'settings', settings: { stacking: id } }) })),
+      expiry: [['timer', 'Timer'], ['next-speaker', 'Next speaker'], ['both', 'Both']].map(([id, label]) => ({ label, pressed: settings.expiry === id, pick: () => this.apply({ type: 'settings', settings: { expiry: id } }) })),
+      anonAll: model.anonAll,
+      toggleAnonAll: () => this.apply({ type: 'anon', seat: null, on: !this.model.anonAll }),
+      clearStage: () => { if (this.apply({ type: 'clear' })) this.setState({ target: null, roomOpen: false }); },
+
+      trayOpen: !!s.tray,
+      toggleTray: () => this.setState({ tray: !s.tray, panel: null, ...this.closeMenus() }),
+      pollOn: s.panel === 'poll', emojiOn: s.panel === 'emoji', attachOn: s.panel === 'attach',
+      openPoll: setPanel('poll'), openEmoji: setPanel('emoji'), openAttach: setPanel('attach'),
+      pollQ: s.pollQ, onPollQ: (e) => this.setState({ pollQ: e.target.value }),
+      // what's typed plus one empty "Next option" field, up to the limit (same as the poll dialog)
+      pollOpts: s.pollOpts.map((v, i) => ({
+        label: i === s.pollOpts.length - 1 && v === '' && i > 0 ? 'Next option' : 'Option ' + (i + 1), value: v,
+        onChange: (e) => { const next = [...this.st().pollOpts]; next[i] = e.target.value; this.setState({ pollOpts: pollSlots(next) }); },
+      })),
+      pollFull: s.pollOpts.length >= POLL_MAX_OPTIONS && s.pollOpts.every((o) => o.trim() !== ''),
+      sendPoll: () => this.sendPoll(),
+      emojis: EMOJIS.map((e) => ({ e, pick: () => this.setState({ draft: (this.st().draft || '') + e }) })),
+      attachUrl: s.attachUrl, onAttachUrl: (e) => this.setState({ attachUrl: e.target.value }),
+      onAttachKey: (e) => { if (e.key === 'Enter') { e.preventDefault(); this.attachLink(); } },
+      attach: () => this.attachLink(),
+      sendAnonMine: model.anonSeats.includes(s.speaker),
+      toggleAnonMe: () => this.apply({ type: 'anon', seat: s.speaker, on: !this.model.anonSeats.includes(s.speaker) }),
+
+      hasTarget: !!target, msgTarget: !!msgTarget,
+      targetLabel: target ? this.targetLabel(target) : '',
+      clearTarget: () => this.setState({ target: null }),
+      reacts: ['🔥', '😂', '👍', '😮', '❤️'].map((emoji) => ({ emoji, pick: () => { if (msgTarget) this.apply({ type: 'react', seat: s.speaker, msg: msgTarget, emoji }); } })),
+      pinLabel: msgTarget && this.isPinned(msgTarget) ? 'Unpin' : 'Pin',
+      togglePin: () => { if (msgTarget) this.apply({ type: this.isPinned(msgTarget) ? 'unpin' : 'pin', msg: msgTarget }); },
+
+      sendAnon: this.isAnonMe(),
+      meName: me.name, meColor: me.color, meInitial: me.name.charAt(0),
+      seatsOpen: !!s.seatsOpen,
+      toggleSeats: () => this.setState({ seatsOpen: !s.seatsOpen, roomOpen: false, wheel: false }),
+      seats: model.seats.map((x) => ({ name: x.name, color: x.color, pressed: x.id === s.speaker, pick: () => this.pickSpeaker(x.id) })),
+      placeholder: this.placeholder(s),
+      draft: s.draft || '',
+      onDraft: (e) => this.setState({ draft: e.target.value, error: null }),
+      onKey: (e) => { if (e.key === 'Enter') { e.preventDefault(); this.send(); } },
+      sendNow: () => this.send(),
+
+      // the wheel: the button face shows the row currently under the highlight, even mid-spin
+      face: STYLES[mod(Math.round(this.wheelPos), N)],
+      wheelOpen: !!s.wheel,
+      toggleWheel: () => this.setState({ wheel: !s.wheel, seatsOpen: false, roomOpen: false, error: null }),
+      onWheel: (e) => this.onWheel(e),
+      onDrumDown: (e) => this.onDrumDown(e),
+      onDrumMove: (e) => this.onDrumMove(e),
+      onDrumUp: () => this.onDrumUp(),
+      onDrumKey: (e) => this.onDrumKey(e),
+      drum: this.drumRows(),
+      stylePinned: !!s.stylePinned,
+      pinFill: s.stylePinned ? 'currentColor' : 'none',
+      pinTitle: s.stylePinned ? 'Pinned: style stays after sending (click to reset to Send)' : 'Pin this style so it stays after sending',
+      togglePinStyle: () => this.togglePinStyle(),
+      lookOpen: !!s.lookOpen,
+      toggleLook: () => this.setState({ lookOpen: !s.lookOpen }),
+
+      // text look: fonts, colours, B/I/S — previewed live in the message box
+      look: s.look,
+      lookIsDefault: isDefaultLook(s.look),
+      resetLook: () => this.setState({ look: DEFAULT_LOOK }),
+      fonts: [{ id: 'default', name: 'Default', family: UI_SANS, scale: 1 }, ...Object.entries(G.LOOK_FONTS).map(([id, f]) => ({ id, name: f.name, family: cssFamily(f.family), scale: f.scale }))]
+        .map((f) => ({ ...f, size: Math.round(13 * f.scale) + 'px', pressed: s.look.font === f.id, pick: () => this.setLook({ font: f.id }) })),
+      colors: [{ id: 'default', name: 'Default', swatch: 'linear-gradient(135deg, #ECEAE3 50%, #3A3C48 50%)' }, ...Object.entries(G.LOOK_COLORS).map(([id, c]) => ({ id, name: c.name, swatch: c.swatch }))]
+        .map((c) => ({ ...c, pressed: s.look.color === c.id, pick: () => this.setLook({ color: c.id }) })),
+      toggleBold: () => this.setLook({ bold: !s.look.bold }),
+      toggleItalic: () => this.setLook({ italic: !s.look.italic }),
+      toggleStrike: () => this.setLook({ strike: !s.look.strike }),
+      hasLookDot: s.look.color !== 'default',
+      lookDot: s.look.color === 'default' ? 'transparent' : G.LOOK_COLORS[s.look.color].swatch,
+      inputLook: {
+        color: s.look.color === 'default' ? '#ECEAE3' : G.LOOK_COLORS[s.look.color].onDark,
+        family: s.look.font === 'default' ? UI_SANS : cssFamily(G.LOOK_FONTS[s.look.font].family),
+        weight: s.look.bold ? 700 : 400,
+        italic: s.look.italic ? 'italic' : 'normal',
+        strike: s.look.strike ? 'line-through' : 'none',
+        // previews volume too: quiet types small, loud types big (same 0.7–1.3 range as the bubbles, softened)
+        size: Math.round(15 * (s.look.font === 'default' ? 1 : G.LOOK_FONTS[s.look.font].scale) * (0.82 + 0.36 * s.volume)) + 'px',
+      },
+
+      volumePct: Math.round(s.volume * 100),
+      volumeWord: VOLUME_WORDS[Math.min(VOLUME_WORDS.length - 1, Math.floor(s.volume * VOLUME_WORDS.length))],
+      volumeColor: s.volume > 0.62 ? '#FFB547' : s.volume < 0.38 ? '#A9B4D6' : '#CFCDC5',
+      onVolume: (e) => this.setVolume(Number(e.target.value) / 100),
+      resetVolume: () => this.setVolume(0.5),
+      fxOpen: !!s.fxOpen,
+      toggleFx: () => this.setState({ fxOpen: !s.fxOpen, seatsOpen: false, roomOpen: false, wheel: false }),
+      personalFx: PERSONAL_FX.map(([kind, label, dot]) => ({
+        label, dot, cls: 'fx-' + kind,
+        play: () => { if (this.apply({ type: 'emote', seat: s.speaker, kind })) this.setState({ fxOpen: false }); },
+      })),
+      anonChipLabel: model.anonAll ? 'Everyone anonymous' : 'Anonymous',
+      clearAnon: () => this.clearAnon(),
+      ...this.drawerVals(s, target),
+    };
+  }
+
+  // Breadcrumbs: Everyone › Room › Sub-room. Clicking an outer crumb leaves the room just inside it (and anything deeper).
+  crumbVals(V) {
+    const G = window.ChatGL;
+    const path = G.levelPath(this.model, V.level === 'main' ? null : V.level);
+    if (path.length === 0) return { hasCrumbs: false, crumbs: [] };
+    const names = ['Everyone', ...path.map((id) => this.model.rooms.find((x) => x.id === id).name)];
+    if (!this._crumbGo) this._crumbGo = new Map();
+    const go = (id) => { if (!this._crumbGo.has(id)) this._crumbGo.set(id, () => this.leaveRoom(id)); return this._crumbGo.get(id); };
+    return {
+      hasCrumbs: true,
+      crumbs: names.map((name, i) => {
+        const last = i === names.length - 1;
+        return { name, current: last, link: !last, sep: i > 0, go: last ? () => {} : go(path[i]), label: last ? name + ' (you are here)' : 'Back to ' + name };
+      }),
+    };
+  }
+  roomVals(s) {
+    const id = this.view().activeRoom;
+    if (id === null) return { roomPrivate: false, roomPublic: true, roomPrivacyLabel: '', roomPrivacyHint: '', roomNameValue: '', roomMembersLabel: '', onRoomName: () => {}, commitRoomName: () => {}, onRoomNameKey: () => {}, toggleRoomPrivate: () => {} };
+    const room = this.model.rooms.find((r) => r.id === id);
+    if (!room) throw new Error('bug: this should never happen — active room ' + id + ' missing');
+    return {
+      roomPrivate: room.private, roomPublic: !room.private,
+      roomPrivacyLabel: room.private ? 'Private' : 'Public',
+      roomPrivacyHint: room.private
+        ? 'Private: this room’s chat is never kept in the history. Click to make it public.'
+        : 'Public: while minuted, this room’s chat appears in the chat history as its own column. Click to make it private.',
+      roomNameValue: s.roomDraft === null ? room.name : s.roomDraft,
+      roomMembersLabel: this.roomMembersLabel(s.speaker),
+      onRoomName: (e) => this.setState({ roomDraft: e.target.value }),
+      commitRoomName: () => this.commitRoomName(),
+      onRoomNameKey: (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+        else if (e.key === 'Escape') { e.preventDefault(); this.setState({ roomDraft: null }); e.target.blur(); }
+      },
+      toggleRoomPrivate: () => this.apply({ type: 'roomSettings', room: id, name: null, private: !room.private }),
+    };
+  }
+
+  drawerVals(s, target) {
+    const G = window.ChatGL;
+    const model = this.model;
+    const open = !!s.drawer;
+    const stageW = open ? FULL_W - DRAWER_W : FULL_W;
+    const tableR = Math.min(stageW, STAGE_H) * 0.405 * 0.62;
+    const cur = G.currentTopic(model);
+    const curTheme = G.currentTheme(model);
+    const tabDefs = [['people', 'People', model.seats.length], ['pinned', 'Pinned', model.pins.filter((p) => p.until === null).length], ['topics', 'Topics', model.topics.length], ['themes', 'Themes', model.themes.length], ['chat', 'Chat', model.history.length]];
+    const tabName = tabDefs.find((d) => d[0] === s.tab);
+    if (!tabName) throw new Error('bug: this should never happen — tab ' + s.tab);
+
+    // people
+    const q = (s.peopleQ || '').trim().toLowerCase();
+    const myLv = G.seatLevel(model, s.speaker);
+    const bo = G.levelView(model, myLv).breakout.members;
+    const people = model.seats.filter((x) => !q || x.name.toLowerCase().includes(q)).map((x) => {
+      const isMe = x.id === s.speaker;
+      const lv = G.seatLevel(model, x.id);
+      const away = lv !== myLv;
+      const mv = G.levelView(model, lv).seatMoves[x.id];
+      const where = away ? 'at ' + (lv === null ? 'the main table' : model.rooms.find((r) => r.id === lv).name) : null;
+      const sub = [isMe ? 'you' : null, where, model.anonSeats.includes(x.id) ? 'anonymous' : null, !away && bo !== null && bo.includes(x.id) ? 'in breakout' : null, mv !== undefined && mv.to !== null ? 'moved' : null].filter((v) => v !== null);
+      return {
+        name: x.name, initial: x.name.charAt(0).toUpperCase(), color: x.color, isMe, beLabel: isMe ? 'You' : 'Speak as',
+        sub: sub.length ? sub.join(' · ') : 'at the table',
+        rowBg: isMe ? 'rgba(255,181,71,0.08)' : 'transparent', opacity: away || (bo !== null && !bo.includes(x.id)) ? 0.55 : 1,
+        be: () => this.pickSpeaker(x.id),
+        reply: () => { if (isMe) return; if (away) { this.setState({ error: x.name + ' is at another table right now.' }); return; } this.setState({ target: { kind: 'seat', id: x.id } }); },
+      };
+    });
+
+    // pins: a bookmark list grouped by the topic each message was said in (newest pin first), kept after bubbles fade
+    const lives = G.livesOf(model);
+    // Render must not depend on the stage (it can be momentarily absent while the canvas remounts):
+    // judge "still in the chat" at the room's latest action time instead.
+    const now = model.lastAt;
+    const pinnedNow = model.pins.filter((p) => p.until === null).sort((a, b) => b.at - a.at);
+    const pinItem = (p) => {
+      const a = model.pinArchive.find((x) => x.id === p.msg);
+      if (a === undefined) throw new Error('bug: this should never happen — pin without an archive entry ' + p.msg);
+      const live = model.messages.find((x) => x.id === a.id);
+      const inChat = live !== undefined && lives.get(a.id).dieAt - G.FADE > now;
+      return { ...this.pinCard(inChat ? live : a, inChat), topic: a.topic, status: inChat ? 'in the chat' : 'faded from the chat', act: () => this.apply({ type: 'unpin', msg: a.id }) };
+    };
+    const items = pinnedNow.map(pinItem);
+    const groupIds = [...model.topics.map((tp) => tp.id), null].filter((id) => items.some((x) => x.topic === id));
+    const pinGroups = groupIds.map((id) => ({ title: id === null ? 'No topic' : model.topics.find((x) => x.id === id).title, isTopic: id !== null, items: items.filter((x) => x.topic === id) }));
+
+    // topics
+    const form = s.form;
+    const tableOpt = form ? TABLE_OPTS.find((o) => o[0] === form.table) : null;
+    const topicCards = model.topics.map((tp) => ({
+      title: tp.title, current: cur === tp.id, border: cur === tp.id ? '#FFB547' : '#2A2C36',
+      outcomes: model.outcomes.filter((o) => o.topic === tp.id).map((o) => this.outcomeVals(o)),
+      hasOutcomes: model.outcomes.some((o) => o.topic === tp.id),
+      set: () => this.apply({ type: 'setTopic', topic: tp.id }),
+      dragStart: (e) => { e.dataTransfer.setData('text/plain', 'topic:' + tp.id); e.dataTransfer.effectAllowed = 'copy'; this.setState({ dragging: 'topic', error: null }); },
+    }));
+    const themeCards = model.themes.map((th) => ({
+      name: th.name, current: curTheme === th.id,
+      sub: MOOD_OPTS.find((o) => o[0] === th.mood)[1] + ' · ' + TABLE_OPTS.find((o) => o[0] === th.table)[1],
+      moodCss: moodCss(th), tableCss: tableCss(th, this.thumbs),
+      set: (e) => { e.stopPropagation(); this.apply({ type: 'setTheme', theme: th.id }); },
+      edit: () => this.editTheme(th.id),
+      editKey: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.editTheme(th.id); } },
+      editing: form !== null && form.editing === th.id,
+      border: form !== null && form.editing === th.id ? '#8FB8FF' : curTheme === th.id ? '#FFB547' : '#2A2C36',
+      dragStart: (e) => { e.dataTransfer.setData('text/plain', 'theme:' + th.id); e.dataTransfer.effectAllowed = 'copy'; this.setState({ dragging: 'theme', error: null }); },
+    }));
+
+    // chat history
+    const filter = s.chatFilter;
+    // The selected column: null = the columns overview, 'main' = Everyone, else a room id. With no rooms at all there
+    // is only one column, so it opens straight onto Everyone. A room that no longer exists (after a reset) shows the overview.
+    const column = model.rooms.length === 0 ? 'main' : s.chatRoom === 'main' || model.rooms.some((x) => x.id === s.chatRoom) ? s.chatRoom : null;
+    const seen = [];
+    for (const h of model.history) if (!seen.includes(h.topic)) seen.push(h.topic);
+    const pills = [{ id: 'all', label: 'All', dot: '#ECEAE3', count: model.history.length }]
+      .concat(seen.map((id) => {
+        const tp = id === null ? null : model.topics.find((x) => x.id === id);
+        return { id: id === null ? 'none' : id, label: tp ? tp.title : 'No topic', dot: tp ? '#FFB547' : '#4A4C5A', count: model.history.filter((h) => h.topic === id).length };
+      }))
+      .map((p) => ({ ...p, pressed: filter === p.id, pick: () => this.setState({ chatFilter: p.id }) }));
+
+    return {
+      drawerOpen: open,
+      toggleDrawer: () => this.setState({ drawer: !open, roomOpen: false, seatsOpen: false }),
+      stageW, stageMid: stageW / 2, topRight: open ? DRAWER_W + 16 : 16,
+      dragging: s.dragging !== null,
+      dz: { x: stageW / 2 - tableR, y: STAGE_H / 2 - tableR, d: tableR * 2 },
+      onDropOver: (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; },
+      onDropTopic: (e) => this.dropTopic(e),
+      endDrag: () => this.setState({ dragging: null }),
+      recording: model.record.on,
+      recText: model.record.on ? 'Minuted' : 'Not minuted',
+      recLabel: model.record.on ? 'Minuted: what’s said is kept in the chat history. Click to stop minuting' : 'Not minuted: click to start keeping a chat history of what’s said',
+      toggleRecord: () => this.apply({ type: 'record', on: !this.model.record.on }),
+      tabs: tabDefs.map(([id, label, count]) => ({ label, count, hasCount: count > 0, selected: s.tab === id, pick: () => this.setState({ tab: id }) })),
+      tabLabel: tabName[1],
+      tabPeople: s.tab === 'people', tabPinned: s.tab === 'pinned', tabTopics: s.tab === 'topics', tabThemes: s.tab === 'themes', tabChat: s.tab === 'chat',
+
+      peopleQ: s.peopleQ, onPeopleQ: (e) => this.setState({ peopleQ: e.target.value }),
+      people, noPeople: people.length === 0,
+      newName: s.newName, onNewName: (e) => this.setState({ newName: e.target.value, error: null }),
+      onNewNameKey: (e) => { if (e.key === 'Enter') { e.preventDefault(); this.addPerson(); } },
+      addPerson: () => this.addPerson(),
+      tableFull: model.seats.length >= G.MAX_SEATS,
+      seatCountLabel: model.seats.length + ' of ' + G.MAX_SEATS + ' seats',
+
+      pinGroups, noPins: items.length === 0,
+
+      topicCards, hasTopic: cur !== null,
+      themeCards, hasTheme: curTheme !== null,
+      clearTheme: () => this.apply({ type: 'setTheme', theme: null }),
+      dropLabel: s.dragging === 'theme' ? 'Drop to use this theme' : 'Drop to set the topic',
+      topicDraft: s.topicDraft,
+      onTopicDraft: (e) => this.setState({ topicDraft: e.target.value, error: null }),
+      onTopicKey: (e) => { if (e.key === 'Enter') { e.preventDefault(); this.addTopic(false); } },
+      addTopic: () => this.addTopic(false), addAndSetTopic: () => this.addTopic(true),
+      hasTopicName: cur !== null,
+      topicName: cur === null ? '' : model.topics.find((x) => x.id === cur).title,
+      topicDot: curTheme === null ? '#FFB547' : model.themes.find((x) => x.id === curTheme).tableColor,
+      changeTopic: () => this.setState({ drawer: true, tab: 'topics', roomOpen: false, seatsOpen: false }),
+      clearTopic: () => this.apply({ type: 'setTopic', topic: null }),
+      creating: form !== null, notCreating: form === null,
+      startTheme: () => this.setState({ form: NEW_THEME, error: null }),
+      cancelTheme: () => this.setState({ form: null }),
+      saveTheme: () => this.saveTheme(false), saveAndSetTheme: () => this.saveTheme(true),
+      onThemeName: (e) => this.setForm({ name: e.target.value }),
+      onPhoto: (e) => this.onPhoto(e),
+      formTitle: form === null ? '' : form.editing === null ? 'New theme' : 'Edit theme',
+      saveLabel: form !== null && form.editing !== null ? 'Save' : 'Add',
+      saveUseLabel: form !== null && form.editing !== null ? 'Save & use' : 'Add & use now',
+      accentSets: ACCENT_PALETTES.map(([name, cols]) => ({ name, c0: cols[0], c1: cols[1], c2: cols[2], pressed: form !== null && form.accents.join() === cols.join(), pick: () => this.setForm({ accents: Object.freeze([...cols]) }) })),
+      moodFx: form === null ? [] : this.fxControls(form, form.mood), hasMoodFx: form !== null && FX_OPTIONS[form.mood] !== undefined,
+      tableFx: form === null ? [] : this.fxControls(form, form.table), hasTableFx: form !== null && FX_OPTIONS[form.table] !== undefined,
+      form: form === null ? { name: '', moodCss: 'none', tableCss: 'none', tableHint: '', isPhoto: false, photoLabel: '' } : {
+        name: form.name, moodCss: moodCss(form), tableCss: tableCss(form, this.thumbs), tableHint: tableOpt[2],
+        isPhoto: form.table === 'photo', photoLabel: form.photoName === null ? 'Choose a photo…' : 'Photo: ' + form.photoName,
+      },
+      moods: MOOD_OPTS.map(([id, label]) => ({ label, pressed: form !== null && form.mood === id, pick: () => this.setForm({ mood: id }) })),
+      tables: TABLE_OPTS.map(([id, label]) => ({ label, pressed: form !== null && form.table === id, pick: () => this.setForm({ table: id }) })),
+      moodColors: BG_SWATCHES.map(([name, hex]) => ({ name, hex, pressed: form !== null && form.moodColor === hex, pick: () => this.setForm({ moodColor: hex }) })),
+      tableColors: TABLE_SWATCHES.map(([name, hex]) => ({ name, hex, pressed: form !== null && form.tableColor === hex, pick: () => this.setForm({ tableColor: hex }) })),
+
+      hasHistory: model.history.length > 0, noHistory: model.history.length === 0,
+      showColumns: column === null,
+      // nothing to read and no rooms: just the prompt to start minuting
+      showColumnView: column !== null && !(model.rooms.length === 0 && model.history.length === 0),
+      showRecordPrompt: model.history.length === 0 && (column === null || model.rooms.length === 0),
+      canExit: model.rooms.length > 0, // with no rooms there is only the one column, so nothing to go back to
+      ...this.columnVals(DRAWER_W - 24),
+      ...(column === null ? NO_ROOM_VIEW : this.roomViewVals(column)),
+      showPills: column === 'main' && model.history.length > 0,
+      pills, rows: column === null ? [] : this.historyRows(filter, column),
+    };
+  }
+}
+</script>
+</body>
+</html>
