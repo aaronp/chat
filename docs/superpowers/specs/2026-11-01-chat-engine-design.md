@@ -182,7 +182,9 @@ retention are handled separately later.
 
 - The on/off state is a `webgl.minuted` setting, and whether a message counts as minuted is `webgl.minuted` metadata on that
   message. The WebGL display layer applies today's rules when setting it: minuting on when sent, or dragged into the chat
-  afterwards, and never for a private room's messages, even if the room later becomes public.
+  afterwards. A private room's messages are never filed automatically, even if the room later becomes public. Dragging
+  one in by hand checks the room's *current* privacy, as today's code does: refused while the room is private, allowed
+  once it has gone public.
 - The WebGL chat history is built by the display layer from those flags and engine queries, filed under the topic, theme
   and room of the moment, as it is today.
 - The engine still holds every message whether it is minuted or not, and doesn't treat the flag as a promise about storage.

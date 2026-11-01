@@ -7,7 +7,7 @@ import '../chatgl.js';
 import { createDriver as legacy } from './driver-legacy.mjs';
 
 const G = globalThis.ChatGL;
-const { FADE, livesOf, levelView, seatLevel, roomTimeline, levelPath, currentTopic, currentTheme, isAnon, scoreAt } = G;
+const { FADE } = G;
 const DRIVERS = [['legacy', legacy]];
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
@@ -24,7 +24,7 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
   const world = (seats) => {
     const d = createDriver({ seed: 7, epochMs: 0, seats });
     const w = {
-      d, m: () => d.model(),
+      d, q: d.q, m: () => d.model(),
       seat: (n) => { const s = d.model().seats.find((x) => x.name === n); assert.ok(s, 'no seat ' + n); return s.id; },
       id: (text) => { const m = d.model().messages.find((x) => x.text === text || (x.poll && x.poll.question === text)); assert.ok(m, 'no message ' + text); return m.id; },
       msg: (text) => d.model().messages.find((x) => x.text === text || (x.poll && x.poll.question === text)),
@@ -39,7 +39,7 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
       sayFail: (who, text, at, o = {}) => w.fail({ type: 'say', seat: w.seat(who), text, effect: 'auto', target: null, look: null, volume: 0.5, ...o }, at),
       act: (type, at, o = {}) => w.ok({ type, ...o }, at),
       actFail: (type, at, o = {}) => w.fail({ type, ...o }, at),
-      lives: (text) => livesOf(d.model()).get(w.id(text)),
+      lives: (text) => w.q.livesOf(d.model()).get(w.id(text)),
       settings: (s, at) => w.ok({ type: 'settings', settings: s }, at),
       launch: (who, kind, target, at, flight = 0.5) => ({ type: 'launch', seat: w.seat(who), kind, target, from: { x: 0, y: 1.3 }, to: { x: 0, y: 0 }, flight }),
       // level: null (main table) or a room id; members: names or null
@@ -139,7 +139,7 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
     });
     test('timer: longer text and links and polls read for longer', () => {
       const w = world(); w.say('Ada', 'x'.repeat(200), 0); w.say('Ada', 'https://example.com/a', 0); w.say('Ada', '/poll Q | A | B', 0);
-      close(w.lives('x'.repeat(200)).dieAt, 12); close(livesOf(w.m()).get(w.m().messages[1].id).dieAt, 18); close(w.lives('Q').dieAt, 24);
+      close(w.lives('x'.repeat(200)).dieAt, 12); close(w.q.livesOf(w.m()).get(w.m().messages[1].id).dieAt, 18); close(w.lives('Q').dieAt, 24);
     });
     test('timer: ttlScale multiplies the reading time', () => {
       const w = world(); w.settings({ ttlScale: 2 }, 0); w.say('Ada', 'hi', 0);
@@ -240,7 +240,9 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
     });
     test('going off the record stops filing; setting the same state again does nothing', () => {
       const w = world(); w.act('record', 0, { on: true }); w.act('record', 0.5, { on: true });
-      w.say('Ada', 'kept', 1); w.act('record', 2, { on: false }); w.say('Ada', 'dropped', 3);
+      assert.equal(w.m().record.on, true); assert.deepEqual(w.m().recordLog.map((r) => [r.on, r.at]), [[true, 0]]);
+      w.say('Ada', 'kept', 1); w.act('record', 2, { on: false });
+      assert.equal(w.m().record.on, false); assert.deepEqual(w.m().recordLog.map((r) => [r.on, r.at]), [[true, 0], [false, 2]]); w.say('Ada', 'dropped', 3);
       assert.deepEqual(w.m().history.map((h) => h.text), ['kept']);
     });
     test('recordMsg files a message at the time it was said, with the topic and theme of that moment', () => {
@@ -258,7 +260,7 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
       assert.equal(w.actFail('recordMsg', 2, { msg: w.id('A') }), 'that message is already in the chat history');
       assert.equal(w.m().history.length, 1);
     });
-    test('a private room\'s messages are never filed, and making the room public does not file them', () => {
+    test('a private room\'s messages are not filed automatically, and making the room public does not file them', () => {
       const w = world(); w.act('record', 0, { on: true });
       w.breakout(null, ['Ada', 'Bo'], ROOM('Hush', true), 1); w.say('Ada', 'quiet words', 2);
       assert.equal(w.m().history.length, 0);
@@ -375,20 +377,20 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
     const base = () => { const w = world(); w.say('Ada', 'target', 0); return w; };
     test('rate scales scoreAt: one vote per seat, latest counts, 0 withdraws', () => {
       const w = base(); const id = w.id('target');
-      assert.equal(scoreAt(w.m(), id, 10), 0);
+      assert.equal(w.q.scoreAt(w.m(), id, 10), 0);
       w.act('rate', 1, { seat: w.seat('Bo'), msg: id, dir: 1 }); w.act('rate', 2, { seat: w.seat('Cam'), msg: id, dir: 1 });
-      assert.equal(scoreAt(w.m(), id, 0.5), 0); assert.equal(scoreAt(w.m(), id, 1), 1); assert.equal(scoreAt(w.m(), id, 2), 2);
+      assert.equal(w.q.scoreAt(w.m(), id, 0.5), 0); assert.equal(w.q.scoreAt(w.m(), id, 1), 1); assert.equal(w.q.scoreAt(w.m(), id, 2), 2);
       w.act('rate', 3, { seat: w.seat('Bo'), msg: id, dir: -1 });
-      assert.equal(scoreAt(w.m(), id, 3), 0);
+      assert.equal(w.q.scoreAt(w.m(), id, 3), 0);
       w.act('rate', 3.5, { seat: w.seat('Bo'), msg: id, dir: 0 });
-      assert.equal(scoreAt(w.m(), id, 4), 1);
+      assert.equal(w.q.scoreAt(w.m(), id, 4), 1);
     });
     test('an upvote shot at a bubble rates it when it lands, a downvote lowers it', () => {
       const w = base(); const id = w.id('target');
       w.ok(w.launch('Bo', 'upvote', w.toMsg('target')), 1);
-      assert.equal(scoreAt(w.m(), id, 1.4), 0); assert.equal(scoreAt(w.m(), id, 1.5), 1);
+      assert.equal(w.q.scoreAt(w.m(), id, 1.4), 0); assert.equal(w.q.scoreAt(w.m(), id, 1.5), 1);
       w.ok(w.launch('Cam', 'downvote', w.toMsg('target')), 2);
-      assert.equal(scoreAt(w.m(), id, 2.5), 0);
+      assert.equal(w.q.scoreAt(w.m(), id, 2.5), 0);
     });
     test('fire and bomb shorten the bubble\'s life to just after impact', () => {
       for (const [kind, cause] of [['fire', 'burn'], ['bomb', 'bomb']]) {
@@ -439,22 +441,22 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
       const w = world(); w.breakout(null, ['Ada', 'Bo'], ROOM('Side'), 5);
       const r = w.m().rooms[0];
       assert.equal(r.name, 'Side'); assert.equal(r.private, false); assert.deepEqual([...r.members], [w.seat('Ada'), w.seat('Bo')]);
-      const v = levelView(w.m(), null);
+      const v = w.q.levelView(w.m(), null);
       assert.deepEqual([...v.breakout.members], [w.seat('Ada'), w.seat('Bo')]); assert.equal(v.breakout.prev, null); assert.equal(v.breakout.at, 5);
       assert.deepEqual(names(v.seats), ['Ada', 'Bo', 'Cam', 'Dee']);
     });
     test('changing members logs joins and leaves', () => {
       const w = world(); w.breakout(null, ['Ada', 'Bo'], ROOM('Side'), 5); w.breakout(null, ['Bo', 'Cam'], null, 6);
-      const v = levelView(w.m(), null);
+      const v = w.q.levelView(w.m(), null);
       assert.deepEqual([...v.breakout.members], [w.seat('Bo'), w.seat('Cam')]); assert.deepEqual([...v.breakout.prev], [w.seat('Ada'), w.seat('Bo')]);
-      const ev = roomTimeline(w.m())[0].events;
+      const ev = w.q.roomTimeline(w.m())[0].events;
       assert.deepEqual(ev.map((e) => [e.at, e.kind, [...e.seats]]), [[5, 'start', [w.seat('Ada'), w.seat('Bo')]], [6, 'join', [w.seat('Cam')]], [6, 'leave', [w.seat('Ada')]]]);
     });
     test('ending a breakout clears the group and closes the room\'s timeline', () => {
       const w = world(); w.breakout(null, ['Ada', 'Bo'], ROOM('Side'), 5); w.breakout(null, null, null, 9);
-      const v = levelView(w.m(), null);
+      const v = w.q.levelView(w.m(), null);
       assert.equal(v.breakout.members, null); assert.deepEqual([...v.breakout.prev], [w.seat('Ada'), w.seat('Bo')]);
-      const t = roomTimeline(w.m())[0];
+      const t = w.q.roomTimeline(w.m())[0];
       assert.equal(t.start, 5); assert.equal(t.end, 9); assert.equal(t.events.at(-1).kind, 'end');
     });
     test('room details are only given when a breakout starts', () => {
@@ -474,19 +476,21 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
       assert.equal(w.m().rooms[0].name, 'Plans'); assert.equal(w.m().rooms[0].private, true);
     });
     test('maximising gives the members their own table and takes them from the outer one', () => {
-      const w = world(); w.breakout(null, ['Ada', 'Bo', 'Cam'], ROOM('Side'), 1);
+      const w = world(); w.say('Ada', 'before', 0.5); w.breakout(null, ['Ada', 'Bo', 'Cam'], ROOM('Side'), 1);
       w.say('Ada', 'inside', 2); w.act('maximise', 3, { room: w.room('Side') }); w.say('Dee', 'outside', 4);
       const r = w.room('Side');
-      assert.equal(seatLevel(w.m(), w.seat('Ada')), r); assert.equal(seatLevel(w.m(), w.seat('Dee')), null);
-      const main = levelView(w.m(), null), inner = levelView(w.m(), r);
+      assert.equal(w.q.seatLevel(w.m(), w.seat('Ada')), r); assert.equal(w.q.seatLevel(w.m(), w.seat('Dee')), null);
+      const main = w.q.levelView(w.m(), null), inner = w.q.levelView(w.m(), r);
       assert.deepEqual(names(main.seats), ['Dee']); assert.deepEqual(main.messages.map((m) => m.text), ['outside']);
       assert.deepEqual(names(inner.seats), ['Ada', 'Bo', 'Cam']); assert.deepEqual(inner.messages.map((m) => m.text), ['inside']);
+      // said at the main table by someone now maximised away: shown at neither table
+      assert.ok(w.msg('before')); assert.ok(!main.messages.some((m) => m.text === 'before')); assert.ok(!inner.messages.some((m) => m.text === 'before'));
       assert.equal(main.breakout.members, null); assert.equal(inner.breakout.members, null);
-      assert.deepEqual(levelPath(w.m(), null), []); assert.deepEqual(levelPath(w.m(), r), [r]);
+      assert.deepEqual(w.q.levelPath(w.m(), null), []); assert.deepEqual(w.q.levelPath(w.m(), r), [r]);
     });
     test('a breakout\'s chat is part of the main table until it is maximised', () => {
       const w = world(); w.breakout(null, ['Ada', 'Bo'], ROOM('Side'), 1); w.say('Ada', 'aside', 2);
-      assert.deepEqual(levelView(w.m(), null).messages.map((m) => m.text), ['aside']);
+      assert.deepEqual(w.q.levelView(w.m(), null).messages.map((m) => m.text), ['aside']);
       assert.equal(w.msg('aside').room, w.room('Side'));
     });
     test('people at different tables cannot address each other', () => {
@@ -502,33 +506,53 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
       assert.equal(w.breakoutFail(null, null, null, 6), 'Solo is maximised from this table — leave it before starting, changing or ending a breakout here');
     });
     test('leaving returns the members to the outer table', () => {
-      const w = world(); w.breakout(null, ['Ada', 'Bo'], ROOM('Side'), 1); w.act('maximise', 2, { room: w.room('Side') }); w.act('leave', 3, { room: w.room('Side') });
-      assert.equal(seatLevel(w.m(), w.seat('Ada')), null);
-      assert.deepEqual(names(levelView(w.m(), null).seats), ['Ada', 'Bo', 'Cam', 'Dee']);
-      assert.deepEqual([...levelView(w.m(), null).breakout.members], [w.seat('Ada'), w.seat('Bo')]); // carries on as an ordinary breakout
+      const w = world(); w.breakout(null, ['Ada', 'Bo'], ROOM('Side'), 1); w.act('maximise', 2, { room: w.room('Side') });
+      w.say('Ada', 'in room', 2.5);
+      assert.deepEqual(w.q.levelView(w.m(), null).messages.map((m) => m.text), []);
+      assert.deepEqual(w.q.levelView(w.m(), w.room('Side')).messages.map((m) => m.text), ['in room']);
+      w.act('leave', 3, { room: w.room('Side') });
+      assert.deepEqual(w.q.levelView(w.m(), null).messages.map((m) => m.text), ['in room']); // the room's chat returns to the outer table
+      assert.equal(w.q.seatLevel(w.m(), w.seat('Ada')), null);
+      assert.deepEqual(names(w.q.levelView(w.m(), null).seats), ['Ada', 'Bo', 'Cam', 'Dee']);
+      assert.deepEqual([...w.q.levelView(w.m(), null).breakout.members], [w.seat('Ada'), w.seat('Bo')]); // carries on as an ordinary breakout
       assert.equal(w.actFail('leave', 4, { room: w.room('Side') }), 'Side is not maximised');
     });
     test('nested rooms: a room inside a maximised room can be maximised in turn', () => {
       const w = world(['Ada', 'Bo', 'Cam', 'Dee', 'Eli']);
+      w.say('Ada', 'ada-main', 0.5); w.say('Eli', 'main-early', 0.7);
       w.breakout(null, ['Ada', 'Bo', 'Cam', 'Dee'], ROOM('Outer'), 1); w.act('maximise', 2, { room: w.room('Outer') });
       const outer = w.room('Outer');
-      w.breakout(outer, ['Ada', 'Bo'], ROOM('Inner'), 3); w.act('maximise', 4, { room: w.room('Inner') });
+      w.say('Cam', 'outer-chat', 2.5);
+      w.breakout(outer, ['Ada', 'Bo'], ROOM('Inner'), 3);
+      const lv = w.q.levelView(w.m(), outer); // a running breakout at the room's own table
+      assert.deepEqual([...lv.breakout.members], [w.seat('Ada'), w.seat('Bo')]); assert.equal(lv.breakout.prev, null); assert.equal(lv.breakout.at, 3);
+      w.say('Ada', 'inner-chat', 3.5); w.say('Dee', 'outer-two', 3.6);
+      assert.deepEqual(w.q.levelView(w.m(), outer).messages.map((m) => m.text), ['outer-chat', 'inner-chat', 'outer-two']); // breakout chat shows at its parent table until maximised
+      w.act('maximise', 4, { room: w.room('Inner') });
       const inner = w.room('Inner');
-      assert.equal(seatLevel(w.m(), w.seat('Ada')), inner); assert.equal(seatLevel(w.m(), w.seat('Cam')), outer); assert.equal(seatLevel(w.m(), w.seat('Eli')), null);
-      assert.deepEqual(levelPath(w.m(), inner), [outer, inner]);
-      assert.deepEqual(names(levelView(w.m(), outer).seats), ['Cam', 'Dee']); assert.deepEqual(names(levelView(w.m(), inner).seats), ['Ada', 'Bo']);
-      assert.deepEqual(roomTimeline(w.m()).map((r) => [r.name, r.depth, r.parent]), [['Outer', 0, null], ['Inner', 1, outer]]);
+      w.say('Eli', 'main-chat', 4.5);
+      assert.deepEqual(w.q.levelView(w.m(), null).messages.map((m) => m.text), ['main-early', 'main-chat']);
+      assert.deepEqual(w.q.levelView(w.m(), outer).messages.map((m) => m.text), ['outer-chat', 'outer-two']);
+      assert.deepEqual(w.q.levelView(w.m(), inner).messages.map((m) => m.text), ['inner-chat']);
+      assert.equal(w.q.levelView(w.m(), outer).breakout.members, null); // maximised away, so no breakout shows at the outer table
+      assert.equal(w.q.seatLevel(w.m(), w.seat('Ada')), inner); assert.equal(w.q.seatLevel(w.m(), w.seat('Cam')), outer); assert.equal(w.q.seatLevel(w.m(), w.seat('Eli')), null);
+      assert.deepEqual(w.q.levelPath(w.m(), inner), [outer, inner]);
+      assert.deepEqual(names(w.q.levelView(w.m(), outer).seats), ['Cam', 'Dee']); assert.deepEqual(names(w.q.levelView(w.m(), inner).seats), ['Ada', 'Bo']);
+      assert.deepEqual(w.q.roomTimeline(w.m()).map((r) => [r.name, r.depth, r.parent]), [['Outer', 0, null], ['Inner', 1, outer]]);
     });
     test('leaving a room closes the rooms maximised inside it', () => {
       const w = world(['Ada', 'Bo', 'Cam', 'Dee', 'Eli']);
       w.breakout(null, ['Ada', 'Bo', 'Cam', 'Dee'], ROOM('Outer'), 1); w.act('maximise', 2, { room: w.room('Outer') });
       w.breakout(w.room('Outer'), ['Ada', 'Bo'], ROOM('Inner'), 3); w.act('maximise', 4, { room: w.room('Inner') });
       w.act('leave', 5, { room: w.room('Outer') });
-      assert.equal(seatLevel(w.m(), w.seat('Ada')), null);
-      const tl = roomTimeline(w.m());
+      assert.equal(w.q.seatLevel(w.m(), w.seat('Ada')), null);
+      const tl = w.q.roomTimeline(w.m());
       assert.deepEqual(tl[1].events.map((e) => e.kind), ['start', 'open', 'close']); assert.equal(tl[1].events[2].at, 5);
       assert.deepEqual(tl[0].events.map((e) => e.kind), ['start', 'open', 'close']);
       assert.deepEqual(tl[1].opened.map((o) => [o.from, o.to]), [[4, 5]]);
+      const out = w.m().zoomLog.at(-1);
+      assert.equal(out.dir, 'out'); assert.equal(out.at, 5); assert.equal(out.room, w.room('Outer'));
+      assert.deepEqual([...out.closed].sort(), [w.room('Outer'), w.room('Inner')].sort());
     });
     test('ending a room ends the rooms inside it', () => {
       const w = world(['Ada', 'Bo', 'Cam', 'Dee', 'Eli']);
@@ -536,37 +560,38 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
       w.breakout(w.room('Outer'), ['Ada', 'Bo'], ROOM('Inner'), 3);
       w.act('leave', 4, { room: w.room('Outer') });
       w.breakout(null, null, null, 6);
-      const tl = roomTimeline(w.m());
+      const tl = w.q.roomTimeline(w.m());
       assert.equal(tl[0].end, 6); assert.equal(tl[1].end, 6);
       assert.equal(tl[1].events.at(-1).kind, 'end');
     });
     test('maximise and leave show up in the room\'s timeline with who was in it', () => {
       const w = world(); w.breakout(null, ['Ada', 'Bo'], ROOM('Side'), 1); w.act('maximise', 2, { room: w.room('Side') }); w.act('leave', 3, { room: w.room('Side') });
-      const t = roomTimeline(w.m())[0];
+      const t = w.q.roomTimeline(w.m())[0];
       assert.deepEqual(t.events.map((e) => [e.at, e.kind]), [[1, 'start'], [2, 'open'], [3, 'close']]);
+      assert.deepEqual(w.m().zoomLog.map((z) => [z.dir, z.room, z.at, [...z.closed]]), [['in', w.room('Side'), 2, []], ['out', w.room('Side'), 3, [w.room('Side')]]]);
       assert.deepEqual([...t.everyone], [w.seat('Ada'), w.seat('Bo')]); assert.equal(t.depth, 0); assert.equal(t.end, null);
     });
     test('private rooms are in the timeline even though their chat is hidden', () => {
       const w = world(); w.breakout(null, ['Ada', 'Bo'], ROOM('Hush', true), 1);
-      const t = roomTimeline(w.m())[0]; assert.equal(t.private, true); assert.equal(t.name, 'Hush');
+      const t = w.q.roomTimeline(w.m())[0]; assert.equal(t.private, true); assert.equal(t.name, 'Hush');
     });
   });
 
   describe('anonymity', () => {
     test('room-wide: messages sent while it is on are anonymous, and stay so when it is switched off', () => {
-      const w = world(); assert.equal(isAnon(w.m(), w.seat('Ada')), false);
-      w.act('anon', 0, { seat: null, on: true }); assert.equal(isAnon(w.m(), w.seat('Bo')), true);
+      const w = world(); assert.equal(w.q.isAnon(w.m(), w.seat('Ada')), false);
+      w.act('anon', 0, { seat: null, on: true }); assert.equal(w.q.isAnon(w.m(), w.seat('Bo')), true);
       w.say('Ada', 'masked', 1);
       w.act('anon', 2, { seat: null, on: false }); w.say('Ada', 'named', 3);
-      assert.equal(isAnon(w.m(), w.seat('Ada')), false);
+      assert.equal(w.q.isAnon(w.m(), w.seat('Ada')), false);
       assert.equal(w.msg('masked').anon, true); assert.equal(w.msg('named').anon, false);
     });
     test('per seat: only that person is hidden, and others are not', () => {
       const w = world(); w.act('anon', 0, { seat: w.seat('Ada'), on: true });
-      assert.equal(isAnon(w.m(), w.seat('Ada')), true); assert.equal(isAnon(w.m(), w.seat('Bo')), false);
+      assert.equal(w.q.isAnon(w.m(), w.seat('Ada')), true); assert.equal(w.q.isAnon(w.m(), w.seat('Bo')), false);
       w.say('Ada', 'hidden', 1); w.say('Bo', 'seen', 2);
       w.act('anon', 3, { seat: w.seat('Ada'), on: false });
-      assert.equal(w.msg('hidden').anon, true); assert.equal(w.msg('seen').anon, false); assert.equal(isAnon(w.m(), w.seat('Ada')), false);
+      assert.equal(w.msg('hidden').anon, true); assert.equal(w.msg('seen').anon, false); assert.equal(w.q.isAnon(w.m(), w.seat('Ada')), false);
     });
     test('anonymous messages count as someone else for next-speaker fading', () => {
       const w = world(); w.settings({ expiry: 'next-speaker' }, 0); w.act('anon', 0, { seat: w.seat('Ada'), on: true });
@@ -601,12 +626,12 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
   describe('topics, outcomes and themes', () => {
     test('adding a topic does not make it current; setting it does; setting it again is a no-op', () => {
       const w = world(); w.act('addTopic', 0, { title: '  Friday   lunch ' });
-      assert.equal(w.m().topics[0].title, 'Friday lunch'); assert.equal(currentTopic(w.m()), null);
+      assert.equal(w.m().topics[0].title, 'Friday lunch'); assert.equal(w.q.currentTopic(w.m()), null);
       const id = w.topic('Friday lunch');
-      w.act('setTopic', 1, { topic: id }); assert.equal(currentTopic(w.m()), id);
+      w.act('setTopic', 1, { topic: id }); assert.equal(w.q.currentTopic(w.m()), id);
       const n = w.m().topicLog.length;
       w.act('setTopic', 2, { topic: id }); assert.equal(w.m().topicLog.length, n);
-      w.act('setTopic', 3, { topic: null }); assert.equal(currentTopic(w.m()), null);
+      w.act('setTopic', 3, { topic: null }); assert.equal(w.q.currentTopic(w.m()), null);
     });
     test('an unknown topic is refused', () => {
       const w = world(); assert.equal(w.actFail('setTopic', 0, { topic: 'nope' }), 'no topic "nope"');
@@ -632,13 +657,13 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
     });
     test('setTheme logs a crossfade entry; the same theme again is a no-op; null returns to the plain room', () => {
       const w = world(); w.act('addTheme', 0, { theme: design() });
-      assert.equal(currentTheme(w.m()), null);
+      assert.equal(w.q.currentTheme(w.m()), null);
       w.act('setTheme', 3, { theme: w.theme('Sunset') });
-      assert.equal(currentTheme(w.m()), w.theme('Sunset'));
+      assert.equal(w.q.currentTheme(w.m()), w.theme('Sunset'));
       assert.deepEqual({ ...w.m().themeLog.at(-1) }, { theme: w.theme('Sunset'), at: 3 });
       const n = w.m().themeLog.length;
       w.act('setTheme', 4, { theme: w.theme('Sunset') }); assert.equal(w.m().themeLog.length, n);
-      w.act('setTheme', 5, { theme: null }); assert.equal(currentTheme(w.m()), null);
+      w.act('setTheme', 5, { theme: null }); assert.equal(w.q.currentTheme(w.m()), null);
       assert.equal(w.m().themeLog.at(-1).at, 5);
     });
     test('updateTheme replaces the design, and a showing theme stays current', () => {
@@ -647,7 +672,7 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
       w.act('updateTheme', 2, { theme: id, design: design({ name: 'Dusk', table: 'wood', tableColor: '#112233' }) });
       const th = w.m().themes[0];
       assert.equal(th.name, 'Dusk'); assert.equal(th.table, 'wood'); assert.equal(th.tableColor, '#112233'); assert.equal(w.m().themes.length, 1);
-      assert.equal(currentTheme(w.m()), id);
+      assert.equal(w.q.currentTheme(w.m()), id);
     });
     test('a photo table needs an image, and only a photo table takes one', () => {
       const w = world();
@@ -666,7 +691,7 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
       const w = world(); w.act('addSeat', 5, { name: ' Eli ' });
       assert.deepEqual(names(w.m().seats), ['Ada', 'Bo', 'Cam', 'Dee', 'Eli']);
       assert.deepEqual({ ...w.m().seatsChange }, { at: 5, prevCount: 4 });
-      assert.deepEqual(names(levelView(w.m(), null).seats), ['Ada', 'Bo', 'Cam', 'Dee', 'Eli']);
+      assert.deepEqual(names(w.q.levelView(w.m(), null).seats), ['Ada', 'Bo', 'Cam', 'Dee', 'Eli']);
     });
     test('a new person can speak', () => {
       const w = world(); w.act('addSeat', 1, { name: 'Eli' }); w.say('Eli', 'hi all', 2);
@@ -687,23 +712,140 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
     test('moveSeat is remembered per table, and null recentres', () => {
       const w = world(); const ada = w.seat('Ada');
       w.act('moveSeat', 1, { seat: ada, to: { x: 0.5, y: 0.25 }, instant: true });
-      let mv = levelView(w.m(), null).seatMoves[ada];
+      let mv = w.q.levelView(w.m(), null).seatMoves[ada];
       assert.deepEqual({ ...mv.to }, { x: 0.5, y: 0.25 }); assert.equal(mv.instant, true); assert.equal(mv.at, 1);
       w.breakout(null, ['Ada', 'Bo'], ROOM('Side'), 2); w.act('maximise', 3, { room: w.room('Side') });
       w.act('moveSeat', 4, { seat: ada, to: { x: -0.5, y: 0 }, instant: false });
-      mv = levelView(w.m(), w.room('Side')).seatMoves[ada];
+      mv = w.q.levelView(w.m(), w.room('Side')).seatMoves[ada];
       assert.deepEqual({ ...mv.to }, { x: -0.5, y: 0 }); assert.equal(mv.from, null);
-      assert.deepEqual({ ...levelView(w.m(), null).seatMoves[ada].to }, { x: 0.5, y: 0.25 });
+      assert.deepEqual({ ...w.q.levelView(w.m(), null).seatMoves[ada].to }, { x: 0.5, y: 0.25 });
       w.act('moveSeat', 5, { seat: ada, to: null, instant: false });
-      assert.equal(levelView(w.m(), w.room('Side')).seatMoves[ada].to, null);
-      assert.deepEqual({ ...levelView(w.m(), w.room('Side')).seatMoves[ada].from }, { x: -0.5, y: 0 });
-      assert.deepEqual({ ...levelView(w.m(), null).seatMoves[ada].to }, { x: 0.5, y: 0.25 });
+      assert.equal(w.q.levelView(w.m(), w.room('Side')).seatMoves[ada].to, null);
+      assert.deepEqual({ ...w.q.levelView(w.m(), w.room('Side')).seatMoves[ada].from }, { x: -0.5, y: 0 });
+      assert.deepEqual({ ...w.q.levelView(w.m(), null).seatMoves[ada].to }, { x: 0.5, y: 0.25 });
     });
     test('reacting to a bubble is tallied on it', () => {
       const w = world(); w.say('Ada', 'nice', 0); w.act('react', 1, { seat: w.seat('Bo'), msg: w.id('nice'), emoji: '🔥' });
       const rs = w.m().reactions[w.id('nice')];
       assert.equal(rs.length, 1); assert.equal(rs[0].emoji, '🔥'); assert.equal(rs[0].seat, w.seat('Bo'));
       assert.equal(w.actFail('react', 2, { seat: w.seat('Bo'), msg: w.id('nice'), emoji: 'ab' }), 'a reaction must be a single emoji');
+    });
+  });
+
+  describe('bubbles that have been pruned', () => {
+    const pruned = () => { const w = world(); w.act('addTopic', 0, { title: 'T' }); w.say('Ada', 'gone', 1); const id = w.id('gone'); w.say('Bo', 'later', 100); assert.equal(w.msg('gone'), undefined); return [w, id, `message "${id}" is no longer on stage`]; };
+    const bo = (w) => w.seat('Bo');
+    const cases = {
+      vote: (w, id) => ({ seat: bo(w), msg: id, option: 0 }), react: (w, id) => ({ seat: bo(w), msg: id, emoji: '🔥' }),
+      rate: (w, id) => ({ seat: bo(w), msg: id, dir: 1 }), hold: (w, id) => ({ msg: id, on: true }), pin: (w, id) => ({ msg: id }),
+      closePoll: (w, id) => ({ msg: id }), addOutcome: (w, id) => ({ topic: w.topic('T'), msg: id }), recordMsg: (w, id) => ({ msg: id }),
+    };
+    for (const [type, args] of Object.entries(cases)) {
+      test(`${type} on a bubble that has gone says it is no longer on stage`, () => {
+        const [w, id, text] = pruned();
+        assert.equal(w.actFail(type, 101, args(w, id)), text);
+      });
+    }
+    test('unpin is the exception: it still works after the bubble has gone', () => {
+      const w = world(); w.say('Ada', 'gone', 1); const id = w.id('gone'); w.act('pin', 2, { msg: id }); w.say('Bo', 'later', 100);
+      w.act('unpin', 101, { msg: id });
+    });
+    test('a bubble\'s votes, reactions and ratings go with it', () => {
+      const w = world(); w.say('Ada', '/poll Q | A | B', 0); const id = w.id('Q');
+      w.act('vote', 1, { seat: w.seat('Bo'), msg: id, option: 0 }); w.act('react', 1, { seat: w.seat('Bo'), msg: id, emoji: '🔥' }); w.act('rate', 1, { seat: w.seat('Bo'), msg: id, dir: 1 });
+      assert.equal(w.m().votes[id].length, 1); assert.equal(w.m().reactions[id].length, 1); assert.equal(w.q.scoreAt(w.m(), id, 2), 1);
+      w.say('Cam', 'later', 200);
+      assert.equal(w.msg('Q'), undefined);
+      assert.equal(w.m().votes[id], undefined); assert.equal(w.m().reactions[id], undefined); assert.equal(w.m().ratings[id], undefined);
+      assert.equal(w.q.scoreAt(w.m(), id, 300), 0);
+    });
+  });
+
+  describe('table scoping with a maximised room', () => {
+    // Ada and Bo sit in the maximised room Side; Cam and Dee stay at the main table.
+    const split = (before = () => {}) => { const w = world(); before(w); w.breakout(null, ['Ada', 'Bo'], ROOM('Side'), 2); w.act('maximise', 3, { room: w.room('Side') }); return w; };
+    test('next-speaker fading only counts speakers at the same table', () => {
+      const w = split((x) => x.settings({ expiry: 'next-speaker' }, 0));
+      w.say('Cam', 'main one', 4); w.say('Ada', 'room one', 5);
+      assert.equal(w.lives('main one').dieAt, Infinity);
+      w.say('Dee', 'main two', 6);
+      close(w.lives('main one').dieAt, 6 + FADE); assert.equal(w.lives('main one').cause, 'next');
+      assert.equal(w.lives('room one').dieAt, Infinity);
+      w.say('Bo', 'room two', 7);
+      close(w.lives('room one').dieAt, 7 + FADE);
+    });
+    test('replace stacking only counts the same speaker at the same table', () => {
+      const w = split((x) => { x.settings({ stacking: 'replace' }, 0); x.say('Ada', 'before', 1); });
+      w.say('Ada', 'after', 4);
+      assert.equal(w.lives('before').cause, 'timer'); close(w.lives('before').dieAt, 5.5);
+    });
+    test('a reply to a bubble at another table is refused, either way round', () => {
+      const w = split(); w.say('Cam', 'main bubble', 4); w.say('Ada', 'room bubble', 4.5);
+      assert.equal(w.sayFail('Ada', 'hi', 5, { target: w.toMsg('main bubble') }), 'that bubble is at another table');
+      assert.equal(w.sayFail('Dee', 'hi', 5, { target: w.toMsg('room bubble') }), 'that bubble is at another table');
+    });
+    test('a shot at a bubble at another table is refused', () => {
+      const w = split(); w.say('Cam', 'main bubble', 4);
+      assert.equal(w.fail(w.launch('Ada', 'fire', w.toMsg('main bubble')), 5), 'that bubble is at another table');
+    });
+  });
+
+  describe('anonymous messages and replace stacking', () => {
+    test('an anonymous older message is never replaced', () => {
+      const w = world(); w.settings({ stacking: 'replace' }, 0); w.act('anon', 0, { seat: w.seat('Ada'), on: true });
+      w.say('Ada', 'a1', 1); w.say('Ada', 'a2', 2);
+      assert.equal(w.lives('a1').cause, 'timer'); close(w.lives('a1').dieAt, 5.5);
+    });
+    test('a message is not replaced by a later anonymous one from the same person', () => {
+      const w = world(); w.settings({ stacking: 'replace' }, 0);
+      w.say('Ada', 'b1', 1); w.act('anon', 1.5, { seat: w.seat('Ada'), on: true }); w.say('Ada', 'b2', 2);
+      assert.equal(w.lives('b1').cause, 'timer'); close(w.lives('b1').dieAt, 5.5);
+    });
+    test('without anonymity the same sequence is replaced', () => {
+      const w = world(); w.settings({ stacking: 'replace' }, 0); w.say('Ada', 'c1', 1); w.say('Ada', 'c2', 2);
+      assert.equal(w.lives('c1').cause, 'replace');
+    });
+  });
+
+  describe('state the renderer reads', () => {
+    test('caption sets with its time and clears with null', () => {
+      const w = world(); w.act('caption', 2, { text: 'stacking · orbit' });
+      assert.deepEqual({ ...w.m().caption }, { text: 'stacking · orbit', at: 2 });
+      w.act('caption', 3, { text: null }); assert.equal(w.m().caption, null);
+    });
+    test('history entries remember whether they were anonymous', () => {
+      const w = world(); w.act('record', 0, { on: true }); w.say('Ada', 'named', 1); w.act('anon', 1.5, { seat: null, on: true }); w.say('Ada', 'masked', 2);
+      assert.deepEqual(w.m().history.map((h) => [h.text, h.anon]), [['named', false], ['masked', true]]);
+    });
+    test('a shot remembers if the slinger was anonymous', () => {
+      const w = world(); w.ok(w.launch('Ada', 'fire', null), 1); w.act('anon', 1.5, { seat: w.seat('Ada'), on: true }); w.ok(w.launch('Ada', 'fire', null), 2);
+      assert.deepEqual(w.m().shots.map((x) => x.anon), [false, true]);
+    });
+    test('each table shows only its own shots, emotes and reactions', () => {
+      const w = world();
+      w.breakout(null, ['Ada', 'Bo'], ROOM('Side'), 1); w.act('maximise', 2, { room: w.room('Side') }); w.say('Ada', 'x', 2.5);
+      const id = w.id('x');
+      w.ok(w.launch('Ada', 'fire', w.toSeat('Bo')), 3); w.ok(w.launch('Cam', 'fire', w.toSeat('Dee')), 3.1);
+      w.act('emote', 3.2, { seat: w.seat('Bo'), kind: 'blush' }); w.act('emote', 3.3, { seat: w.seat('Dee'), kind: 'blush' });
+      w.act('react', 3.4, { seat: w.seat('Bo'), msg: id, emoji: '🔥' }); w.act('react', 3.5, { seat: w.seat('Dee'), msg: id, emoji: '👍' });
+      const side = w.q.levelView(w.m(), w.room('Side')), main = w.q.levelView(w.m(), null);
+      assert.deepEqual(side.shots.map((x) => x.seat), [w.seat('Ada')]); assert.deepEqual(main.shots.map((x) => x.seat), [w.seat('Cam')]);
+      assert.deepEqual(side.emotes.map((e) => [e.seat, e.kind]), [[w.seat('Bo'), 'fire'], [w.seat('Bo'), 'blush']]);
+      assert.deepEqual(main.emotes.map((e) => [e.seat, e.kind]), [[w.seat('Dee'), 'fire'], [w.seat('Dee'), 'blush']]);
+      assert.deepEqual(side.reactions[id].map((r) => r.emoji), ['🔥']); // Dee's reaction comes from another table
+      assert.equal(main.reactions[id], undefined); // the bubble itself is at the Side table
+    });
+    test('an emote stays queued until about a second after it is over, then drops at the next one', () => {
+      const keep = world(); keep.act('emote', 1, { seat: keep.seat('Ada'), kind: 'fire' }); keep.act('emote', 5.49, { seat: keep.seat('Bo'), kind: 'fire' });
+      assert.equal(keep.m().emotes.length, 2);
+      const drop = world(); drop.act('emote', 1, { seat: drop.seat('Ada'), kind: 'fire' }); drop.act('emote', 5.51, { seat: drop.seat('Bo'), kind: 'fire' });
+      assert.deepEqual(drop.m().emotes.map((e) => e.seat), [drop.seat('Bo')]);
+    });
+    test('a shot stays queued for 8 s after it lands, then drops at the next shot', () => {
+      const keep = world(); keep.ok(keep.launch('Ada', 'fire', null), 1); keep.ok(keep.launch('Bo', 'fire', null), 9.4);
+      assert.equal(keep.m().shots.length, 2);
+      const drop = world(); drop.ok(drop.launch('Ada', 'fire', null), 1); drop.ok(drop.launch('Bo', 'fire', null), 9.6);
+      assert.deepEqual(drop.m().shots.map((x) => x.seat), [drop.seat('Bo')]);
     });
   });
 });
