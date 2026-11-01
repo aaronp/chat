@@ -30,6 +30,15 @@ The address bar carries the UI state, so links can open a given view:
 is a history entry (Back closes it); the theme and drawer replace the
 current entry.
 
+## Running on relay
+
+The chat can run on a relay server (`transport/relay.mjs`; the client is bundled in `vendor/relay-client.js`, rebuilt by
+`make relay-bundle`). Locally, with `relay/` checked out:
+
+    make -C relay dev      # a local SpacetimeDB on ws://127.0.0.1:3010
+    make relay-setup       # publishes the module to the local server only, auth off
+    make relay-test        # the transport contract against it
+
 ## Publishing
 
 `.github/workflows/pages.yml` publishes the folder to GitHub Pages on push

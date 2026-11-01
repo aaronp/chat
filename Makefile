@@ -1,6 +1,6 @@
 PORT ?= 8000
 
-.PHONY: dev test smoke
+.PHONY: dev test smoke relay-bundle relay-setup relay-test
 
 dev:
 	@echo "Serving on http://localhost:$(PORT)/ (Ctrl-C to stop)"
@@ -14,3 +14,16 @@ test:
 # sandbox.network.allowLocalBinding: true or an approved run outside it.
 smoke:
 	node webgl/test/smoke.mjs
+
+# Rebuilds vendor/relay-client.js (spacetimedb included) from the relay checkout.
+relay-bundle:
+	cd relay && bun install && bun build client/src/index.ts --target browser --format esm --outfile ../vendor/relay-client.js
+
+# Local only: never publishes to maincloud. Assumes `make -C relay dev` is running.
+relay-setup:
+	spacetime publish -s local aaronp-relay --module-path relay/module -y
+	spacetime call -s local aaronp-relay set_auth_disabled true
+
+# Needs the local server above, set up with auth off.
+relay-test:
+	node --test transport/test/relay-contract.mjs
