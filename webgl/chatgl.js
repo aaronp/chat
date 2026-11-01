@@ -2705,7 +2705,7 @@ void main(){
     let scriptMemo = { n: -1, model: null };
     const sim = createBallSim();
 
-    const ro = new ResizeObserver((es) => { const r = es[0].contentRect; size = { w: r.width, h: r.height }; renderer.resize(size.w, size.h); });
+    const ro = new ResizeObserver((es) => { const r = es[0].contentRect; size = { w: r.width, h: r.height }; renderer.resize(size.w, size.h); draw(); }); // resizing blanks the canvas: redraw before it paints
     ro.observe(canvas);
     const io = new IntersectionObserver((es) => { visible = es[es.length - 1].isIntersecting; });
     io.observe(canvas);
@@ -2723,6 +2723,9 @@ void main(){
     }
     function tick() {
       raf = requestAnimationFrame(tick);
+      draw();
+    }
+    function draw() {
       if (!visible || size.w === 0 || size.h === 0) return;
       try {
         const t = now();

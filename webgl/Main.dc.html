@@ -65,6 +65,7 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
 .rt-panel{animation:rt-in .28s cubic-bezier(.2,.8,.2,1)}
 @keyframes rt-in{from{transform:translateX(60px);opacity:0}to{transform:none;opacity:1}}
 .rt-tab{border:0;background:transparent;color:#A09EA8}
+.rt-tab:focus-visible{outline-offset:-2px !important}
 .rt-tab[aria-selected="true"]{color:#ECEAE3;box-shadow:inset 0 -2px 0 #FFB547}
 .rt-rec[aria-pressed="true"]{background:#3A1414 !important;border-color:#FF5A4F !important;color:#FFD6D2 !important}
 .rt-rec[aria-pressed="true"] .rt-dot{animation:rt-pulse 1.2s ease-in-out infinite}
@@ -88,9 +89,10 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
 .rt-file input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
 .rt-file:focus-within{outline:2px solid #FFB547;outline-offset:2px}
 @media (prefers-reduced-motion: reduce){.rt-ants,.rt-tray,.rt-pop,.rt-drawer,.rt-panel,.rt-drop,.rt-rec .rt-dot,.rt-target{animation:none}canvas{transition:none !important}}
+@media (max-width: 520px){:root{--rt-pop-bottom:170px}.rt-send{flex-wrap:wrap}.rt-field{flex:1 1 100% !important;order:-1}.rt-go{margin-left:auto}.rt-tab{padding:0 4px !important}.rt-tab-count{display:none}}
 </style>
 </helmet>
-<div style="position: relative; width: 1280px; height: 940px; background: #0B0C10; color: #ECEAE3; font-family: 'Instrument Sans', system-ui, sans-serif; overflow: hidden">
+<div style="position: relative; width: 100vw; height: 100dvh; background: #0B0C10; color: #ECEAE3; font-family: 'Instrument Sans', system-ui, sans-serif; overflow: hidden">
 
   <canvas ref="{{stageRef}}" onPointerDown="{{onDown}}" onPointerMove="{{onMove}}" onPointerUp="{{onUp}}" onPointerCancel="{{onCancel}}" role="img" aria-label="Conversation circle: participants around a table with speech bubbles" style="position: absolute; left: 0; top: 0; width: {{stageW}}px; height: {{stageH}}px; display: block; cursor: {{cursor}}; touch-action: none; transition: width .3s cubic-bezier(.2,.8,.2,1)"></canvas>
   <sc-if value="{{hasTopicName}}" hint-placeholder-val="{{ false }}">
@@ -226,7 +228,7 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
     </div>
   </sc-if>
 
-  <div style="position: absolute; left: {{stageMid}}px; bottom: 24px; transform: translateX(-50%); width: 720px; display: flex; flex-direction: column; gap: 8px; transition: left .3s cubic-bezier(.2,.8,.2,1)">
+  <div style="position: absolute; left: {{stageMid}}px; bottom: 24px; transform: translateX(-50%); width: {{composerW}}px; display: flex; flex-direction: column; gap: 8px; transition: left .3s cubic-bezier(.2,.8,.2,1)">
     <sc-if value="{{hasError}}" hint-placeholder-val="{{ false }}">
       <p role="alert" class="rt-pop" style="margin: 0; align-self: center; padding: 8px 14px; border-radius: 10px; background: #2A1714; border: 1px solid #5A2E27; font-size: 13px; line-height: 18px; color: #FFB2A5">{{error}}</p>
     </sc-if>
@@ -346,7 +348,7 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
       </div>
 
       <sc-if value="{{fxOpen}}" hint-placeholder-val="{{ false }}">
-        <div class="rt-pop" role="dialog" aria-label="Personal effects" style="position: absolute; left: 0; bottom: 110px; width: 330px; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 8px; border-radius: 16px; background: #15161C; border: 1px solid #2A2C36; box-shadow: 0 18px 50px rgba(0,0,0,0.55)">
+        <div class="rt-pop" role="dialog" aria-label="Personal effects" style="position: absolute; left: 0; bottom: var(--rt-pop-bottom, 110px); width: 330px; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 8px; border-radius: 16px; background: #15161C; border: 1px solid #2A2C36; box-shadow: 0 18px 50px rgba(0,0,0,0.55)">
           <div style="display: flex; align-items: baseline; justify-content: space-between">
             <h2 style="margin: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Just for a moment</h2>
             <span style="font-size: 12px; color: #A09EA8">plays on {{meName}}</span>
@@ -363,7 +365,7 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
       </sc-if>
 
       <sc-if value="{{seatsOpen}}" hint-placeholder-val="{{ false }}">
-        <div class="rt-pop" role="dialog" aria-label="Switch participant" style="position: absolute; left: 0; bottom: 110px; width: 300px; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 8px; border-radius: 16px; background: #15161C; border: 1px solid #2A2C36; box-shadow: 0 18px 50px rgba(0,0,0,0.55)">
+        <div class="rt-pop" role="dialog" aria-label="Switch participant" style="position: absolute; left: 0; bottom: var(--rt-pop-bottom, 110px); width: 300px; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 8px; border-radius: 16px; background: #15161C; border: 1px solid #2A2C36; box-shadow: 0 18px 50px rgba(0,0,0,0.55)">
           <h2 style="margin: 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Speak as</h2>
           <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
             <sc-for list="{{seats}}" as="item" hint-placeholder-count="6">
@@ -376,7 +378,7 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
       </sc-if>
 
       <sc-if value="{{wheelOpen}}" hint-placeholder-val="{{ false }}">
-       <div class="rt-pop" style="position: absolute; right: 0; bottom: 110px; height: 300px; display: flex; overflow: hidden; border-radius: 20px; background: #15161C; border: 1px solid #2A2C36; box-shadow: 0 18px 50px rgba(0,0,0,0.55)">
+       <div class="rt-pop" style="position: absolute; right: 0; bottom: var(--rt-pop-bottom, 110px); height: 300px; max-width: 100%; display: flex; overflow-x: auto; overflow-y: hidden; border-radius: 20px; background: #15161C; border: 1px solid #2A2C36; box-shadow: 0 18px 50px rgba(0,0,0,0.55)">
         <sc-if value="{{lookOpen}}" hint-placeholder-val="{{ false }}">
         <div class="rt-drawer" role="group" aria-label="Text look" style="width: 330px; flex: none; box-sizing: border-box; padding: 8px 16px 14px; display: flex; flex-direction: column; gap: 10px; border-right: 1px solid #23252E; background: #121318">
           <div style="display: flex; align-items: center; justify-content: space-between; height: 44px">
@@ -427,14 +429,14 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
   </div>
 
   <sc-if value="{{drawerOpen}}" hint-placeholder-val="{{ false }}">
-    <aside class="rt-panel" aria-label="Room panel" style="position: absolute; top: 0; right: 0; bottom: 0; width: 380px; display: flex; flex-direction: column; background: #111217; border-left: 1px solid #23252E; box-shadow: -24px 0 60px rgba(0,0,0,0.45)">
+    <aside class="rt-panel" aria-label="Room panel" style="position: absolute; top: 0; right: 0; bottom: 0; width: {{drawerW}}px; display: flex; flex-direction: column; background: #111217; border-left: 1px solid #23252E; box-shadow: -24px 0 60px rgba(0,0,0,0.45)">
       <div style="display: flex; align-items: flex-end; gap: 4px; padding: 10px 8px 0 12px; border-bottom: 1px solid #23252E">
-        <div role="tablist" aria-label="Panel sections" style="flex: 1; display: flex">
+        <div role="tablist" aria-label="Panel sections" style="flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none">
           <sc-for list="{{tabs}}" as="item" hint-placeholder-count="4">
-            <button type="button" role="tab" class="rt-tab" aria-selected="{{item.selected}}" onClick="{{item.pick}}" style="flex: 1; height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600">
+            <button type="button" role="tab" class="rt-tab" aria-selected="{{item.selected}}" onClick="{{item.pick}}" style="flex: 1 0 auto; height: 44px; padding: 0 8px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; white-space: nowrap">
               {{item.label}}
               <sc-if value="{{item.hasCount}}" hint-placeholder-val="{{ false }}">
-                <span style="min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #23252E; color: #CFCDC5; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; line-height: 18px; text-align: center">{{item.count}}</span>
+                <span class="rt-tab-count" style="min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #23252E; color: #CFCDC5; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10px; line-height: 18px; text-align: center">{{item.count}}</span>
               </sc-if>
             </button>
           </sc-for>
@@ -787,7 +789,7 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
 
   <sc-if value="{{hasModal}}" hint-placeholder-val="{{ false }}">
     <div style="position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(5,5,8,0.62); backdrop-filter: blur(3px)" onKeyDown="{{mKey}}">
-      <div class="rt-pop" role="dialog" aria-modal="true" aria-labelledby="rt-modal-title" style="width: 420px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 22px; border-radius: 20px; background: #17181E; border: 1px solid #2A2C36; box-shadow: 0 30px 80px rgba(0,0,0,0.6)">
+      <div class="rt-pop" role="dialog" aria-modal="true" aria-labelledby="rt-modal-title" style="width: 420px; max-width: calc(100% - 32px); box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 22px; border-radius: 20px; background: #17181E; border: 1px solid #2A2C36; box-shadow: 0 30px 80px rgba(0,0,0,0.6)">
         <h2 id="rt-modal-title" style="margin: 0; font-size: 18px; font-weight: 700; color: #F3F1EA">{{mTitle}}</h2>
         <sc-if value="{{modalConfirm}}" hint-placeholder-val="{{ false }}">
           <p style="margin: 0; font-size: 14px; line-height: 21px; color: #CFCDC5">{{mBody}}</p>
@@ -837,7 +839,18 @@ const isDefaultLook = (l) => l.font === 'default' && l.color === 'default' && !l
 const UI_SANS = "'Instrument Sans', system-ui, sans-serif";
 const cssFamily = (f) => f.replace(/"/g, "'");
 // ── drawer: topics, people, pins, history ──
-const DRAWER_W = 380, FULL_W = 1280, STAGE_H = 770; // stage height leaves room behind the bottom seat for the sling tokens
+const DOCK_MIN_W = 920; // narrower than this, the drawer covers the whole stage instead of sitting beside it
+const STACK_MAX_W = 520; // at or below this, the composer stacks its input on its own row (see the matching @media)
+let FULL_W, VIEW_H, STAGE_H, DRAWER_W;
+function measureViewport() {
+  FULL_W = window.innerWidth;
+  VIEW_H = window.innerHeight;
+  STAGE_H = Math.max(240, VIEW_H - (FULL_W <= STACK_MAX_W ? 230 : 170)); // stage height leaves room behind the bottom seat for the sling tokens
+  DRAWER_W = FULL_W < DOCK_MIN_W ? FULL_W : 440;
+}
+measureViewport();
+const stageWidth = (open) => (open && FULL_W >= DOCK_MIN_W ? FULL_W - DRAWER_W : FULL_W);
+const composerWidth = (stageW) => Math.min(720, stageW - 32);
 // Effects (the colours live in their own section, so the plain options are just 'Plain')
 const MOOD_OPTS = [['colour', 'Plain'], ['rain', 'Rain'], ['sky', 'Sky'], ['sunset', 'Sunset']];
 const TABLE_OPTS = [
@@ -895,7 +908,7 @@ const MSG_DRAG_START = 6;     // px of movement before a press on a bubble becom
 const MSG_DRAG_REVEAL = 220;  // px dragged to the right for the targets to slide fully in
 /** Pure. The drop tiles' rectangles (playground px), stacked in the drawer's column. */
 function dropTiles() {
-  const top = 16, gap = 12, h = Math.floor((940 - 32 - gap * (DROP_TARGETS.length - 1)) / DROP_TARGETS.length);
+  const top = 16, gap = 12, h = Math.floor((VIEW_H - 32 - gap * (DROP_TARGETS.length - 1)) / DROP_TARGETS.length);
   const x0 = FULL_W - DRAWER_W + 16, W = DRAWER_W - 32;
   return DROP_TARGETS.flatMap((row, i) => {
     const w = (W - gap * (row.length - 1)) / row.length;
@@ -1097,7 +1110,11 @@ class Component extends DCLogic {
 
   detach() { if (this.stage) { this.stage.dispose(); this.stage = null; } }
 
-  componentWillUnmount() { this.detach(); if (this.raf) cancelAnimationFrame(this.raf); this.stopVolumeReturn(); if (this.hintTimer) clearTimeout(this.hintTimer); this.endMsgDrag(); }
+  onViewportResize = () => { measureViewport(); this.setState({}); };
+
+  componentDidMount() { window.addEventListener('resize', this.onViewportResize); }
+
+  componentWillUnmount() { window.removeEventListener('resize', this.onViewportResize); this.detach(); if (this.raf) cancelAnimationFrame(this.raf); this.stopVolumeReturn(); if (this.hintTimer) clearTimeout(this.hintTimer); this.endMsgDrag(); }
 
   // ── volume drifts back to normal a few seconds after the last message ──
   stopVolumeReturn() {
@@ -1421,7 +1438,7 @@ class Component extends DCLogic {
   // ── slingshot: pull a token back from behind your seat, aim, let go ──
   ammoGeom(s) {
     const G = window.ChatGL;
-    const g = G.seatGeometry(G.levelView(this.model, G.seatLevel(this.model, s.speaker)), Infinity, { w: s.drawer ? FULL_W - DRAWER_W : FULL_W, h: STAGE_H });
+    const g = G.seatGeometry(G.levelView(this.model, G.seatLevel(this.model, s.speaker)), Infinity, { w: stageWidth(s.drawer), h: STAGE_H });
     const seat = g.seatPos.get(s.speaker);
     if (seat === undefined) throw new Error('bug: this should never happen — no seat for ' + s.speaker);
     return { g, seat: { x: seat.x, y: seat.y }, spots: ammoSpots(seat, { x: g.cx, y: g.cy }, g.seatR, AMMO.length) };
@@ -1497,8 +1514,8 @@ class Component extends DCLogic {
   ammoVals(s) {
     const aim = s.aim || null;
     const { g, seat, spots } = this.ammoGeom(s);
-    // The composer's panels (the + tray, style wheel, effects, speaker picker) grow up over the tokens: hide them meanwhile.
-    const covered = aim === null && (!!s.tray || !!s.wheel || !!s.fxOpen || !!s.seatsOpen);
+    // The composer's panels (the + tray, style wheel, effects, speaker picker) and a full-screen drawer cover the tokens: hide them meanwhile.
+    const covered = aim === null && (!!s.tray || !!s.wheel || !!s.fxOpen || !!s.seatsOpen || (!!s.drawer && FULL_W < DOCK_MIN_W));
     const ammo = covered ? [] : AMMO.map(([kind, label, path, color], i) => {
       if (!this._ammoH) this._ammoH = AMMO.map((_, j) => ({ down: (e) => this.slingDown(j, e), move: (e) => this.slingMove(e), up: (e) => this.slingUp(e), cancel: () => this.slingCancel(), click: (e) => this.ammoClick(j, e) }));
       const live = aim !== null && aim.i === i;
@@ -1951,7 +1968,7 @@ class Component extends DCLogic {
         face: STYLES[0], stylePinned: false, pinFill: 'none', pinTitle: '', lookOpen: false, hasLookDot: false, lookDot: 'transparent', fonts: [], colors: [],
         look: DEFAULT_LOOK, lookIsDefault: true, anonChipLabel: '',
         inputLook: { color: '#ECEAE3', family: UI_SANS, weight: 400, italic: 'normal', strike: 'none', size: '15px' },
-        stageW: FULL_W, stageMid: FULL_W / 2, stageH: STAGE_H, stageCy: STAGE_H / 2, topRight: 16, dragging: false,
+        stageW: FULL_W, stageMid: FULL_W / 2, composerW: composerWidth(FULL_W), stageH: STAGE_H, stageCy: STAGE_H / 2, topRight: 16, dragging: false,
         ammo: [], aiming: false, av: { color: '#FFB547', bandDisp: 'none', lineDisp: 'none', seatHlDisp: 'none', msgHlDisp: 'none', label: '' }, hasSlingHint: false, slingHint: '', hintX: 0, hintY: 0, dz: { x: 0, y: 0, d: 0 },
         hasTopicName: false, topicName: '', topicDot: 'transparent',
         previewing: false, previewName: '', msgDragging: false, tiles: [], shade: { left: '0px', width: '0px', opacity: 0 }, ghost: { x: 0, y: 0, text: '', color: '#ECEAE3' }, hasModal: false, modalConfirm: false, modalPoll: false, mOptions: [],
@@ -2135,7 +2152,7 @@ class Component extends DCLogic {
     const G = window.ChatGL;
     const model = this.model;
     const open = !!s.drawer;
-    const stageW = open ? FULL_W - DRAWER_W : FULL_W;
+    const stageW = stageWidth(open);
     const tableR = Math.min(stageW, STAGE_H) * 0.405 * 0.62;
     const cur = G.currentTopic(model);
     const curTheme = G.currentTheme(model);
@@ -2219,7 +2236,7 @@ class Component extends DCLogic {
     return {
       drawerOpen: open,
       toggleDrawer: () => this.setState({ drawer: !open, roomOpen: false, seatsOpen: false }),
-      stageW, stageMid: stageW / 2, topRight: open ? DRAWER_W + 16 : 16,
+      stageW, stageMid: stageW / 2, composerW: composerWidth(stageW), drawerW: DRAWER_W, topRight: FULL_W - stageW + 16,
       dragging: s.dragging !== null,
       dz: { x: stageW / 2 - tableR, y: STAGE_H / 2 - tableR, d: tableR * 2 },
       onDropOver: (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; },
