@@ -401,10 +401,14 @@ test('events far older than the epoch fold without error', async () => {
   const a = peer(hub, 'a');
   const errors = []; a.listen({ error: (m) => errors.push(m) });
   const id = (await a.join('Ada')).id;
-  const old = { ...commands.setSetting(a.chat.state(), { author: id, key: 'x', scope: 'chat', value: 1 }, { ...a.chat.ctx, now: () => EPOCH - 86_400_000 }).event };
-  await a.chat.send(old);
+  const r = commands.say(a.chat.state(), { author: id, text: 'long ago' }, { ...a.chat.ctx, now: () => EPOCH - 86_400_000 });
+  assert.equal(r.error, undefined);
+  await a.chat.send(r.event);
+  assert.deepEqual(a.chat.state().log.rejected, []);
+  assert.deepEqual(a.model().messages.map((m) => m.text), ['long ago']);
   assert.equal(a.dispatch({ type: 'say', seat: id, text: 'later', effect: 'auto', target: null, look: null, volume: 0.5 }, 1).error, undefined);
   assert.deepEqual(errors, []);
+  assert.deepEqual(a.chat.state().log.rejected, []);
   assert.equal(a.model().messages.at(-1).text, 'later');
 });
 
