@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { apply, commands, initialState } from '../../engine/index.mjs';
 import { createSession } from '../session.mjs';
-import { createStageModel, livesOf, scoreAt } from '../stage-model.mjs';
+import { createStageModel, levelKey, levelPath, levelRoom, levelView, livesOf, scoreAt, seatLevel } from '../stage-model.mjs';
 import { translate } from '../actions.mjs';
 
 const EPOCH = 1_750_000_000_000;
@@ -231,4 +231,76 @@ test('ids that look like Object properties are just ids', () => {
   assert.equal(scoreAt(m, 'toString', 3), 0);
   assert.deepEqual(s.dispatch(say('Ada', 'still fine'), 3), {});
   assert.equal(apply(s.chat.state(), s.chat.events().at(-1)), s.chat.state()); // and redelivery changes nothing
+});
+
+const peerEvent = (s, kind, data, author, at = 5000) => ({ v: 1, id: `peer-${s.chat.events().length}-${kind}`, chat: s.chat.ctx.chat, room: null, author, at: EPOCH + at, kind, data });
+
+for (const id of ['main', 'main#']) {
+  test(`a room a peer calls "${id}" is an ordinary room, apart from the main table`, () => {
+    const { s, seat, say, msg } = world({ seats: ['Ada', 'Bo', 'Cam'] });
+    const [ada, bo, cam] = ['Ada', 'Bo', 'Cam'].map(seat);
+    s.dispatch({ type: 'moveSeat', seat: ada, to: { x: 0.1, y: 0 }, instant: false }, 1);
+    s.chat.send(peerEvent(s, 'room.started', { id, parent: null, name: 'Peer', private: false, members: [ada, bo] }, ada));
+    s.chat.send(peerEvent(s, 'room.maximised', { room: id }, ada));
+    assert.deepEqual(s.dispatch(say('Ada', 'in the room'), 6), {});
+    assert.deepEqual(s.dispatch(say('Cam', 'at the table'), 6), {});
+    assert.deepEqual(s.dispatch({ type: 'moveSeat', seat: ada, to: { x: 0.2, y: 0 }, instant: false }, 6), {});
+    assert.deepEqual(s.dispatch({ type: 'launch', seat: bo, kind: 'snowball', target: null, from: { x: 0, y: 1 }, to: { x: 0, y: 0 }, flight: 0.5 }, 6), {});
+    const m = s.model();
+    assert.equal(seatLevel(m, ada), id); assert.equal(seatLevel(m, cam), null);
+    assert.deepEqual(levelPath(m, id), [id]); assert.deepEqual(levelPath(m, null), []);
+    const room = levelView(m, id), main = levelView(m, null);
+    assert.deepEqual(room.seats.map((x) => x.id), [ada, bo]); assert.deepEqual(main.seats.map((x) => x.id), [cam]);
+    assert.deepEqual(room.messages.map((x) => x.text), ['in the room']); assert.deepEqual(main.messages.map((x) => x.text), ['at the table']);
+    assert.equal(room.shots.length, 1); assert.equal(main.shots.length, 0);
+    assert.equal(main.level, 'main'); assert.equal(levelRoom(room.level), id); assert.notEqual(msg('in the room').level, msg('at the table').level);
+    assert.equal(room.seatMoves[ada].to.x, 0.2); assert.equal(main.seatMoves[ada].to.x, 0.1); // each table keeps its own
+    assert.equal(main.breakout.members, null); // maximised away
+    assert.deepEqual(s.dispatch({ type: 'breakout', level: id, members: [ada], room: { name: 'Inner', private: false } }, 7), {});
+    assert.deepEqual([...levelView(s.model(), id).breakout.members], [ada]);
+    assert.deepEqual(s.dispatch({ type: 'leave', room: id }, 8), {});
+    assert.deepEqual(s.dispatch({ type: 'breakout', level: null, members: null, room: null }, 9), {});
+    assert.deepEqual(replica(s).model(), s.model());
+  });
+}
+
+test('level keys: the main table alone is "main", and no two rooms share a key', () => {
+  assert.equal(levelKey(null), 'main');
+  for (const id of ['r1', 'main', 'main#', 'main##', 'mainly', '#main', 'constructor']) {
+    assert.notEqual(levelKey(id), 'main'); assert.equal(levelRoom(levelKey(id)), id);
+  }
+  assert.equal(levelKey('r1'), 'r1'); assert.equal(levelRoom('main'), null);
+  assert.equal(new Set(['main', 'main#', 'main##'].map(levelKey)).size, 3);
+});
+
+for (const id of ['constructor', '__proto__']) {
+  test(`an author called ${id} who never joined is rejected, and the stage is untouched`, () => {
+    const { s } = world();
+    const before = s.model();
+    const event = peerEvent(s, 'message.sent', { id: 'sneak', body: { kind: 'text', text: 'hi', link: null, poll: null }, target: null, meta: null }, id);
+    s.chat.send(event);
+    assert.equal(s.chat.state().log.rejected.at(-1).reason, `${id} is not in the chat`);
+    assert.equal(s.model(), before);
+  });
+
+  test(`a participant whose ID really is ${id} can join, speak and appear on stage`, () => {
+    const ids = [id, 'e1', 'e2', 'e3', 'e4'];
+    const s = createSession({ seed: 7, epochMs: EPOCH, newId: () => ids.shift() ?? `n${s.chat.events().length}` });
+    assert.deepEqual(s.dispatch({ type: 'addSeat', name: 'Ada' }, 1), {});
+    assert.deepEqual(s.participantIds(), [id]);
+    assert.equal(s.model().seats[0].id, id);
+    assert.deepEqual(s.dispatch({ type: 'say', seat: id, text: 'hello', effect: 'auto', target: null, look: null, volume: 0.5 }, 2), {});
+    assert.equal(s.model().messages[0].seat, id);
+    assert.deepEqual(s.dispatch({ type: 'rate', seat: id, msg: s.model().messages[0].id, dir: 1 }, 2), {});
+    assert.deepEqual(s.dispatch({ type: 'moveSeat', seat: id, to: { x: 0.1, y: 0 }, instant: false }, 3), {});
+    assert.equal(levelView(s.model(), null).seats[0].id, id);
+    assert.deepEqual(replica(s).model(), s.model());
+  });
+}
+
+test('a fractional epoch is rounded, so stage times stay lossless', () => {
+  const { s, say, msg } = world({ epochMs: 1000.5 });
+  assert.deepEqual(s.dispatch(say('Ada', 'x'), 1.4), {});
+  assert.equal(msg('x').at, 1.4);
+  assert.ok(Number.isInteger(s.chat.events().at(-1).at));
 });

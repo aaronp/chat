@@ -279,7 +279,7 @@ const TRANSLATE = {
   breakout(a, { stage, host, run }) {
     const open = openRooms(stage);
     const key = levelKey(a.level);
-    if (key !== 'main' && !open.has(roomOf(stage, key).id)) throw new Error(`room "${key}" is not open, so it cannot hold a breakout`);
+    if (a.level !== null && !open.has(roomOf(stage, a.level).id)) throw new Error(`room "${a.level}" is not open, so it cannot hold a breakout`);
     const lv = levelState(stage, key);
     if (lv.activeRoom !== null && open.has(lv.activeRoom)) throw new Error(`${roomOf(stage, lv.activeRoom).name} is maximised from this table — leave it before starting, changing or ending a breakout here`);
     if (a.members !== null) {

@@ -75,30 +75,32 @@ export function roomTimeline(model) {
   });
 }
 export function emptyLevel(at) { return Object.freeze({ breakout: Object.freeze({ members: null, prev: null, at }), activeRoom: null, seatMoves: Object.freeze({}) }); }
-export const levelKey = (level) => (level === null ? 'main' : level);
+// 'main' is the main table's key, which the renderer and page read. A peer can give a room any ID, so one that could be
+// read as that key gets a '#'; every other room's key is its ID. Convert with these two, and walk tables by room ID.
+export const levelKey = (room) => (room === null ? 'main' : /^main#*$/.test(room) ? room + '#' : room);
+export const levelRoom = (key) => (key === 'main' ? null : /^main#+$/.test(key) ? key.slice(0, -1) : key);
 export const openRooms = (model) => new Set(model.rooms.filter((r) => r.open).map((r) => r.id));
 export function levelState(model, key) { const l = own(model.levels, key); if (l === undefined) bug('no level state for ' + key); return l; }
 /** Pure. Which table `seat` sits at: 'main' or the id of the innermost maximised room it belongs to (given the open set). */
 export function levelOfSeat(model, seat, open) {
   seatOf(model, seat);
-  let key = 'main';
+  let table = null;
   for (;;) {
-    const parent = key === 'main' ? null : key;
-    const inner = model.rooms.find((r) => open.has(r.id) && r.parent === parent && r.members.includes(seat));
-    if (inner === undefined) return key;
-    key = inner.id;
+    const inner = model.rooms.find((r) => open.has(r.id) && r.parent === table && r.members.includes(seat));
+    if (inner === undefined) return levelKey(table);
+    table = inner.id;
   }
 }
 /** Pure. The table a room's chat shows at: the room itself if maximised, else wherever its parent shows. */
 export function levelOfRoom(model, room, open) {
   if (room === null) return 'main';
   const r = roomOf(model, room);
-  return open.has(r.id) ? r.id : levelOfRoom(model, r.parent, open);
+  return open.has(r.id) ? levelKey(r.id) : levelOfRoom(model, r.parent, open);
 }
 /** Pure. Room ids from the main table down to `level` (null is the main table): the breadcrumb trail. */
 export function levelPath(model, level) {
   const out = [];
-  for (let k = levelKey(level); k !== 'main'; k = levelKey(roomOf(model, k).parent)) out.unshift(k);
+  for (let id = level; id !== null; id = roomOf(model, id).parent) out.unshift(id);
   return out;
 }
 /** Pure. The current topic id (or null) at the end of the model. */
@@ -187,7 +189,7 @@ export function projectLevel(model, key, open) {
   if (per === undefined) { per = new Map(); viewMemo.set(model, per); }
   const hit = per.get(memoKey);
   if (hit !== undefined) return hit;
-  if (key !== 'main' && !open.has(key)) bug('projecting a room that is not open: ' + key);
+  if (key !== 'main' && !open.has(levelRoom(key))) bug('projecting a room that is not open: ' + key);
   const lv = levelState(model, key);
   const seatIds = new Set(model.seats.filter((x) => levelOfSeat(model, x.id, open) === key).map((x) => x.id));
   const seats = model.seats.filter((x) => seatIds.has(x.id));
@@ -213,7 +215,7 @@ export function projectLevel(model, key, open) {
 /** Pure. The table `level` (null = main, or a maximised room id) as it stands now, in layout's flat shape. */
 export function levelView(model, level) { return projectLevel(model, levelKey(level), openRooms(model)); }
 /** Pure. The table `seat` is at now: null for the main table, else a maximised room id. */
-export function seatLevel(model, seat) { const k = levelOfSeat(model, seat, openRooms(model)); return k === 'main' ? null : k; }
+export function seatLevel(model, seat) { return levelRoom(levelOfSeat(model, seat, openRooms(model))); }
 
 // ───────────────────────────── the stage model ─────────────────────────────
 /** Today's createModel shape with no seats; seats arrive as participant.joined events. */
@@ -225,7 +227,7 @@ export function createStageModel({ seed, epochMs }) {
     messages: F([]), pins: F([]),
     votes: F({}), reactions: F({}),
     clearedAt: null, caption: null,
-    // Per-level state, keyed 'main' or a room id: each table has its own breakout and its own seat moves.
+    // Per-level state, keyed by levelKey ('main' or, in all but one odd case, a room id): each table has its own breakout and its own seat moves.
     // Read it through levelView(model, level), which projects a level into the flat shape layout draws.
     levels: F({ main: emptyLevel(0) }),
     zoomLog: F([]), // { dir: in|out, room, closed: [room ids], at }, which drives the maximise/leave animation
@@ -435,13 +437,14 @@ const FOLDS = {
     const doomed = new Set(stage.rooms.filter((x) => rooms.get(before, x.id).endedAt === null && rooms.get(after, x.id).endedAt !== null).map((x) => x.id));
     let levels = stage.levels;
     for (const id of doomed) {
-      const inner = own(levels, id);
-      if (inner !== undefined && inner.activeRoom !== null && doomed.has(inner.activeRoom)) levels = withBreakout(levels, id, null, null, t); // undefined: never maximised, so no table of its own
+      const inner = own(levels, levelKey(id));
+      if (inner !== undefined && inner.activeRoom !== null && doomed.has(inner.activeRoom)) levels = withBreakout(levels, levelKey(id), null, null, t); // undefined: never maximised, so no table of its own
     }
     return { ...stage, rooms: stageRooms(stage, after), levels: F(withBreakout(levels, levelKey(rooms.get(after, data.room).parent), null, null, t)) };
   },
   'room.maximised'(stage, { data }, t, _, after) {
-    const levels = own(stage.levels, data.room) === undefined ? F({ ...stage.levels, [data.room]: emptyLevel(t) }) : stage.levels;
+    const key = levelKey(data.room);
+    const levels = own(stage.levels, key) === undefined ? F({ ...stage.levels, [key]: emptyLevel(t) }) : stage.levels;
     return { ...stage, levels, rooms: stageRooms(stage, after), zoomLog: F([...stage.zoomLog.slice(-15), F({ dir: 'in', room: data.room, closed: F([]), at: t })]) };
   },
   'room.closed'(stage, { data }, t, _, after) {

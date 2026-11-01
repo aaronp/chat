@@ -31,3 +31,15 @@ test('over 16 characters is rejected', () => {
   assert.deepEqual(participants.list(s).map((p) => p.id), ['p2']);
   assert.equal(s.log.rejected.length, 1);
 });
+
+for (const id of ['constructor', '__proto__', 'toString']) {
+  test(`${id} is an ID like any other`, () => {
+    const empty = replay([]);
+    assert.equal(participants.get(empty, id), null);
+    const s = replay([{ v: 1, id: 'e1', chat: 'c', room: null, author: id, at: 0, kind: 'participant.joined', data: { id, name: 'Ada' } }]);
+    assert.deepEqual(s.log.rejected, []);
+    assert.deepEqual(participants.get(s, id), { id, name: 'Ada' });
+    assert.deepEqual(participants.list(s), [{ id, name: 'Ada' }]);
+    assert.deepEqual(JSON.parse(JSON.stringify(s)).participants.order, [id]);
+  });
+}

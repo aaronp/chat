@@ -3,7 +3,8 @@ import { apply, createBus, createChat, isRejected, newId as randomId, participan
 import { translate } from './actions.mjs';
 import { createStageModel, moveSeatOn, roundMs, stageReduce } from './stage-model.mjs';
 
-export function createSession({ seed, epochMs, seats = [], newId = randomId }) {
+export function createSession({ seed, epochMs: rawEpochMs, seats = [], newId = randomId }) {
+  const epochMs = Math.round(rawEpochMs); // event times are whole milliseconds, so the epoch must be too
   const chat = createChat({ chat: 'table', bus: createBus(), newId, now: Date.now });
   let stage = createStageModel({ seed, epochMs });
   let clock = 0; // stage time of the last action, which new actions may not precede
