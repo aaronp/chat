@@ -81,6 +81,19 @@ test('directing at someone at another table is rejected', () => {
   assert.equal(messages.get(s, 'm2').target.id, 'p2');
 });
 
+test('a closed room talks at the table its nearest maximised ancestor is, however deep', () => {
+  const s = run(
+    ev('room.started', { id: 'outer', parent: null, name: 'Outer', private: false, members: ['p1', 'p2', 'p3'] }),
+    ev('room.maximised', { room: 'outer' }),
+    ev('room.started', { id: 'inner', parent: 'outer', name: 'Inner', private: false, members: ['p1', 'p2'] }),
+    say('m1', 'deep', { room: 'inner' }),
+    ev('room.closed', { room: 'outer' }),
+    say('m2', 'from the main table', { author: 'p4', target: { kind: 'message', id: 'm1' } }),
+  );
+  assert.deepEqual(s.log.rejected, []);
+  assert.equal(messages.get(s, 'm2').target.id, 'm1');
+});
+
 test('replying to a message at another table is rejected', () => {
   const s = run(start('r1', ['p3', 'p4']), ev('room.maximised', { room: 'r1' }),
     say('m1', 'inside', { author: 'p3', room: 'r1' }), say('m2', 'outside', { author: 'p2' }),

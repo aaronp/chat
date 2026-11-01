@@ -1,0 +1,234 @@
+// What the session adds on top of the behaviour both drivers pin: nothing half-applied, what goes over the bus, and that
+// a second session given the same events gets the same stage model.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { apply, commands, initialState } from '../../engine/index.mjs';
+import { createSession } from '../session.mjs';
+import { createStageModel, livesOf, scoreAt } from '../stage-model.mjs';
+import { translate } from '../actions.mjs';
+
+const EPOCH = 1_750_000_000_000;
+const counter = (prefix) => { let n = 0; return () => `${prefix}${++n}`; };
+const world = (o = {}) => {
+  const s = createSession({ seed: 7, epochMs: EPOCH, seats: ['Ada', 'Bo', 'Cam'], newId: counter('x'), ...o });
+  const seat = (name) => s.model().seats.find((x) => x.name === name).id;
+  const say = (who, text, o2 = {}) => ({ type: 'say', seat: seat(who), text, effect: 'auto', target: null, look: null, volume: 0.5, ...o2 });
+  const msg = (text) => s.model().messages.find((m) => m.text === text);
+  return { s, seat, say, msg };
+};
+const replica = (s) => {
+  const copy = createSession({ seed: 7, epochMs: EPOCH, newId: counter('never') });
+  for (const e of s.chat.events()) copy.chat.send(e);
+  return copy;
+};
+const DESIGN = {
+  name: 'Sunset', mood: 'colour', moodColor: '#2B3A55', table: 'felt', tableColor: '#2F6B4F', image: null,
+  accents: ['#F07167', '#5BC0EB', '#F7D94C'],
+  fx: { rain: { amount: 0.4, speed: 0.5 }, sky: { cover: 0.5, speed: 0.3 }, sunset: { glow: 0.6 }, balls: { count: 24, size: 0.5, bounce: 0.5, colors: 'accents' }, ocean: { waves: 0.5, speed: 0.5 }, smoke: { density: 0.5, speed: 0.4 } },
+};
+
+test('a refused action applies nothing and returns the reason', () => {
+  const { s, seat, say } = world();
+  const before = [s.model(), s.chat.state(), s.chat.events().length];
+  assert.deepEqual(s.dispatch(say('Ada', '   '), 1), { error: 'message is empty' });
+  assert.equal(s.model(), before[0]); assert.equal(s.chat.state(), before[1]); assert.equal(s.chat.events().length, before[2]);
+  assert.match(s.dispatch({ type: 'pin', msg: seat('Ada') }, 2).error, /is no longer on stage$/);
+  assert.equal(s.model(), before[0]);
+});
+
+test('a batch with a refused action applies none of it', () => {
+  const { s, say } = world();
+  const before = [s.model(), s.chat.state(), s.chat.events().length];
+  assert.deepEqual(s.dispatch([say('Ada', 'fine'), say('Bo', 'also fine'), say('Cam', '/nope')], 1), { error: 'unknown command /nope — the only command is /poll' });
+  assert.equal(s.model(), before[0]); assert.equal(s.chat.state(), before[1]); assert.equal(s.chat.events().length, before[2]);
+});
+
+test('later actions in a batch see the earlier ones, and events are sent once, in order', () => {
+  const { s, say } = world();
+  const events = s.chat.events().length;
+  let seen = 0; s.chat.subscribe(() => { seen++; });
+  const r = s.dispatch([{ type: 'record', on: true }, say('Ada', 'filed'), { type: 'addSeat', name: 'Dee' }, { type: 'addSeat', name: 'dee' }], 1);
+  assert.deepEqual(r, { error: 'there is already someone called dee' });
+  assert.equal(seen, 0);
+  assert.deepEqual(s.dispatch([{ type: 'record', on: true }, say('Ada', 'filed'), { type: 'addSeat', name: 'Dee' }], 1), {});
+  assert.deepEqual(s.chat.events().slice(events).map((e) => e.kind), ['setting.set', 'message.sent', 'participant.joined']);
+  assert.equal(seen, 3);
+  assert.deepEqual(s.model().history.map((h) => h.text), ['filed']);
+});
+
+test('a rejection by the engine counts as a refusal, with its reason, even in a batch', () => {
+  const ids = ['same-id', 'e1', 'same-id', 'e2', 'e3'];
+  const s = createSession({ seed: 7, epochMs: EPOCH, newId: () => ids.shift() });
+  const add = (name) => ({ type: 'addSeat', name });
+  assert.deepEqual(s.dispatch([add('Ada'), add('Bo')], 1), { error: 'same-id has already joined' }); // only the batch's copy of the state knows
+  assert.equal(s.model().seats.length, 0); assert.equal(s.chat.events().length, 0);
+});
+
+test('a reply reaches a bubble in a closed nested room from the table it shows at', () => {
+  const { s, seat, say, msg } = world({ seats: ['Ada', 'Bo', 'Cam', 'Dee'] });
+  const ok = (a, at) => assert.deepEqual(s.dispatch(a, at), {});
+  ok({ type: 'breakout', level: null, members: ['Ada', 'Bo', 'Cam'].map(seat), room: { name: 'Outer', private: false } }, 1);
+  const outer = s.model().rooms[0].id;
+  ok({ type: 'maximise', room: outer }, 2);
+  ok({ type: 'breakout', level: outer, members: ['Ada', 'Bo'].map(seat), room: { name: 'Inner', private: false } }, 3);
+  ok(say('Ada', 'deep'), 4); ok({ type: 'leave', room: outer }, 5);
+  ok(say('Dee', 'answer', { target: { kind: 'msg', id: msg('deep').id } }), 6);
+});
+
+test('an instant seat move sends no event; the final one sends one', () => {
+  const { s, seat } = world();
+  const ada = seat('Ada'), events = s.chat.events().length;
+  const state = s.chat.state();
+  assert.deepEqual(s.dispatch({ type: 'moveSeat', seat: ada, to: { x: 0.1, y: 0 }, instant: true }, 1), {});
+  assert.deepEqual(s.dispatch({ type: 'moveSeat', seat: ada, to: { x: 0.2, y: 0 }, instant: true }, 1.1), {});
+  assert.equal(s.chat.events().length, events); assert.equal(s.chat.state(), state);
+  assert.deepEqual({ ...s.model().levels.main.seatMoves[ada].to }, { x: 0.2, y: 0 });
+  assert.deepEqual(s.dispatch({ type: 'moveSeat', seat: ada, to: { x: 0.3, y: 0 }, instant: false }, 1.2), {});
+  assert.equal(s.chat.events().length, events + 1);
+  const mv = s.model().levels.main.seatMoves[ada];
+  assert.deepEqual({ ...mv.from }, { x: 0.2, y: 0 }); assert.deepEqual({ ...mv.to }, { x: 0.3, y: 0 }); assert.equal(mv.instant, false);
+  assert.deepEqual(replica(s).model(), s.model()); // the drag was local, and the final move carries where it glides from
+});
+
+test('a second session given the same events gets the same stage model', () => {
+  const { s, seat, say, msg } = world();
+  const ok = (a, at) => assert.equal(s.dispatch(a, at).error, undefined);
+  const launch = (who, kind, target) => ({ type: 'launch', seat: seat(who), kind, target, from: { x: 0, y: 1.3 }, to: { x: 0, y: 0 }, flight: 0.5 });
+  ok({ type: 'addSeat', name: 'Dee' }, 0.5);
+  ok({ type: 'addTopic', title: 'Lunch' }, 1); ok({ type: 'setTopic', topic: s.model().topics[0].id }, 1);
+  ok({ type: 'addTheme', theme: DESIGN }, 1); ok({ type: 'setTheme', theme: s.model().themes[0].id }, 1.1);
+  ok({ type: 'updateTheme', theme: s.model().themes[0].id, design: { ...DESIGN, name: 'Dusk' } }, 1.2);
+  ok({ type: 'record', on: true }, 1.3); ok({ type: 'settings', settings: { ttlScale: 2, stacking: 'orbit' } }, 1.4);
+  ok(say('Ada', 'hello'), 2); ok(say('Bo', '/poll Q | A | B'), 2.1); ok(say('Cam', 'reply', { target: { kind: 'msg', id: msg('hello').id } }), 2.2);
+  const poll = s.model().messages[1].id;
+  ok({ type: 'vote', seat: seat('Cam'), msg: poll, option: 1 }, 3); ok({ type: 'addOutcome', topic: s.model().topics[0].id, msg: poll }, 3.1); ok({ type: 'closePoll', msg: poll }, 3.2);
+  ok({ type: 'react', seat: seat('Bo'), msg: msg('hello').id, emoji: '🔥' }, 3.3); ok({ type: 'rate', seat: seat('Bo'), msg: msg('hello').id, dir: 1 }, 3.4);
+  ok({ type: 'pin', msg: msg('hello').id }, 3.5); ok({ type: 'hold', msg: msg('hello').id, on: true }, 3.6); ok({ type: 'hold', msg: msg('hello').id, on: false }, 3.7);
+  ok({ type: 'breakout', level: null, members: [seat('Ada'), seat('Bo')], room: { name: 'Side', private: true } }, 4);
+  ok(say('Ada', 'hush'), 4.1); ok({ type: 'maximise', room: s.model().rooms[0].id }, 4.2);
+  ok({ type: 'moveSeat', seat: seat('Ada'), to: { x: 0.1, y: 0.2 }, instant: false }, 4.3);
+  ok({ type: 'roomSettings', room: s.model().rooms[0].id, name: 'Open', private: false }, 4.4); ok({ type: 'recordMsg', msg: msg('hush').id }, 4.5);
+  ok({ type: 'leave', room: s.model().rooms[0].id }, 4.6); ok({ type: 'breakout', level: null, members: null, room: null }, 4.7);
+  ok({ type: 'anon', seat: null, on: true }, 5); ok({ type: 'anon', seat: seat('Cam'), on: true }, 5); ok(say('Cam', 'masked'), 5.1);
+  ok(launch('Ada', 'upvote', { kind: 'msg', id: msg('reply').id }), 5.2); ok(launch('Bo', 'fire', { kind: 'msg', id: msg('reply').id }), 5.3); ok(launch('Ada', 'bomb', { kind: 'seat', id: seat('Bo') }), 5.4); ok(launch('Ada', 'snowball', null), 5.5);
+  ok({ type: 'emote', seat: seat('Dee'), kind: 'blush' }, 5.6); ok({ type: 'caption', text: 'demo' }, 5.7); ok({ type: 'clear' }, 5.8);
+  ok(say('Dee', 'much later'), 100);
+  const copy = replica(s);
+  assert.deepEqual(copy.model(), s.model());
+  assert.deepEqual(copy.chat.state(), s.chat.state());
+  assert.deepEqual(JSON.parse(JSON.stringify(copy.chat.events())), s.chat.events()); // every event survives JSON
+});
+
+test('ratings landing in the future don\'t move lastAt backwards on later events', () => {
+  const { s, seat, say, msg } = world();
+  assert.equal(s.dispatch(say('Ada', 'target'), 0).error, undefined);
+  const id = msg('target').id;
+  assert.deepEqual(s.dispatch({ type: 'launch', seat: seat('Bo'), kind: 'upvote', target: { kind: 'msg', id }, from: { x: 0, y: 1 }, to: { x: 0, y: 0 }, flight: 0.5 }, 1), {});
+  assert.equal(s.model().lastAt, 1.5);
+  assert.equal(s.model().ratings[id][0].at, 1.5);
+  assert.deepEqual(s.dispatch(say('Bo', 'while it flies'), 1.2), {}); // the shot's landing must not refuse this as "earlier"
+  assert.equal(s.model().lastAt, 1.5);
+  assert.equal(msg('while it flies').at, 1.2);
+  assert.match(s.dispatch(say('Bo', 'really earlier'), 1.1).error, /^action at 1\.100 s is earlier than the previous one \(1\.200 s\); stage time must not go backwards$/);
+});
+
+test('consecutive anonymous messages get consecutive sendIndex values, whatever their IDs look like', () => {
+  const { s, say } = world({ newId: () => crypto.randomUUID() });
+  assert.deepEqual(s.dispatch({ type: 'anon', seat: null, on: true }, 0), {});
+  for (const [i, t] of ['a', 'b', 'c'].entries()) assert.deepEqual(s.dispatch(say('Ada', t), i), {});
+  assert.deepEqual(s.model().messages.map((m) => m.sendIndex), [1, 2, 3]);
+  assert.ok(s.model().messages.every((m) => m.anon && !/^m\d+$/.test(m.id)));
+});
+
+test('stage times survive the conversion to event time and back', () => {
+  const { s, say, msg } = world();
+  for (const t of [0.1 + 0.2, 1.4, 5.49, 9.6, 1234.567]) {
+    assert.deepEqual(s.dispatch(say('Ada', 't' + t), t), {});
+    assert.equal(msg('t' + t).at, Math.round(t * 1000) / 1000);
+  }
+  const e = s.chat.events().at(-1);
+  assert.ok(Number.isInteger(e.at)); assert.equal(e.at, EPOCH + 1234567);
+});
+
+test('seats given at start-up are already seated: the ring does not slide in', () => {
+  const { s } = world();
+  assert.deepEqual({ ...s.model().seatsChange }, { at: 0, prevCount: 3 });
+  assert.deepEqual(s.model().seats.map((x) => [x.index, x.name]), [[0, 'Ada'], [1, 'Bo'], [2, 'Cam']]);
+  assert.deepEqual(s.participantIds(), s.model().seats.map((x) => x.id));
+});
+
+test('settings are read through the engine, snapshotted on each message, and the same keys any view would read', () => {
+  const { s, say, msg } = world();
+  s.dispatch({ type: 'settings', settings: { ttlScale: 2, expiry: 'both', stacking: 'orbit', replyKeepsAlive: false } }, 0);
+  s.dispatch(say('Ada', 'x'), 1);
+  assert.deepEqual({ ...msg('x').settings }, { stacking: 'orbit', expiry: 'both', ttlScale: 2, replyKeepsAlive: false });
+  assert.deepEqual(s.chat.events().filter((e) => e.kind === 'setting.set').map((e) => e.data.key).sort(), ['messages.duration', 'messages.expiry', 'messages.replyKeepsAlive', 'messages.stacking']);
+});
+
+test('translate refuses what today\'s reducer refuses, including limits the engine does not have', () => {
+  const { s, say } = world();
+  assert.match(s.dispatch({ type: 'addTopic', title: 'x'.repeat(81) }, 1).error, /^invalid action\(addTopic\)\.title: must be at most 80 characters/);
+  assert.match(s.dispatch(say('Ada', 'x'.repeat(281)), 1).error, /^invalid action\(say\)\.text: must be at most 280 characters/);
+  assert.match(s.dispatch({ type: 'nope' }, 1).error, /^invalid action: unknown type "nope"/);
+  assert.match(s.dispatch({ type: 'clear' }, -1).error, /^invalid action\(clear\)\.at: must be ≥ 0/);
+  assert.equal(s.dispatch(say('Ada', 'x', { seat: 'nobody' }), 1).error, `no seat "nobody" (this room has ${s.participantIds().join(', ')})`);
+  assert.equal(s.dispatch({ type: 'maximise', room: 'nope' }, 1).error, 'no room "nope"');
+  assert.equal(s.dispatch({ type: 'addSeat', name: '   ' }, 1).error, 'a participant needs a name');
+  const r = translate({ type: 'clear', at: 1 }, { state: initialState(), stage: createStageModel({ seed: 1, epochMs: 0 }), ctx: { chat: 'c', newId: counter('e') }, clock: 2 });
+  assert.equal(r.error, 'action at 1.000 s is earlier than the previous one (2.000 s); stage time must not go backwards');
+});
+
+test('the stage ignores rejected events, duplicates and display data it cannot read', () => {
+  const { s, seat, say, msg } = world();
+  s.dispatch(say('Ada', 'hello'), 1);
+  const copy = replica(s);
+  const base = s.model();
+  const ctx = { chat: 'c', newId: counter('peer'), now: () => EPOCH + 2000 };
+  const meta = (target, key, value) => ({ v: 1, id: ctx.newId(), chat: 'c', room: null, author: seat('Ada'), at: EPOCH + 2000, kind: 'metadata.set', data: { target, key, value } });
+  const msgTarget = `message:${msg('hello').id}`, seatTarget = `participant:${seat('Ada')}`;
+  const garbage = [
+    meta(msgTarget, 'webgl.hold', 'yes'), meta('message:gone', 'webgl.hold', { on: true }),
+    meta(seatTarget, 'webgl.shot', { kind: 'laser' }), meta('participant:nobody', 'webgl.emote', { kind: 'blush' }),
+    meta(seatTarget, 'webgl.seatMove', { to: 3 }), meta('chat', 'webgl.theme:th', { name: 'not a theme' }),
+    meta('chat', 'webgl.caption', 7), meta('message:gone', 'webgl.minuted', true),
+    { v: 1, id: 'bad-vote', chat: 'c', room: null, author: seat('Ada'), at: EPOCH + 2000, kind: 'poll.voted', data: { message: 'gone', option: 0 } },
+    { v: 1, id: 'future', chat: 'c', room: null, author: seat('Ada'), at: EPOCH + 2000, kind: 'kind.from.the.future', data: {} },
+  ];
+  for (const e of garbage) copy.chat.send(e);
+  const { lastAt, ...rest } = copy.model(), { lastAt: _, ...want } = base;
+  assert.deepEqual(rest, want);
+  const dup = s.chat.events().at(-1), at = copy.model();
+  copy.chat.send(dup);
+  assert.equal(copy.model(), at);
+});
+
+test('a peer can still act on a message that has left this stage without breaking it', () => {
+  const { s, seat, say, msg } = world();
+  s.dispatch(say('Ada', 'old'), 0); const id = msg('old').id;
+  s.dispatch(say('Bo', 'later'), 100);
+  const ctx = { chat: s.chat.ctx.chat, newId: counter('peer'), now: () => EPOCH + 101000 };
+  const voteless = commands.rate(s.chat.state(), { author: seat('Bo'), message: id, dir: 1 }, ctx);
+  s.chat.send(voteless.event);
+  assert.equal(s.model().ratings[id], undefined);
+  const pin = commands.pin(s.chat.state(), { author: seat('Bo'), message: id }, ctx);
+  s.chat.send(pin.event);
+  assert.equal(s.model().pinArchive[0].text, 'old');
+  assert.ok(livesOf(s.model()).get(msg('later').id));
+});
+
+test('ids that look like Object properties are just ids', () => {
+  const { s, seat, say, msg } = world();
+  const ctx = { chat: s.chat.ctx.chat, newId: counter('peer'), now: () => EPOCH + 1000 };
+  const r = commands.say(s.chat.state(), { author: seat('Ada'), id: 'constructor', text: '/poll Q | A | B', effect: 'auto', volume: 0.5, look: null }, ctx);
+  s.chat.send(r.event);
+  assert.equal(msg('').id, 'constructor');
+  const q = { seat: seat('Bo'), msg: 'constructor' };
+  assert.deepEqual(s.dispatch({ type: 'vote', ...q, option: 0 }, 2), {});
+  assert.deepEqual(s.dispatch({ type: 'react', ...q, emoji: '🔥' }, 2), {});
+  assert.deepEqual(s.dispatch({ type: 'rate', ...q, dir: 1 }, 2), {});
+  const m = s.model();
+  assert.equal(m.votes.constructor.length, 1); assert.equal(m.reactions.constructor.length, 1); assert.equal(scoreAt(m, 'constructor', 3), 1);
+  assert.equal(scoreAt(m, 'toString', 3), 0);
+  assert.deepEqual(s.dispatch(say('Ada', 'still fine'), 3), {});
+  assert.equal(apply(s.chat.state(), s.chat.events().at(-1)), s.chat.state()); // and redelivery changes nothing
+});

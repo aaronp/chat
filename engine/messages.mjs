@@ -17,10 +17,10 @@ export function need(state, id) {
 export const list = (state) => state.messages.order.map((id) => get(state, id));
 export const inRoom = (state, roomId) => list(state).filter((m) => m.room === roomId);
 
-// The table a room's talk happens at: a maximised room is its own table, a breakout sits at its parent's.
+// The table a room's talk happens at: a maximised room is its own table, a breakout shows wherever its parent does.
 function tableOfRoom(state, roomId) {
   const r = rooms.get(state, roomId);
-  return r === null ? null : r.open ? r.id : r.parent;
+  return r === null ? null : r.open ? r.id : tableOfRoom(state, r.parent);
 }
 
 export const handlers = {
