@@ -1190,8 +1190,11 @@ class Component extends DCLogic {
   myLevel() { return window.ChatGL.seatLevel(this.model, this.st().speaker); }
   view() { return window.ChatGL.levelView(this.model, this.myLevel()); }
   leaveRoom(id) { this.commitRoomName(); this.apply({ type: 'leave', room: id }); }
-  isPinned(id) { return this.model.pins.some((p) => p.msg === id && p.until === null); }
-  isAnonMe() { return window.ChatGL.isAnon(this.model, this.st().speaker); }
+  chat() { return this.session.chat.state(); } // the engine state, which the page reads the chat's data from
+  isPinned(id) { return window.ChatEngine.pins.isPinned(this.chat(), id); }
+  anonRoom() { return window.ChatEngine.settings.effective(this.chat(), { key: 'anonymous.room' }) === true; }
+  anonSelf(id) { return window.ChatEngine.settings.effective(this.chat(), { key: 'anonymous.self', viewer: id }) === true; }
+  isAnonMe() { return window.ChatGL.isAnon(this.chat(), this.st().speaker); }
   closeMenus() { return { seatsOpen: false, roomOpen: false, wheel: false, fxOpen: false }; }
 
   // ── sending ───────────────────────────────────────────────
@@ -1228,8 +1231,8 @@ class Component extends DCLogic {
   clearAnon() {
     const s = this.st();
     const acts = [];
-    if (this.model.anonSeats.includes(s.speaker)) acts.push({ type: 'anon', seat: s.speaker, on: false });
-    if (this.model.anonAll) acts.push({ type: 'anon', seat: null, on: false });
+    if (this.anonSelf(s.speaker)) acts.push({ type: 'anon', seat: s.speaker, on: false });
+    if (this.anonRoom()) acts.push({ type: 'anon', seat: null, on: false });
     if (acts.length === 0) throw new Error('bug: this should never happen — clear-anonymous shown while not anonymous');
     this.apply(acts);
   }
@@ -1595,7 +1598,7 @@ class Component extends DCLogic {
     if (!title) { this.setState({ error: 'Type a topic first.' }); return; }
     if (!this.apply({ type: 'addTopic', title })) return;
     this.setState({ topicDraft: '' });
-    if (setNow) this.apply({ type: 'setTopic', topic: this.model.topics.at(-1).id }); // a new topic's id is random, so it's only known once added
+    if (setNow) this.apply({ type: 'setTopic', topic: window.ChatEngine.topics.list(this.chat()).at(-1).id }); // a new topic's id is random, so it's only known once added
   }
   saveTheme(setNow) {
     const f = this.st().form;
@@ -1711,26 +1714,27 @@ class Component extends DCLogic {
   }
   // One saved outcome for the Topics tab: what was said (or asked), by whom, and for a poll its result when saved.
   outcomeVals(o) {
-    const m = o.msg;
+    const m = window.ChatGL.said(this.model, this.chat(), o.message);
     const kind = m.kind === 'poll' ? 'POLL' : m.kind === 'link' ? 'LINK' : m.kind === 'emoji' ? 'EMOJI' : 'NOTE';
     const text = m.kind === 'poll' ? m.poll.question : m.kind === 'link' ? (m.text ? m.text + ' · ' : '') + m.link.title : m.text;
     let result = '';
-    if (o.poll !== null) {
-      const best = Math.max(...o.poll.counts);
-      const winners = m.poll.options.filter((_, i) => o.poll.counts[i] === best);
-      result = m.poll.options.map((opt, i) => opt + ' ' + o.poll.counts[i]).join(' · ') + '  →  ' + (o.poll.total === 0 ? 'no votes' : winners.length > 1 ? 'tied: ' + winners.join(' / ') : winners[0]);
+    if (o.pollResult !== null) {
+      const { counts, total } = o.pollResult;
+      const best = Math.max(...counts);
+      const winners = m.poll.options.filter((_, i) => counts[i] === best);
+      result = m.poll.options.map((opt, i) => opt + ' ' + counts[i]).join(' · ') + '  →  ' + (total === 0 ? 'no votes' : winners.length > 1 ? 'tied: ' + winners.join(' / ') : winners[0]);
     }
-    return { kind, text, who: this.who(m), whoColor: m.anon ? '#C9C9D6' : this.seat(m.seat).color, time: fmtTime(o.at), result, hasResult: result !== '' };
+    return { kind, text, who: this.who(m), whoColor: m.anon ? '#C9C9D6' : this.seat(m.seat).color, time: fmtTime(window.ChatGL.stageTime(this.model, o.at)), result, hasResult: result !== '' };
   }
   saveHint() {
-    const cur = window.ChatGL.currentTopic(this.model);
-    return cur === null ? 'Set a topic first' : 'As an outcome of “' + this.model.topics.find((x) => x.id === cur).title + '”';
+    const cur = window.ChatEngine.topics.current(this.chat());
+    return cur === null ? 'Set a topic first' : 'As an outcome of “' + cur.title + '”';
   }
   // Save a message (or a poll's result so far) as an outcome of the current topic; `close` also ends a poll.
   saveOutcome(id, close) {
-    const cur = window.ChatGL.currentTopic(this.model);
+    const cur = window.ChatEngine.topics.current(this.chat());
     if (cur === null) { this.setState({ error: 'Set a topic first — outcomes are saved to the current topic.' }); return false; }
-    const ok = this.apply(close ? [{ type: 'addOutcome', topic: cur, msg: id }, { type: 'closePoll', msg: id }] : [{ type: 'addOutcome', topic: cur, msg: id }]);
+    const ok = this.apply(close ? [{ type: 'addOutcome', topic: cur.id, msg: id }, { type: 'closePoll', msg: id }] : [{ type: 'addOutcome', topic: cur.id, msg: id }]);
     if (ok) this.setState({ drawer: true, tab: 'topics' });
     return ok;
   }
@@ -1828,8 +1832,8 @@ class Component extends DCLogic {
     let title, detail = '';
     if (m.kind === 'poll') {
       title = m.poll.question;
-      const votes = (live && window.ChatGL.own(this.model.votes, m.id)) || [];
-      detail = m.poll.options.map((o, i) => o + (live ? ' — ' + votes.filter((v) => v.option === i).length : '')).join('\n');
+      const counts = live ? window.ChatEngine.polls.counts(this.chat(), m.id).counts : null;
+      detail = m.poll.options.map((o, i) => o + (live ? ' — ' + counts[i] : '')).join('\n');
     } else if (m.kind === 'link') {
       title = m.link.title;
       detail = m.link.domain + (m.text ? '\n“' + m.text + '”' : '');
@@ -1899,8 +1903,8 @@ class Component extends DCLogic {
     const blank = { isGap: false, isSpacer: false, isHeader: false, isFull: false };
     const rows = [];
     segs.forEach((sg, si) => {
-      const tp = sg.topic === null ? null : m.topics.find((x) => x.id === sg.topic);
-      if (sg.topic !== null && tp === undefined) throw new Error('bug: this should never happen — history references unknown topic ' + sg.topic);
+      const tp = sg.topic === null ? null : window.ChatEngine.topics.get(this.chat(), sg.topic);
+      if (sg.topic !== null && tp === null) throw new Error('bug: this should never happen — history references unknown topic ' + sg.topic);
       const th = sg.theme === null ? null : m.themes.find((x) => x.id === sg.theme);
       if (sg.theme !== null && th === undefined) throw new Error('bug: this should never happen — history references unknown theme ' + sg.theme);
       const css = th ? 'linear-gradient(rgba(0,0,0,0.28), rgba(0,0,0,0.28)), ' + moodCss(th) : '#17181E'; // dressed in the theme of the time
@@ -2013,7 +2017,7 @@ class Component extends DCLogic {
       };
     }
     const G = window.ChatGL;
-    const settings = model.settings;
+    const setting = (key) => window.ChatEngine.settings.effective(this.chat(), { key });
     const target = s.target || null;
     const msgTarget = target && target.kind === 'msg' ? target.id : null;
     const mq = s.marquee ? { x: Math.min(s.marquee.x0, s.marquee.x1), y: Math.min(s.marquee.y0, s.marquee.y1), w: Math.abs(s.marquee.x1 - s.marquee.x0), h: Math.abs(s.marquee.y1 - s.marquee.y0) } : { x: 0, y: 0, w: 0, h: 0 };
@@ -2044,10 +2048,10 @@ class Component extends DCLogic {
 
       roomOpen: !!s.roomOpen,
       toggleRoom: () => this.setState({ roomOpen: !s.roomOpen, seatsOpen: false, wheel: false }),
-      stacking: [['push', 'Push aside'], ['orbit', 'Orbit'], ['replace', 'Replace']].map(([id, label]) => ({ label, pressed: settings.stacking === id, pick: () => this.apply({ type: 'settings', settings: { stacking: id } }) })),
-      expiry: [['timer', 'Timer'], ['next-speaker', 'Next speaker'], ['both', 'Both']].map(([id, label]) => ({ label, pressed: settings.expiry === id, pick: () => this.apply({ type: 'settings', settings: { expiry: id } }) })),
-      anonAll: model.anonAll,
-      toggleAnonAll: () => this.apply({ type: 'anon', seat: null, on: !this.model.anonAll }),
+      stacking: [['push', 'Push aside'], ['orbit', 'Orbit'], ['replace', 'Replace']].map(([id, label]) => ({ label, pressed: setting('messages.stacking') === id, pick: () => this.apply({ type: 'settings', settings: { stacking: id } }) })),
+      expiry: [['timer', 'Timer'], ['next-speaker', 'Next speaker'], ['both', 'Both']].map(([id, label]) => ({ label, pressed: setting('messages.expiry') === id, pick: () => this.apply({ type: 'settings', settings: { expiry: id } }) })),
+      anonAll: this.anonRoom(),
+      toggleAnonAll: () => this.apply({ type: 'anon', seat: null, on: !this.anonRoom() }),
       clearStage: () => { if (this.apply({ type: 'clear' })) this.setState({ target: null, roomOpen: false }); },
 
       trayOpen: !!s.tray,
@@ -2066,8 +2070,8 @@ class Component extends DCLogic {
       attachUrl: s.attachUrl, onAttachUrl: (e) => this.setState({ attachUrl: e.target.value }),
       onAttachKey: (e) => { if (e.key === 'Enter') { e.preventDefault(); this.attachLink(); } },
       attach: () => this.attachLink(),
-      sendAnonMine: model.anonSeats.includes(s.speaker),
-      toggleAnonMe: () => this.apply({ type: 'anon', seat: s.speaker, on: !this.model.anonSeats.includes(s.speaker) }),
+      sendAnonMine: this.anonSelf(s.speaker),
+      toggleAnonMe: () => this.apply({ type: 'anon', seat: s.speaker, on: !this.anonSelf(s.speaker) }),
 
       hasTarget: !!target, msgTarget: !!msgTarget,
       targetLabel: target ? this.targetLabel(target) : '',
@@ -2138,7 +2142,7 @@ class Component extends DCLogic {
         label, dot, cls: 'fx-' + kind,
         play: () => { if (this.apply({ type: 'emote', seat: s.speaker, kind })) this.setState({ fxOpen: false }); },
       })),
-      anonChipLabel: model.anonAll ? 'Everyone anonymous' : 'Anonymous',
+      anonChipLabel: this.anonRoom() ? 'Everyone anonymous' : 'Anonymous',
       clearAnon: () => this.clearAnon(),
       ...this.drawerVals(s, target),
     };
@@ -2184,14 +2188,15 @@ class Component extends DCLogic {
   }
 
   drawerVals(s, target) {
-    const G = window.ChatGL;
-    const model = this.model;
+    const G = window.ChatGL, E = window.ChatEngine;
+    const model = this.model, state = this.chat();
     const open = !!s.drawer;
     const stageW = stageWidth(open);
     const tableR = Math.min(stageW, STAGE_H) * 0.405 * 0.62;
-    const cur = G.currentTopic(model);
+    const curTopic = E.topics.current(state), cur = curTopic === null ? null : curTopic.id;
+    const topicList = E.topics.list(state), pinnedIds = E.pins.list(state);
     const curTheme = G.currentTheme(model);
-    const tabDefs = [['people', 'People', model.seats.length], ['pinned', 'Pinned', model.pins.filter((p) => p.until === null).length], ['topics', 'Topics', model.topics.length], ['themes', 'Themes', model.themes.length], ['chat', 'Chat', model.history.length]];
+    const tabDefs = [['people', 'People', model.seats.length], ['pinned', 'Pinned', pinnedIds.length], ['topics', 'Topics', topicList.length], ['themes', 'Themes', model.themes.length], ['chat', 'Chat', model.history.length]];
     const tabName = tabDefs.find((d) => d[0] === s.tab);
     if (!tabName) throw new Error('bug: this should never happen — tab ' + s.tab);
 
@@ -2205,7 +2210,7 @@ class Component extends DCLogic {
       const away = lv !== myLv;
       const mv = G.own(G.levelView(model, lv).seatMoves, x.id);
       const where = away ? 'at ' + (lv === null ? 'the main table' : model.rooms.find((r) => r.id === lv).name) : null;
-      const sub = [isMe ? 'you' : null, where, model.anonSeats.includes(x.id) ? 'anonymous' : null, !away && bo !== null && bo.includes(x.id) ? 'in breakout' : null, mv !== undefined && mv.to !== null ? 'moved' : null].filter((v) => v !== null);
+      const sub = [isMe ? 'you' : null, where, this.anonSelf(x.id) ? 'anonymous' : null, !away && bo !== null && bo.includes(x.id) ? 'in breakout' : null, mv !== undefined && mv.to !== null ? 'moved' : null].filter((v) => v !== null);
       return {
         name: x.name, initial: x.name.charAt(0).toUpperCase(), color: x.color, isMe, beLabel: isMe ? 'You' : 'Speak as',
         sub: sub.length ? sub.join(' · ') : 'at the table',
@@ -2218,25 +2223,23 @@ class Component extends DCLogic {
     // pins: a bookmark list grouped by the topic each message was said in (newest pin first), kept after bubbles fade
     const lives = G.livesOf(model);
     const now = this.stageNow();
-    const pinnedNow = model.pins.filter((p) => p.until === null).sort((a, b) => b.at - a.at);
-    const pinItem = (p) => {
-      const a = model.pinArchive.find((x) => x.id === p.msg);
-      if (a === undefined) throw new Error('bug: this should never happen — pin without an archive entry ' + p.msg);
-      const live = model.messages.find((x) => x.id === a.id);
-      const inChat = live !== undefined && lives.get(a.id).dieAt - G.FADE > now;
-      return { ...this.pinCard(inChat ? live : a, inChat), topic: a.topic, status: inChat ? 'in the chat' : 'faded from the chat', act: () => this.apply({ type: 'unpin', msg: a.id }) };
+    const pinItem = (id) => {
+      const topic = E.topics.at(state, E.messages.get(state, id).seq);
+      const live = model.messages.find((x) => x.id === id);
+      const inChat = live !== undefined && lives.get(id).dieAt - G.FADE > now;
+      return { ...this.pinCard(inChat ? live : G.said(model, state, id), inChat), topic: topic === null ? null : topic.id, status: inChat ? 'in the chat' : 'faded from the chat', act: () => this.apply({ type: 'unpin', msg: id }) };
     };
-    const items = pinnedNow.map(pinItem);
-    const groupIds = [...model.topics.map((tp) => tp.id), null].filter((id) => items.some((x) => x.topic === id));
-    const pinGroups = groupIds.map((id) => ({ title: id === null ? 'No topic' : model.topics.find((x) => x.id === id).title, isTopic: id !== null, items: items.filter((x) => x.topic === id) }));
+    const items = [...pinnedIds].reverse().map(pinItem);
+    const groupIds = [...topicList.map((tp) => tp.id), null].filter((id) => items.some((x) => x.topic === id));
+    const pinGroups = groupIds.map((id) => ({ title: id === null ? 'No topic' : E.topics.get(state, id).title, isTopic: id !== null, items: items.filter((x) => x.topic === id) }));
 
     // topics
     const form = s.form;
     const tableOpt = form ? TABLE_OPTS.find((o) => o[0] === form.table) : null;
-    const topicCards = model.topics.map((tp) => ({
+    const topicCards = topicList.map((tp) => ({
       title: tp.title, current: cur === tp.id, border: cur === tp.id ? '#FFB547' : '#2A2C36',
-      outcomes: model.outcomes.filter((o) => o.topic === tp.id).map((o) => this.outcomeVals(o)),
-      hasOutcomes: model.outcomes.some((o) => o.topic === tp.id),
+      outcomes: E.outcomes.ofTopic(state, tp.id).map((o) => this.outcomeVals(o)),
+      hasOutcomes: E.outcomes.ofTopic(state, tp.id).length > 0,
       set: () => this.apply({ type: 'setTopic', topic: tp.id }),
       dragStart: (e) => { e.dataTransfer.setData('text/plain', 'topic:' + tp.id); e.dataTransfer.effectAllowed = 'copy'; this.setState({ dragging: 'topic', error: null }); },
     }));
@@ -2261,7 +2264,7 @@ class Component extends DCLogic {
     for (const h of model.history) if (!seen.includes(h.topic)) seen.push(h.topic);
     const pills = [{ id: 'all', label: 'All', dot: '#ECEAE3', count: model.history.length }]
       .concat(seen.map((id) => {
-        const tp = id === null ? null : model.topics.find((x) => x.id === id);
+        const tp = id === null ? null : E.topics.get(state, id);
         return { id: id === null ? 'none' : 'topic:' + id, label: tp ? tp.title : 'No topic', dot: tp ? '#FFB547' : '#4A4C5A', count: model.history.filter((h) => h.topic === id).length };
       }))
       .map((p) => ({ ...p, pressed: filter === p.id, pick: () => this.setState({ chatFilter: p.id }) }));
@@ -2302,7 +2305,7 @@ class Component extends DCLogic {
       onTopicKey: (e) => { if (e.key === 'Enter') { e.preventDefault(); this.addTopic(false); } },
       addTopic: () => this.addTopic(false), addAndSetTopic: () => this.addTopic(true),
       hasTopicName: cur !== null,
-      topicName: cur === null ? '' : model.topics.find((x) => x.id === cur).title,
+      topicName: curTopic === null ? '' : curTopic.title,
       topicDot: curTheme === null ? '#FFB547' : model.themes.find((x) => x.id === curTheme).tableColor,
       changeTopic: () => this.setState({ drawer: true, tab: 'topics', roomOpen: false, seatsOpen: false }),
       clearTopic: () => this.apply({ type: 'setTopic', topic: null }),

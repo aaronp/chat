@@ -1,7 +1,9 @@
-// Pins what the chat does today, through a driver `{ model(), do(action, atSeconds) }`. Tests read people and messages
+// Pins what the chat does today, through a driver `{ model(), state(), do(action, atSeconds) }`. Tests read people and messages
 // back by name and text from model() (ids are random) and assert what a person could see or the renderer draws.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { messages, outcomes, pins, polls, topics } from '../../engine/index.mjs';
+import * as idmap from '../../engine/idmap.mjs';
 import { FADE } from '../stage-model.mjs';
 import { createDriver as session } from './driver-session.mjs';
 
@@ -26,7 +28,7 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
       id: (text) => { const m = d.model().messages.find((x) => x.text === text || (x.poll && x.poll.question === text)); assert.ok(m, 'no message ' + text); return m.id; },
       msg: (text) => d.model().messages.find((x) => x.text === text || (x.poll && x.poll.question === text)),
       room: (n) => { const r = d.model().rooms.find((x) => x.name === n); assert.ok(r, 'no room ' + n); return r.id; },
-      topic: (title) => d.model().topics.find((x) => x.title === title).id,
+      topic: (title) => topics.list(d.state()).find((x) => x.title === title).id,
       theme: (name) => d.model().themes.find((x) => x.name === name).id,
       toSeat: (n) => ({ kind: 'seat', id: w.seat(n) }),
       toMsg: (t) => ({ kind: 'msg', id: w.id(t) }),
@@ -211,8 +213,7 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
     });
     test('clear leaves the pinned list alone', () => {
       const w = world(); w.say('Ada', 'keep', 0); w.act('pin', 1, { msg: w.id('keep') }); w.act('clear', 2);
-      assert.equal(w.m().pinArchive.length, 1);
-      assert.equal(w.m().pins.filter((p) => p.until === null).length, 1);
+      assert.equal(pins.list(w.d.state()).length, 1);
     });
   });
 
@@ -285,9 +286,10 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
       const id = w.id('keep me');
       w.say('Bo', 'much later', 100);
       assert.equal(w.msg('keep me'), undefined);
-      assert.equal(w.m().pins.filter((p) => p.msg === id && p.until === null).length, 1);
-      assert.equal(w.m().pinArchive.length, 1);
-      assert.equal(w.m().pinArchive[0].text, 'keep me'); assert.equal(w.m().pinArchive[0].topic, w.topic('Lunch'));
+      assert.equal(pins.isPinned(w.d.state(), id), true);
+      assert.equal(pins.list(w.d.state()).length, 1);
+      const m = messages.get(w.d.state(), id);
+      assert.equal(m.body.text, 'keep me'); assert.equal(topics.at(w.d.state(), m.seq).id, w.topic('Lunch'));
     });
     test('a pin does not keep the bubble alive', () => {
       const w = world(); w.say('Ada', 'pinned', 0); w.act('pin', 1, { msg: w.id('pinned') });
@@ -296,7 +298,7 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
     test('pinning a fading bubble is refused', () => {
       const w = world(); w.say('Ada', 'fading', 0);
       assert.equal(w.actFail('pin', 4.5 - FADE + 0.1, { msg: w.id('fading') }), 'that bubble is already fading and cannot be pinned');
-      assert.equal(w.m().pinArchive.length, 0);
+      assert.equal(pins.list(w.d.state()).length, 0);
     });
     test('pinning twice is refused', () => {
       const w = world(); w.say('Ada', 'once', 0); w.act('pin', 1, { msg: w.id('once') });
@@ -307,7 +309,7 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
       w.say('Bo', 'later', 100);
       assert.equal(w.msg('x'), undefined);
       w.act('unpin', 101, { msg: id });
-      assert.equal(w.m().pins.filter((p) => p.until === null).length, 0);
+      assert.equal(pins.list(w.d.state()).length, 0);
       assert.equal(w.actFail('unpin', 102, { msg: id }), 'that bubble is not pinned');
     });
   });
@@ -341,9 +343,9 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
       const w = world(); const id = poll(w);
       w.act('vote', 1, { seat: w.seat('Bo'), msg: id, option: 0 }); w.act('vote', 2, { seat: w.seat('Cam'), msg: id, option: 0 });
       w.act('vote', 3, { seat: w.seat('Bo'), msg: id, option: 1 });
-      const by = Object.fromEntries(w.m().votes[id].map((v) => [v.seat, v.option]));
+      const by = idmap.get(w.d.state().polls.votes, id); // no query says who voted for what
       assert.deepEqual(by, { [w.seat('Bo')]: 1, [w.seat('Cam')]: 0 });
-      assert.equal(w.m().votes[id].length, 2);
+      assert.equal(polls.counts(w.d.state(), id).total, 2);
     });
     test('only polls can be voted on, and only for options that exist', () => {
       const w = world(); const id = poll(w); w.say('Ada', 'plain', 1);
@@ -576,19 +578,19 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
 
   describe('anonymity', () => {
     test('room-wide: messages sent while it is on are anonymous, and stay so when it is switched off', () => {
-      const w = world(); assert.equal(w.q.isAnon(w.m(), w.seat('Ada')), false);
-      w.act('anon', 0, { seat: null, on: true }); assert.equal(w.q.isAnon(w.m(), w.seat('Bo')), true);
+      const w = world(); assert.equal(w.q.isAnon(w.d.state(), w.seat('Ada')), false);
+      w.act('anon', 0, { seat: null, on: true }); assert.equal(w.q.isAnon(w.d.state(), w.seat('Bo')), true);
       w.say('Ada', 'masked', 1);
       w.act('anon', 2, { seat: null, on: false }); w.say('Ada', 'named', 3);
-      assert.equal(w.q.isAnon(w.m(), w.seat('Ada')), false);
+      assert.equal(w.q.isAnon(w.d.state(), w.seat('Ada')), false);
       assert.equal(w.msg('masked').anon, true); assert.equal(w.msg('named').anon, false);
     });
     test('per seat: only that person is hidden, and others are not', () => {
       const w = world(); w.act('anon', 0, { seat: w.seat('Ada'), on: true });
-      assert.equal(w.q.isAnon(w.m(), w.seat('Ada')), true); assert.equal(w.q.isAnon(w.m(), w.seat('Bo')), false);
+      assert.equal(w.q.isAnon(w.d.state(), w.seat('Ada')), true); assert.equal(w.q.isAnon(w.d.state(), w.seat('Bo')), false);
       w.say('Ada', 'hidden', 1); w.say('Bo', 'seen', 2);
       w.act('anon', 3, { seat: w.seat('Ada'), on: false });
-      assert.equal(w.msg('hidden').anon, true); assert.equal(w.msg('seen').anon, false); assert.equal(w.q.isAnon(w.m(), w.seat('Ada')), false);
+      assert.equal(w.msg('hidden').anon, true); assert.equal(w.msg('seen').anon, false); assert.equal(w.q.isAnon(w.d.state(), w.seat('Ada')), false);
     });
     test('anonymous messages count as someone else for next-speaker fading', () => {
       const w = world(); w.settings({ expiry: 'next-speaker' }, 0); w.act('anon', 0, { seat: w.seat('Ada'), on: true });
@@ -623,12 +625,12 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
   describe('topics, outcomes and themes', () => {
     test('adding a topic does not make it current; setting it does; setting it again is a no-op', () => {
       const w = world(); w.act('addTopic', 0, { title: '  Friday   lunch ' });
-      assert.equal(w.m().topics[0].title, 'Friday lunch'); assert.equal(w.q.currentTopic(w.m()), null);
+      assert.equal(topics.list(w.d.state())[0].title, 'Friday lunch'); assert.equal(w.q.currentTopic(w.d.state()), null);
       const id = w.topic('Friday lunch');
-      w.act('setTopic', 1, { topic: id }); assert.equal(w.q.currentTopic(w.m()), id);
-      const n = w.m().topicLog.length;
-      w.act('setTopic', 2, { topic: id }); assert.equal(w.m().topicLog.length, n);
-      w.act('setTopic', 3, { topic: null }); assert.equal(w.q.currentTopic(w.m()), null);
+      w.act('setTopic', 1, { topic: id }); assert.equal(w.q.currentTopic(w.d.state()), id);
+      const n = w.d.state().topics.log.length;
+      w.act('setTopic', 2, { topic: id }); assert.equal(w.d.state().topics.log.length, n);
+      w.act('setTopic', 3, { topic: null }); assert.equal(w.q.currentTopic(w.d.state()), null);
     });
     test('an unknown topic is refused', () => {
       const w = world(); assert.equal(w.actFail('setTopic', 0, { topic: 'nope' }), 'no topic "nope"');
@@ -639,9 +641,9 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
       w.act('vote', 1, { seat: w.seat('Bo'), msg: id, option: 0 }); w.act('vote', 1, { seat: w.seat('Cam'), msg: id, option: 0 });
       w.act('addOutcome', 2, { topic: w.topic('Lunch'), msg: id });
       w.act('vote', 3, { seat: w.seat('Dee'), msg: id, option: 1 });
-      const o = w.m().outcomes[0];
-      assert.equal(o.topic, w.topic('Lunch')); assert.equal(o.msg.poll.question, 'Lunch?');
-      assert.deepEqual([...o.poll.counts], [2, 0]); assert.equal(o.poll.total, 2);
+      const o = outcomes.ofTopic(w.d.state(), w.topic('Lunch'))[0];
+      assert.equal(o.topic, w.topic('Lunch')); assert.equal(messages.get(w.d.state(), o.message).body.poll.question, 'Lunch?');
+      assert.deepEqual([...o.pollResult.counts], [2, 0]); assert.equal(o.pollResult.total, 2);
     });
     test('an outcome of an ordinary message has no poll result, survives the bubble, and can be added once', () => {
       const w = world(); w.act('addTopic', 0, { title: 'Lunch' });
@@ -650,7 +652,8 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
       assert.equal(w.actFail('addOutcome', 2, { topic: w.topic('Lunch'), msg: id }), 'that\'s already an outcome of “Lunch”');
       w.say('Bo', 'much later', 100);
       assert.equal(w.msg('we decided'), undefined);
-      assert.equal(w.m().outcomes.length, 1); assert.equal(w.m().outcomes[0].msg.text, 'we decided'); assert.equal(w.m().outcomes[0].poll, null);
+      const os = outcomes.ofTopic(w.d.state(), w.topic('Lunch'));
+      assert.equal(os.length, 1); assert.equal(messages.get(w.d.state(), os[0].message).body.text, 'we decided'); assert.equal(os[0].pollResult, null);
     });
     test('setTheme logs a crossfade entry; the same theme again is a no-op; null returns to the plain room', () => {
       const w = world(); w.act('addTheme', 0, { theme: design() });
@@ -750,10 +753,10 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
     test('a bubble\'s votes, reactions and ratings go with it', () => {
       const w = world(); w.say('Ada', '/poll Q | A | B', 0); const id = w.id('Q');
       w.act('vote', 1, { seat: w.seat('Bo'), msg: id, option: 0 }); w.act('react', 1, { seat: w.seat('Bo'), msg: id, emoji: '🔥' }); w.act('rate', 1, { seat: w.seat('Bo'), msg: id, dir: 1 });
-      assert.equal(w.m().votes[id].length, 1); assert.equal(w.m().reactions[id].length, 1); assert.equal(w.q.scoreAt(w.m(), id, 2), 1);
+      assert.equal(w.m().pollCounts[id].total, 1); assert.equal(w.m().reactions[id].length, 1); assert.equal(w.q.scoreAt(w.m(), id, 2), 1);
       w.say('Cam', 'later', 200);
       assert.equal(w.msg('Q'), undefined);
-      assert.equal(w.m().votes[id], undefined); assert.equal(w.m().reactions[id], undefined); assert.equal(w.m().ratings[id], undefined);
+      assert.equal(w.m().pollCounts[id], undefined); assert.equal(w.m().reactions[id], undefined); assert.equal(w.m().ratings[id], undefined);
       assert.equal(w.q.scoreAt(w.m(), id, 300), 0);
     });
   });

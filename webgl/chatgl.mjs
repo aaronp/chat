@@ -10,8 +10,8 @@
 import { check } from '../engine/schema.mjs';
 import { ThemeDesign } from './themes.mjs';
 import {
-  activePin, currentTheme, currentTopic, EMOTE_DUR, FADE, FREEZE_S, isAnon, levelKey, levelOfSeat, levelPath, levelRoom, levelView, livesOf,
-  MAX_SEATS, openRooms, own, projectLevel, roomOf, roomTimeline, scoreAt, seatLevel, seatOf, themeOf,
+  currentTheme, EMOTE_DUR, FADE, FREEZE_S, isAnon, levelKey, levelOfSeat, levelPath, levelRoom, levelView, livesOf,
+  MAX_SEATS, openRooms, own, projectLevel, roomOf, roomTimeline, said, scoreAt, seatLevel, seatOf, stageTime, themeOf,
 } from './stage-model.mjs';
 
 (function (root) {
@@ -83,9 +83,7 @@ import {
   const DIM = 0.2; // opacity of everything outside an active breakout
   // ───────────────────────────── text specs (pure) ─────────────────────────────
   function pollCounts(model, m) {
-    const vs = own(model.votes, m.id) ?? [];
-    const counts = m.poll.options.map((_, i) => vs.filter((v) => v.option === i).length);
-    return { counts, total: vs.length };
+    return own(model.pollCounts, m.id) ?? { counts: m.poll.options.map(() => 0), total: 0 };
   }
   function reactionSummary(model, m) {
     const rs = own(model.reactions, m.id) ?? [];
@@ -97,7 +95,7 @@ import {
   function textSpec(model, m, compact, t) {
     const seat = seatOf(model, m.seat);
     const visibleReactions = reactionSummary({ reactions: { [m.id]: (own(model.reactions, m.id) ?? []).filter((r) => r.at + 0.55 <= t) } }, m);
-    const spec = { kind: m.kind, effect: m.effect, text: m.text, look: m.look, color: m.anon ? ANON_COLOR : seat.color, reactions: visibleReactions, compact, pinned: !!activePin(model, m.id) };
+    const spec = { kind: m.kind, effect: m.effect, text: m.text, look: m.look, color: m.anon ? ANON_COLOR : seat.color, reactions: visibleReactions, compact, pinned: model.pinned.includes(m.id) };
     if (m.kind === 'link') spec.link = m.link;
     if (m.kind === 'poll') { const c = pollCounts(model, m); spec.poll = { question: m.poll.question, options: m.poll.options, counts: c.counts, total: c.total }; }
     spec.key = JSON.stringify(spec);
@@ -577,8 +575,8 @@ import {
         // a held bubble keeps the stacking slot it had when it was held: later messages don't push it
         const sl = stackSlot(bySeat.get(m.seat), m, hold === null ? t : hold.at, lives);
         const kE = sl.tc === -Infinity ? 1 : easeOutBack(clamp01((t - sl.tc) / 0.5));
-        const A = slotPose(model.settings.stacking, base, sp, dir, full.h * vol.scale, sl.kp);
-        const B = slotPose(model.settings.stacking, base, sp, dir, full.h * vol.scale, sl.k);
+        const A = slotPose(model.stacking, base, sp, dir, full.h * vol.scale, sl.kp);
+        const B = slotPose(model.stacking, base, sp, dir, full.h * vol.scale, sl.k);
         pose = { x: lerp(A.x, B.x, kE), y: lerp(A.y, B.y, kE), scale: lerp(A.scale, B.scale, kE) * vol.scale, alpha: lerp(A.alpha, B.alpha, kE) };
       }
 
@@ -848,7 +846,7 @@ import {
         alpha: factor(s.id) * clamp01(seatPop.get(s.id)), me: isMe, member: inList(bo.members, s.id),
         tint: em.tint, tintA: em.tintA, blush: em.blush, frost: em.frost,
         initial: measure(plainSpec({ kind: 'initial', text: s.name.charAt(0), size: Math.round(seatR * 2) })),
-        label: measure(plainSpec({ kind: 'label', text: isMe ? s.name + (isAnon(model, s.id) ? ' · you · hidden' : ' · you') : s.name, me: isMe })),
+        label: measure(plainSpec({ kind: 'label', text: isMe ? s.name + (model.hiddenSeats.includes(s.id) ? ' · you · hidden' : ' · you') : s.name, me: isMe })),
         labelX: (below ? ex : ex + out.x * (seatR + 22)),
         labelY: (below ? ey + seatR * Math.max(1, em.scale) + 20 : ey + out.y * (seatR * Math.max(1, em.scale) + 20)),
       };
@@ -1823,7 +1821,7 @@ void main(){
 
   root.ChatGL = Object.freeze({
     VERSION, FADE, LOOK_FONTS, LOOK_COLORS, MOODS, TABLES, REACTIVE_TABLES, BALL_PALETTES, MAX_SEATS, ZOOM_S,
-    currentTopic, currentTheme, levelKey, levelRoom, levelView, seatLevel, roomTimeline, levelPath, scoreAt, activeHold, seatGeometry, createBallSim, kicksOf, isAnon, livesOf, own, layout, hitTest, toRoom, seatsIn,
+    currentTheme, levelKey, levelRoom, levelView, seatLevel, roomTimeline, levelPath, scoreAt, activeHold, seatGeometry, createBallSim, kicksOf, isAnon, said, stageTime, livesOf, own, layout, hitTest, toRoom, seatsIn,
     createStage,
   });
 })(globalThis);

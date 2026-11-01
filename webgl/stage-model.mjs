@@ -1,7 +1,7 @@
 // The flat stage model the renderer draws, folded from engine events: `stageReduce` is today's reduce keyed on event kind,
 // and the stage queries below are what the renderer and the page read. Fade timing, levels and
 // everything else on screen are worked out here, never in the engine.
-import { messages, metadata, participants, rooms, settings, topics, outcomes, reactions, inferEffect, DeliverySchema } from '../engine/index.mjs';
+import { messages, metadata, participants, pins, polls, rooms, settings, topics, reactions, inferEffect, DeliverySchema } from '../engine/index.mjs';
 import { Type, check } from '../engine/schema.mjs';
 import { ThemeDesign, themeDesign } from './themes.mjs';
 
@@ -9,7 +9,6 @@ const F = Object.freeze;
 export const FADE = 0.9; // seconds every bubble spends fading out before its dieAt
 export const SEAT_COLORS = ['#F2A65A', '#5BC0EB', '#9BC53D', '#F07167', '#C79BF2', '#F7D94C', '#4FD1A5', '#F28AB2', '#8FB8FF', '#E8A0FF', '#B5E36B', '#FFB88A'];
 export const MAX_SEATS = SEAT_COLORS.length;
-const DEFAULT_SETTINGS = F({ stacking: 'push', expiry: 'timer', ttlScale: 1, replyKeepsAlive: true });
 // Today's settings and the engine keys they live under.
 export const SETTING_KEYS = F({ stacking: 'messages.stacking', expiry: 'messages.expiry', ttlScale: 'messages.duration', replyKeepsAlive: 'messages.replyKeepsAlive' });
 
@@ -103,19 +102,15 @@ export function levelPath(model, level) {
   for (let id = level; id !== null; id = roomOf(model, id).parent) out.unshift(id);
   return out;
 }
-/** Pure. The current topic id (or null) at the end of the model. */
-export function currentTopic(model) { const l = model.topicLog; return l.length === 0 ? null : l[l.length - 1].topic; }
 /** Pure. The current theme id (or null) at the end of the model. */
 export function currentTheme(model) { const l = model.themeLog; return l.length === 0 ? null : l[l.length - 1].theme; }
 export function themeOf(model, id) { const th = model.themes.find((x) => x.id === id); if (!th) throw new Error(`no theme "${id}"`); return th; }
 // Pure: what was current at time `at` in a log of { at, [key] } entries (null before the first).
 export function logAt(log, key, at) { let v = null; for (const e of log) { if (e.at > at) break; v = e[key]; } return v; }
-export function topicOf(model, id) { const tp = model.topics.find((x) => x.id === id); if (!tp) throw new Error(`no topic "${id}"`); return tp; }
-/** Pure. Would a message sent by `seat` right now be anonymous? */
-export function isAnon(model, seat) { return model.anonAll || model.anonSeats.includes(seat); }
+/** Pure, on the engine state. Would a message sent by `seat` right now be anonymous? */
+export function isAnon(state, seat) { return settings.effective(state, { key: 'anonymous.room' }) === true || settings.effective(state, { key: 'anonymous.self', viewer: seat }) === true; }
 export function seatOf(model, id) { const s = model.seats.find((x) => x.id === id); if (!s) throw new Error(`no seat "${id}" (this room has ${model.seats.map((x) => x.id).join(', ')})`); return s; }
 export function msgOf(model, id) { const m = model.messages.find((x) => x.id === id); if (!m) throw new Error(`message "${id}" is no longer on stage`); return m; }
-export const activePin = (model, id) => model.pins.find((p) => p.msg === id && p.until === null) || null;
 export function baseTtl(m) {
   if (m.kind === 'poll') return 24;
   if (m.kind === 'link') return 18;
@@ -175,7 +170,7 @@ export function prune(model, at) {
   if (keep.length === model.messages.length) return model;
   const ids = new Set(keep.map((m) => m.id));
   const pick = (obj) => Object.freeze(Object.fromEntries(Object.entries(obj).filter(([k]) => ids.has(k))));
-  return Object.freeze({ ...model, messages: Object.freeze(keep), pins: model.pins /* bookmarks outlive their bubbles */, holds: Object.freeze(model.holds.filter((h) => ids.has(h.msg))), msgFx: Object.freeze(model.msgFx.filter((f) => ids.has(f.msg))), closed: Object.freeze(model.closed.filter((c) => ids.has(c.msg))), votes: pick(model.votes), reactions: pick(model.reactions), ratings: pick(model.ratings) });
+  return Object.freeze({ ...model, messages: Object.freeze(keep), holds: Object.freeze(model.holds.filter((h) => ids.has(h.msg))), msgFx: Object.freeze(model.msgFx.filter((f) => ids.has(f.msg))), closed: Object.freeze(model.closed.filter((c) => ids.has(c.msg))), pollCounts: pick(model.pollCounts), reactions: pick(model.reactions), ratings: pick(model.ratings) });
 }
 const viewMemo = new WeakMap();
 /**
@@ -222,23 +217,21 @@ export function seatLevel(model, seat) { return levelRoom(levelOfSeat(model, sea
 export function createStageModel({ seed, epochMs }) {
   return F({
     v: 1, seed, epochMs, seats: F([]),
-    settings: DEFAULT_SETTINGS,
     seq: 0, lastAt: 0,
-    messages: F([]), pins: F([]),
-    votes: F({}), reactions: F({}),
+    messages: F([]),
+    // What the renderer draws that the engine holds. Everything else about the chat is read from the engine.
+    stacking: 'push', pinned: F([]), hiddenSeats: F([]), // the live setting, the pinned message IDs, the seats sending anonymously
+    pollCounts: F({}), reactions: F({}), // for bubbles on stage; msgId → { counts, total }
     clearedAt: null, caption: null,
     // Per-level state, keyed by levelKey ('main' or, in all but one odd case, a room id): each table has its own breakout and its own seat moves.
     // Read it through levelView(model, level), which projects a level into the flat shape layout draws.
     levels: F({ main: emptyLevel(0) }),
     zoomLog: F([]), // { dir: in|out, room, closed: [room ids], at }, which drives the maximise/leave animation
-    anonSeats: F([]), anonAll: false,
     seatsChange: F({ at: 0, prevCount: 0 }), // ring changes animate from the previous seat count
-    topics: F([]), topicLog: F([]),
     themes: F([]), themeLog: F([]),
-    outcomes: F([]), // durable, never pruned: { id, topic, at, msg: snapshot, room, poll: { counts, total } | null }
     closed: F([]), // closed polls: { msg, at }
     record: F({ on: false, at: 0 }), recordLog: F([]),
-    history: F([]), pinArchive: F([]), // durable, never pruned: what was said on the record, and everything ever pinned
+    history: F([]), // durable, never pruned: what was said on the record
     rooms: F([]), // kept after they end so history can show their threads
     emotes: F([]), // recent personal effects; pruned once they are long over
     holds: F([]), // { msg, at, until|null }
@@ -250,7 +243,7 @@ export function createStageModel({ seed, epochMs }) {
 
 /** Seconds, to the millisecond. x/1000 of a whole x is the double nearest that decimal, so 1.4 stays 1.4 both ways. */
 export const roundMs = (seconds) => Math.round(seconds * 1000) / 1000;
-const stageTime = (stage, at) => Math.round(at - stage.epochMs) / 1000;
+export const stageTime = (stage, at) => Math.round(at - stage.epochMs) / 1000;
 
 const valid = (schema, v) => { try { check(schema, v, 'value'); return true; } catch { return false; } };
 const onStage = (stage, id) => stage.messages.some((m) => m.id === id);
@@ -261,7 +254,7 @@ const deliveryOf = (after, id) => {
 };
 
 // What the old snapshotMsg kept. Read from the engine, so it works for a message that has left the stage.
-function said(stage, after, id) {
+export function said(stage, after, id) {
   const m = messages.get(after, id);
   const d = deliveryOf(after, id);
   return F({ id, at: stageTime(stage, m.at), seat: m.author, anon: m.anon, kind: m.body.kind, text: m.body.text, effect: d ? d.effect : inferEffect(m.body), look: d ? d.look : null, link: m.body.link, poll: m.body.poll });
@@ -283,6 +276,7 @@ function withBreakout(levels, key, members, activeRoom, t) {
   return { ...levels, [key]: F({ ...lv, activeRoom, breakout: F({ members, prev: lv.breakout.members, at: t }) }) };
 }
 
+const hiddenSeats = (seats, after) => F(seats.filter((s) => isAnon(after, s.id)).map((s) => s.id));
 const recentEmotes = (stage, t) => stage.emotes.filter((e) => e.at + EMOTE_DUR[e.kind] > t - 1);
 
 /** Applies a seat move at the table the seat is at. Also how a drag in progress reaches the stage, without an event. */
@@ -293,10 +287,14 @@ export function moveSeatOn(stage, seat, { from, to, instant }, t) {
   return F({ ...stage, lastAt: Math.max(stage.lastAt, t), levels: F({ ...stage.levels, [key]: F({ ...lv, seatMoves: F({ ...lv.seatMoves, [seat]: mv }) }) }) });
 }
 
+// The topic id that was current when the message was said.
+const topicWhen = (after, seq) => topics.at(after, seq)?.id ?? null;
+
 function fileInHistory(stage, after, id) {
-  if (messages.get(after, id) === null || stage.history.some((h) => h.id === id)) return stage;
+  const msg = messages.get(after, id);
+  if (msg === null || stage.history.some((h) => h.id === id)) return stage;
   const m = said(stage, after, id);
-  const entry = F({ ...m, topic: logAt(stage.topicLog, 'topic', m.at), theme: logAt(stage.themeLog, 'theme', m.at), room: messages.get(after, id).room });
+  const entry = F({ ...m, topic: topicWhen(after, msg.seq), theme: logAt(stage.themeLog, 'theme', m.at), room: msg.room });
   const k = stage.history.findIndex((h) => h.at > m.at);
   return F({ ...stage, history: F(k === -1 ? [...stage.history, entry] : [...stage.history.slice(0, k), entry, ...stage.history.slice(k)]) });
 }
@@ -334,7 +332,7 @@ const MOMENTS = {
       } else if (target !== null && onStage(stage, target.id) && kind !== 'upvote' && kind !== 'downvote') { // votes are real rating events
         next.msgFx = F([...stage.msgFx, F({ msg: target.id, kind: kind === 'snowball' ? 'frozen' : kind === 'fire' ? 'burn' : 'bomb', at: T })]);
       }
-      const shot = F({ seat, kind, target: target === null ? null : F({ ...target }), from: F({ ...from }), to: F({ ...to }), at: t, flight, level: levelOfSeat(stage, seat, openRooms(stage)), anon: isAnon(stage, seat), seed: Math.floor(hash01(stage.seed, Math.round(t * 1000)) * 1e6) });
+      const shot = F({ seat, kind, target: target === null ? null : F({ ...target }), from: F({ ...from }), to: F({ ...to }), at: t, flight, level: levelOfSeat(stage, seat, openRooms(stage)), anon: stage.hiddenSeats.includes(seat), seed: Math.floor(hash01(stage.seed, Math.round(t * 1000)) * 1e6) });
       next.shots = F([...stage.shots.filter((s) => s.at + s.flight > t - 8), shot]);
       return next;
     },
@@ -364,7 +362,8 @@ const FOLDS = {
     const n = stage.seats.length;
     const seat = F({ id: data.id, index: n, name: participants.get(after, data.id).name, color: SEAT_COLORS[n % SEAT_COLORS.length] });
     // People here from the very start are already seated, so the ring has nothing to slide from.
-    return { ...stage, seats: F([...stage.seats, seat]), seatsChange: F({ at: t, prevCount: t <= 0 ? n + 1 : n }) };
+    const seats = F([...stage.seats, seat]);
+    return { ...stage, seats, hiddenSeats: hiddenSeats(seats, after), seatsChange: F({ at: t, prevCount: t <= 0 ? n + 1 : n }) };
   },
   'message.sent'(stage, { data }, t, _, after) {
     const m = messages.get(after, data.id);
@@ -380,13 +379,12 @@ const FOLDS = {
       sendIndex: seq, seed: Math.floor(hash01(stage.seed, seq) * 1e6),
     });
     const filed = metadata.get(after, metadata.target.message(m.id), 'webgl.minuted') === true;
-    const history = filed ? F([...stage.history, F({ ...base, topic: currentTopic(stage), theme: currentTheme(stage), room: m.room })]) : stage.history;
+    const history = filed ? F([...stage.history, F({ ...base, topic: topicWhen(after, m.seq), theme: currentTheme(stage), room: m.room })]) : stage.history;
     return prune(F({ ...stage, seq, history, messages: F([...stage.messages, msg]) }), t);
   },
-  'poll.voted'(stage, { data, author }, t) {
+  'poll.voted'(stage, { data }, _, __, after) {
     if (!onStage(stage, data.message)) return stage;
-    const prev = own(stage.votes, data.message) ?? [];
-    return { ...stage, votes: F({ ...stage.votes, [data.message]: F([...prev.filter((v) => v.seat !== author), F({ seat: author, option: data.option, at: t })]) }) };
+    return { ...stage, pollCounts: F({ ...stage.pollCounts, [data.message]: polls.counts(after, data.message) }) };
   },
   'poll.closed'(stage, { data }, t) {
     return onStage(stage, data.message) ? { ...stage, closed: F([...stage.closed, F({ msg: data.message, at: t })]) } : stage;
@@ -401,30 +399,8 @@ const FOLDS = {
     const prev = own(stage.ratings, data.message) ?? [];
     return { ...stage, ratings: F({ ...stage.ratings, [data.message]: F([...prev, F({ seat: author, dir: data.dir, at: t })]) }) };
   },
-  'pin.added'(stage, { data }, t, _, after) {
-    const id = data.message;
-    let { pinArchive } = stage;
-    if (!pinArchive.some((a) => a.id === id)) { // keeps what was said, and the topic it was said in, after the bubble has gone
-      const m = said(stage, after, id);
-      pinArchive = F([...pinArchive, F({ ...m, topic: logAt(stage.topicLog, 'topic', m.at), room: messages.get(after, id).room, pinnedAt: t })]);
-    }
-    return { ...stage, pinArchive, pins: F([...stage.pins, F({ msg: id, at: t, until: null })]) };
-  },
-  'pin.removed'(stage, { data }, t) {
-    const p = activePin(stage, data.message);
-    return p ? { ...stage, pins: F(stage.pins.map((x) => (x === p ? F({ ...x, until: t }) : x))) } : stage;
-  },
-  'outcome.added'(stage, { data }, t, _, after) {
-    const o = outcomes.get(after, data.id);
-    const entry = F({ id: o.id, topic: o.topic, at: t, msg: said(stage, after, o.message), room: messages.get(after, o.message).room, poll: o.pollResult === null ? null : F(o.pollResult) });
-    return { ...stage, outcomes: F([...stage.outcomes, entry]) };
-  },
-  'topic.added'(stage, _, __, ___, after) {
-    return { ...stage, topics: F(topics.list(after).map((x) => F({ id: x.id, title: x.title, createdAt: stageTime(stage, x.createdAt) }))) };
-  },
-  'topic.set'(stage, { data }, t) {
-    return currentTopic(stage) === data.topic ? stage : { ...stage, topicLog: F([...stage.topicLog, F({ topic: data.topic, at: t })]) };
-  },
+  'pin.added'(stage, _, __, ___, after) { return { ...stage, pinned: F([...pins.list(after)]) }; },
+  'pin.removed'(stage, _, __, ___, after) { return { ...stage, pinned: F([...pins.list(after)]) }; },
   'room.started'(stage, { data }, t, _, after) {
     const r = rooms.get(after, data.id);
     return { ...stage, rooms: stageRooms(stage, after), levels: F(withBreakout(stage.levels, levelKey(r.parent), F([...r.members]), r.id, t)) };
@@ -454,12 +430,8 @@ const FOLDS = {
   'room.updated'(stage, _, __, ___, after) { return { ...stage, rooms: stageRooms(stage, after) }; },
   'setting.set'(stage, { data }, t, _, after) {
     const { key, scope, value } = data;
-    if (key === 'anonymous.self') {
-      const rest = stage.anonSeats.filter((id) => id !== scope.participant);
-      return { ...stage, anonSeats: F(value === true ? [...rest, scope.participant] : rest) };
-    }
-    if (key === 'anonymous.room') return { ...stage, anonAll: settings.effective(after, { key, room: null }) === true };
-    if (Object.values(SETTING_KEYS).includes(key)) return { ...stage, settings: settingsOf(after, null, after.log.seq) };
+    if (key === 'anonymous.self' || key === 'anonymous.room') return { ...stage, hiddenSeats: hiddenSeats(stage.seats, after) };
+    if (key === SETTING_KEYS.stacking) return { ...stage, stacking: settings.effective(after, { key }) };
     if (scope.room !== null) return stage; // WebGL's own settings live on the main table
     if (key === 'webgl.minuted' && typeof value === 'boolean' && stage.record.on !== value) {
       const rec = F({ on: value, at: t });

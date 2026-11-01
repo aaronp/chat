@@ -235,7 +235,39 @@ async function main() {
     if (Date.now() > end) throw new Error('the pin never read "faded from the chat"');
     await sleep(500);
   }
+  await shot('4a-pinned');
   step('a dragged bubble pins, and its status follows the clock');
+
+  await tab('Topics', 'Friday lunch');
+  await click('[aria-label="Set topic Friday lunch"]');
+  await until('the topic becomes current', `!!document.querySelector('[aria-label="Clear topic: Friday lunch"]')`);
+  await closePanel();
+  // A bubble dropped on the "As an outcome" tile. The tile is drawn in the page, so ask it where the tile is.
+  const saveOutcome = async (from) => {
+    await mouse('mousePressed', from);
+    await mouse('mouseMoved', [from[0] + 40, from[1]]);
+    await until('dragging the bubble shows the drop tiles', `document.body.textContent.includes('As an outcome of “Friday lunch”')`);
+    await sleep(300);
+    const { x, y } = await ev(`(() => { const b = [...document.querySelectorAll('*')].find((e) => e.children.length === 0 && e.textContent.includes('As an outcome of')).getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+    await mouse('mouseMoved', [x, y]);
+    await mouse('mouseReleased', [x, y]);
+  };
+  await type('we decided');
+  await enter();
+  await sent('a message to save');
+  await sleep(900);
+  await saveOutcome(BUBBLE);
+  await tab('Topics', 'we decided');
+  await closePanel();
+  await type('/poll Which? | Ramen | Tacos');
+  await enter();
+  await sent('a poll to save');
+  await sleep(1000);
+  await saveOutcome([640, 345]);
+  await tab('Topics', 'Ramen 0 · Tacos 0  →  no votes');
+  await sleep(500);
+  await shot('4a-topics-outcomes');
+  step('a saved message and a saved poll show as outcomes of the topic');
 
   await closePanel();
   await mouse('mousePressed', DEE, { modifiers: 8 });
@@ -273,6 +305,7 @@ async function main() {
   await mouse('mouseReleased', [ME[0] + 60, ME[1] - 100]);
   await click('button[aria-label="People, pinned, topics and chat history"]');
   await tab('People', 'moved');
+  await shot('4c-people');
   step('dragging your seat moves it');
 
   const input = async (sel, text) => { await ev(`document.querySelector(${q(sel)}).focus()`); await send('Input.insertText', { text }); await until('the field shows what was typed', `document.querySelector(${q(sel)}).value === ${q(text)}`); };

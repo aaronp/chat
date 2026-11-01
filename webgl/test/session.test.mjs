@@ -2,7 +2,7 @@
 // a second session given the same events gets the same stage model.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { apply, commands, initialState } from '../../engine/index.mjs';
+import { apply, commands, initialState, messages, pins, polls, topics } from '../../engine/index.mjs';
 import { createSession } from '../session.mjs';
 import { createStageModel, levelKey, levelPath, levelRoom, levelView, livesOf, scoreAt, seatLevel } from '../stage-model.mjs';
 import { translate } from '../actions.mjs';
@@ -96,13 +96,13 @@ test('a second session given the same events gets the same stage model', () => {
   const ok = (a, at) => assert.equal(s.dispatch(a, at).error, undefined);
   const launch = (who, kind, target) => ({ type: 'launch', seat: seat(who), kind, target, from: { x: 0, y: 1.3 }, to: { x: 0, y: 0 }, flight: 0.5 });
   ok({ type: 'addSeat', name: 'Dee' }, 0.5);
-  ok({ type: 'addTopic', title: 'Lunch' }, 1); ok({ type: 'setTopic', topic: s.model().topics[0].id }, 1);
+  ok({ type: 'addTopic', title: 'Lunch' }, 1); ok({ type: 'setTopic', topic: topics.list(s.chat.state())[0].id }, 1);
   ok({ type: 'addTheme', theme: DESIGN }, 1); ok({ type: 'setTheme', theme: s.model().themes[0].id }, 1.1);
   ok({ type: 'updateTheme', theme: s.model().themes[0].id, design: { ...DESIGN, name: 'Dusk' } }, 1.2);
   ok({ type: 'record', on: true }, 1.3); ok({ type: 'settings', settings: { ttlScale: 2, stacking: 'orbit' } }, 1.4);
   ok(say('Ada', 'hello'), 2); ok(say('Bo', '/poll Q | A | B'), 2.1); ok(say('Cam', 'reply', { target: { kind: 'msg', id: msg('hello').id } }), 2.2);
   const poll = s.model().messages[1].id;
-  ok({ type: 'vote', seat: seat('Cam'), msg: poll, option: 1 }, 3); ok({ type: 'addOutcome', topic: s.model().topics[0].id, msg: poll }, 3.1); ok({ type: 'closePoll', msg: poll }, 3.2);
+  ok({ type: 'vote', seat: seat('Cam'), msg: poll, option: 1 }, 3); ok({ type: 'addOutcome', topic: topics.list(s.chat.state())[0].id, msg: poll }, 3.1); ok({ type: 'closePoll', msg: poll }, 3.2);
   ok({ type: 'react', seat: seat('Bo'), msg: msg('hello').id, emoji: '🔥' }, 3.3); ok({ type: 'rate', seat: seat('Bo'), msg: msg('hello').id, dir: 1 }, 3.4);
   ok({ type: 'pin', msg: msg('hello').id }, 3.5); ok({ type: 'hold', msg: msg('hello').id, on: true }, 3.6); ok({ type: 'hold', msg: msg('hello').id, on: false }, 3.7);
   ok({ type: 'breakout', level: null, members: [seat('Ada'), seat('Bo')], room: { name: 'Side', private: true } }, 4);
@@ -213,7 +213,7 @@ test('a peer can still act on a message that has left this stage without breakin
   assert.equal(s.model().ratings[id], undefined);
   const pin = commands.pin(s.chat.state(), { author: seat('Bo'), message: id }, ctx);
   s.chat.send(pin.event);
-  assert.equal(s.model().pinArchive[0].text, 'old');
+  assert.equal(messages.get(s.chat.state(), pins.list(s.chat.state())[0]).body.text, 'old');
   assert.ok(livesOf(s.model()).get(msg('later').id));
 });
 
@@ -228,7 +228,7 @@ test('ids that look like Object properties are just ids', () => {
   assert.deepEqual(s.dispatch({ type: 'react', ...q, emoji: '🔥' }, 2), {});
   assert.deepEqual(s.dispatch({ type: 'rate', ...q, dir: 1 }, 2), {});
   const m = s.model();
-  assert.equal(m.votes.constructor.length, 1); assert.equal(m.reactions.constructor.length, 1); assert.equal(scoreAt(m, 'constructor', 3), 1);
+  assert.equal(m.pollCounts.constructor.total, 1); assert.equal(m.reactions.constructor.length, 1); assert.equal(scoreAt(m, 'constructor', 3), 1);
   assert.equal(scoreAt(m, 'toString', 3), 0);
   assert.deepEqual(s.dispatch(say('Ada', 'still fine'), 3), {});
   assert.equal(apply(s.chat.state(), s.chat.events().at(-1)), s.chat.state()); // and redelivery changes nothing
@@ -322,4 +322,38 @@ test('releasing a seat drag sends the move, and the seat stays put on every stag
   for (const t of [1.99, 2, 2.1, 2.2, 2.39, 2.4, 3]) assert.deepEqual(pos(s, t), held, `no twitch at ${t}`);
   const peer = replica(s);
   for (const t of [2, 2.2, 3]) assert.deepEqual(pos(peer, t), held, `the same on another stage at ${t}`);
+});
+
+test('the stage model has no outcomes, topics, votes or pinArchive', () => {
+  const { s } = world();
+  for (const key of ['outcomes', 'topics', 'topicLog', 'votes', 'pinArchive', 'pins', 'settings', 'anonSeats', 'anonAll']) assert.equal(key in s.model(), false, key);
+});
+
+test('a pinned message\'s text is still readable after it has left the stage', () => {
+  const { s, say, msg } = world();
+  s.dispatch(say('Ada', 'keep me'), 0); const id = msg('keep me').id;
+  assert.deepEqual(s.dispatch({ type: 'pin', msg: id }, 1), {});
+  s.dispatch(say('Bo', 'much later'), 100);
+  assert.equal(msg('keep me'), undefined);
+  assert.deepEqual(pins.list(s.chat.state()), [id]);
+  assert.equal(messages.get(s.chat.state(), id).body.text, 'keep me');
+});
+
+test('the stage-only keys the renderer draws from follow the engine', () => {
+  const { s, seat, say, msg } = world();
+  const ok = (a, at) => assert.deepEqual(s.dispatch(a, at), {});
+  ok(say('Ada', '/poll Q | A | B'), 0); const id = s.model().messages[0].id;
+  ok({ type: 'vote', seat: seat('Bo'), msg: id, option: 1 }, 1); ok({ type: 'vote', seat: seat('Cam'), msg: id, option: 1 }, 1); ok({ type: 'vote', seat: seat('Bo'), msg: id, option: 0 }, 2);
+  assert.deepEqual(s.model().pollCounts[id], polls.counts(s.chat.state(), id));
+  ok({ type: 'pin', msg: id }, 3); assert.deepEqual(s.model().pinned, [id]);
+  ok({ type: 'unpin', msg: id }, 4); assert.deepEqual(s.model().pinned, []);
+  assert.equal(s.model().stacking, 'push');
+  ok({ type: 'settings', settings: { stacking: 'orbit', ttlScale: 2 } }, 5); assert.equal(s.model().stacking, 'orbit');
+  ok({ type: 'anon', seat: seat('Ada'), on: true }, 6); assert.deepEqual(s.model().hiddenSeats, [seat('Ada')]);
+  ok({ type: 'anon', seat: null, on: true }, 7); ok({ type: 'addSeat', name: 'Dee' }, 7); // anyone joining an anonymous room is hidden too
+  assert.deepEqual(s.model().hiddenSeats, ['Ada', 'Bo', 'Cam', 'Dee'].map(seat));
+  ok({ type: 'launch', seat: seat('Bo'), kind: 'snowball', target: null, from: { x: 0, y: 1 }, to: { x: 0, y: 0 }, flight: 0.5 }, 8);
+  assert.equal(s.model().shots.at(-1).anon, true);
+  ok({ type: 'anon', seat: null, on: false }, 9); assert.deepEqual(s.model().hiddenSeats, [seat('Ada')]);
+  assert.deepEqual(replica(s).model(), s.model());
 });

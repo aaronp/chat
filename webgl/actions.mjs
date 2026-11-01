@@ -1,12 +1,12 @@
 // Today's actions, with today's refusals, become engine events. `translate` checks in the order the old reducer did,
 // reading the stage for anything that depends on what is on screen, then builds events with the engine's commands.
 // Stage times are seconds; event times are whole milliseconds from epochMs (see roundMs in stage-model.mjs).
-import { commands, metadata, EFFECTS, rooms } from '../engine/index.mjs';
+import { commands, metadata, pins, EFFECTS, rooms, topics } from '../engine/index.mjs';
 import { Type, check, partial } from '../engine/schema.mjs';
 import { ThemeFx, ThemeDesign, themeDesign } from './themes.mjs';
 import {
   FADE, MAX_SEATS, SETTING_KEYS, roundMs, openRooms, levelKey, levelOfSeat, levelOfRoom, levelState,
-  seatOf, msgOf, roomOf, themeOf, topicOf, activePin, livesOf,
+  seatOf, msgOf, roomOf, themeOf, livesOf,
 } from './stage-model.mjs';
 
 export const Schemas = { ThemeFx, ThemeDesign };
@@ -216,14 +216,14 @@ const TRANSLATE = {
     seatOf(stage, a.seat); msgOf(stage, a.msg);
     return [run('rate', { author: a.seat, message: a.msg, dir: a.dir })];
   },
-  pin(a, { stage, at, host, run }) {
+  pin(a, { stage, state, at, host, run }) {
     const m = msgOf(stage, a.msg);
-    if (activePin(stage, m.id)) throw new Error('that bubble is already pinned');
+    if (pins.isPinned(state, m.id)) throw new Error('that bubble is already pinned');
     if (!(livesOf(stage).get(m.id).dieAt - FADE > at)) throw new Error('that bubble is already fading and cannot be pinned');
     return [run('pin', { author: host, message: m.id })];
   },
-  unpin(a, { stage, host, run }) { // works after the bubble has gone too: the pin outlives it
-    if (!activePin(stage, a.msg)) throw new Error('that bubble is not pinned');
+  unpin(a, { state, host, run }) { // works after the bubble has gone too: the pin outlives it
+    if (!pins.isPinned(state, a.msg)) throw new Error('that bubble is not pinned');
     return [run('unpin', { author: host, message: a.msg })];
   },
   settings: (a, { host, run }) => Object.entries(a.settings).map(([name, value]) => run('setSetting', { author: host, key: SETTING_KEYS[name], scope: { room: null }, value })),
@@ -308,8 +308,9 @@ const TRANSLATE = {
   },
   addTopic: (a, { host, run }) => [run('addTopic', { author: host, title: a.title })],
   setTopic: (a, { host, run }) => [run('setTopic', { author: host, topic: a.topic })],
-  addOutcome(a, { stage, host, run }) {
-    topicOf(stage, a.topic); msgOf(stage, a.msg);
+  addOutcome(a, { stage, state, host, run }) {
+    if (topics.get(state, a.topic) === null) throw new Error(`no topic "${a.topic}"`);
+    msgOf(stage, a.msg);
     return [run('addOutcome', { author: host, topic: a.topic, message: a.msg })];
   },
   closePoll(a, { stage, at, host, run }) {
