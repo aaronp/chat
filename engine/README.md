@@ -14,8 +14,8 @@ Everything is imported from `engine/index.mjs`.
 
 `{ v: 1, id, chat, room, author, at, kind, data }`, as JSON, at most `MAX_EVENT_BYTES` (64 KiB).
 `room` is a room ID or `null` for the main table: lifecycle, membership, participants, topics and settings use `null`;
-a message uses the room it was said in; anything about a message uses that message's room. An event whose `kind` or
-metadata key isn't known is kept in `state.log.unknown` and ignored.
+a message uses the room it was said in; anything about a message uses that message's room. An event whose `kind` isn't known is kept in `state.log.unknown` and ignored;
+metadata keys are never unknown, they are stored as given. Command input shapes are in `commands.mjs`.
 
 ## Kinds and their `data`
 

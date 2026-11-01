@@ -63,3 +63,10 @@ test('a blank title is rejected', () => {
 test('whitespace in titles collapses', () => {
   assert.equal(topics.get(run(add('t1', '  Next \n  quarter  ')), 't1').title, 'Next quarter');
 });
+
+test('a topic whose ID is "null" is not current until set, and null still clears it', () => {
+  const s = run(add('null', 'Odd'));
+  assert.equal(topics.current(s), null);
+  assert.equal(topics.current(run(add('null', 'Odd'), set('null'))).id, 'null');
+  assert.equal(topics.current(run(add('null', 'Odd'), set('null'), set(null))), null);
+});

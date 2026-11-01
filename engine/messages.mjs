@@ -28,7 +28,9 @@ export const handlers = {
     if (!participants.get(state, author)) throw new Reject(`${author} is not in the chat`);
     if (room !== null && !rooms.get(state, room)) throw new Reject(`there is no room ${room}`);
     if (idmap.get(slice.byId, data.id)) throw new Reject(`message ${data.id} already exists`);
-    const { target } = data;
+    const { target, body } = data;
+    if ((body.kind === 'poll') !== (body.poll !== null)) throw new Reject('a poll message needs a poll, and only a poll message has one');
+    if ((body.kind === 'link') !== (body.link !== null)) throw new Reject('a link message needs a link, and only a link message has one');
     if (target !== null && target.kind === 'participant') {
       const them = participants.get(state, target.id);
       if (!them) throw new Reject(`${target.id} is not in the chat`);

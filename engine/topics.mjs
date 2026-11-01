@@ -6,7 +6,10 @@ export const initial = { byId: {}, order: [], log: [] };
 export const get = (state, id) => (Object.hasOwn(state.topics.byId, id) ? state.topics.byId[id] : null);
 export const list = (state) => state.topics.order.map((id) => state.topics.byId[id]);
 export const current = (state) => at(state, state.log.seq);
-export const at = (state, seq) => get(state, state.topics.log.findLast((e) => e.seq <= seq)?.topic ?? null);
+export const at = (state, seq) => {
+  const id = state.topics.log.findLast((e) => e.seq <= seq)?.topic ?? null;
+  return id === null ? null : get(state, id); // not get(null): an own key called "null" would match
+};
 
 export const handlers = {
   'topic.added': (slice, { data, at }) => {

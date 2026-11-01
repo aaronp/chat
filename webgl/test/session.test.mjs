@@ -357,3 +357,13 @@ test('the stage-only keys the renderer draws from follow the engine', () => {
   ok({ type: 'anon', seat: null, on: false }, 9); assert.deepEqual(s.model().hiddenSeats, [seat('Ada')]);
   assert.deepEqual(replica(s).model(), s.model());
 });
+
+test("a peer's poll without a poll, or link without a link, leaves the stage unchanged", () => {
+  const { s, seat } = world();
+  const before = s.model();
+  for (const body of [{ kind: 'poll', text: '', link: null, poll: null }, { kind: 'link', text: '', link: null, poll: null }]) {
+    s.chat.send(peerEvent(s, 'message.sent', { id: 'bad-' + body.kind, body, target: null, meta: null }, seat('Ada')));
+  }
+  assert.equal(s.chat.state().log.rejected.length, 2);
+  assert.equal(s.model(), before);
+});

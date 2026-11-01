@@ -123,3 +123,19 @@ test('a rejected message writes no metadata', () => {
   assert.equal(metadata.get(s, 'message:m', 'delivery'), undefined);
   assert.deepEqual(metadata.all(s, 'message:m'), {});
 });
+
+const LINK = { url: 'https://a.io/x', domain: 'a.io', title: 'X' }, POLL = { question: 'Q?', options: ['A', 'B'] };
+for (const [name, b] of [
+  ['a poll with no poll', { kind: 'poll', text: '', link: null, poll: null }],
+  ['a link with no link', { kind: 'link', text: '', link: null, poll: null }],
+  ['a text with a poll', { kind: 'text', text: 'x', link: null, poll: POLL }],
+  ['an emoji with a link', { kind: 'emoji', text: '👍', link: LINK, poll: null }],
+  ['a poll with a link', { kind: 'poll', text: '', link: LINK, poll: POLL }],
+  ['a link with a poll', { kind: 'link', text: '', link: LINK, poll: POLL }],
+]) {
+  test(`${name} is rejected and not stored`, () => {
+    const s = run(ev('message.sent', { id: 'm1', body: b, target: null, meta: null }));
+    assert.equal(messages.get(s, 'm1'), null);
+    assert.equal(s.log.rejected.length, 1);
+  });
+}
