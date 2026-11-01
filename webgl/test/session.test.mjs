@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { apply, commands, initialState, messages, pins, polls, topics } from '../../engine/index.mjs';
 import { createSession } from '../session.mjs';
+import { createMemoryHub } from '../../transport/memory.mjs';
 import { createStageModel, levelKey, levelPath, levelRoom, levelView, livesOf, scoreAt, seatLevel } from '../stage-model.mjs';
 import { translate } from '../actions.mjs';
 import '../chatgl.mjs';
@@ -369,4 +370,82 @@ test("a peer's poll without a poll, or link without a link, leaves the stage unc
   }
   assert.equal(s.chat.state().log.rejected.length, 2);
   assert.equal(s.model(), before);
+});
+
+const peer = (hub, p, o = {}) => createSession({ seed: 7, epochMs: EPOCH, newId: counter(p), transport: hub.connect(), ...o });
+
+test("two sessions on one hub see each other's seats and messages", async () => {
+  const hub = createMemoryHub();
+  const a = peer(hub, 'a'); const b = peer(hub, 'b');
+  const ida = (await a.join('Ada')).id; const idb = (await b.join('Bo')).id;
+  assert.equal(a.self(), ida);
+  assert.deepEqual(a.model().seats.map((x) => x.name), ['Ada', 'Bo']);
+  assert.deepEqual(b.model().seats.map((x) => x.name), ['Ada', 'Bo']);
+  const say = (seat, text) => ({ type: 'say', seat, text, effect: 'auto', target: null, look: null, volume: 0.5 });
+  assert.deepEqual(a.dispatch(say(ida, 'hi'), 1), {});
+  assert.deepEqual(b.dispatch(say(idb, 'hello'), 2), {});
+  for (const s of [a, b]) assert.deepEqual(s.model().messages.map((m) => m.text), ['hi', 'hello']);
+});
+
+test('a late session replays to a deep-equal stage model when given the same epoch and seed', async () => {
+  const hub = createMemoryHub();
+  const a = peer(hub, 'a');
+  const id = (await a.join('Ada')).id;
+  await peer(hub, 'b').join('Bo');
+  a.dispatch({ type: 'say', seat: id, text: 'hi', effect: 'auto', target: null, look: null, volume: 0.5 }, 1);
+  assert.deepEqual(peer(hub, 'c').model(), a.model());
+});
+
+test('events far older than the epoch fold without error', async () => {
+  const hub = createMemoryHub();
+  const a = peer(hub, 'a');
+  const errors = []; a.listen({ error: (m) => errors.push(m) });
+  const id = (await a.join('Ada')).id;
+  const old = { ...commands.setSetting(a.chat.state(), { author: id, key: 'x', scope: 'chat', value: 1 }, { ...a.chat.ctx, now: () => EPOCH - 86_400_000 }).event };
+  await a.chat.send(old);
+  assert.equal(a.dispatch({ type: 'say', seat: id, text: 'later', effect: 'auto', target: null, look: null, volume: 0.5 }, 1).error, undefined);
+  assert.deepEqual(errors, []);
+  assert.equal(a.model().messages.at(-1).text, 'later');
+});
+
+test("on a held hub, dispatch doesn't change the model until release, and listen.changed then fires", async () => {
+  const hub = createMemoryHub({ held: true });
+  const a = peer(hub, 'a'); let changed = 0; a.listen({ changed: () => { changed++; } });
+  const joined = a.join('Ada'); hub.release(); const id = (await joined).id;
+  const before = a.model(); changed = 0;
+  a.dispatch({ type: 'say', seat: id, text: 'wait', effect: 'auto', target: null, look: null, volume: 0.5 }, 1);
+  assert.equal(a.model(), before); assert.equal(changed, 0);
+  hub.release();
+  assert.notEqual(a.model(), before); assert.ok(changed > 0);
+});
+
+test('an action with a self is sent as self, not seat 0', async () => {
+  const hub = createMemoryHub();
+  const a = peer(hub, 'a'); const b = peer(hub, 'b');
+  await a.join('Ada'); const idb = (await b.join('Bo')).id;
+  assert.deepEqual(b.dispatch({ type: 'settings', settings: { stacking: 'orbit' } }, 1), {});
+  assert.equal(b.chat.events().at(-1).author, idb);
+});
+
+test("a refused own event reaches listen.error; someone else's refused event doesn't", async () => {
+  const hub = createMemoryHub();
+  const a = peer(hub, 'a'); const b = peer(hub, 'b');
+  const ea = []; const eb = [];
+  a.listen({ error: (m) => ea.push(m) }); b.listen({ error: (m) => eb.push(m) });
+  const ida = (await a.join('Ada')).id; await b.join('Bo');
+  // a bad event from a, built without local validation
+  const bad = { v: 1, id: 'bad1', chat: 'table', room: null, author: ida, at: EPOCH, kind: 'message.sent', data: {} };
+  await a.chat.send(bad);
+  assert.equal(ea.length, 1); assert.deepEqual(eb, []);
+});
+
+test('a failed send reaches listen.error', async () => {
+  const t = { ...createMemoryHub().connect(), send: () => Promise.reject(new Error('socket closed')) };
+  const a = peer(createMemoryHub(), 'a', { transport: t });
+  const errors = []; a.listen({ error: (m) => errors.push(m) });
+  a.setSelf('x');
+  a.dispatch({ type: 'addSeat', name: 'Ada' }, 1);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(errors, ['socket closed']);
+  assert.deepEqual(await a.join('Bo'), { error: 'socket closed' });
 });

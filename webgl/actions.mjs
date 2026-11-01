@@ -333,10 +333,11 @@ const TRANSLATE = {
 };
 
 /**
- * `session` is { state, stage, ctx: { chat, newId }, clock }, where clock is the stage time of the last action.
+ * `session` is { state, stage, ctx: { chat, newId }, clock, self }, where clock is the stage time of the last action
+ * and self is the session's own participant ID, or null.
  * Returns { error }, or { events }, plus `drag` for a seat move in progress, which only the local stage sees.
  */
-export function translate(action, { state, stage, ctx, clock }) {
+export function translate(action, { state, stage, ctx, clock, self = null }) {
   try {
     checkAction(action);
     const at = roundMs(action.at);
@@ -348,8 +349,8 @@ export function translate(action, { state, stage, ctx, clock }) {
       if (r.error) throw new Error(r.error);
       return r.event;
     };
-    // "host" is seat 0 on one page; once a relay arrives it must be the stage's own participant, so they don't speak as someone else.
-    const host = stage.seats.length > 0 ? stage.seats[0].id : 'stage'; // who an action no seat took is sent as
+    // "host" is the session's own participant when it has one, so nobody speaks as someone else; the demo has none and acts as seat 0.
+    const host = self ?? (stage.seats.length > 0 ? stage.seats[0].id : 'stage'); // who an action no seat took is sent as
     return { events: TRANSLATE[action.type](action, { state, stage, ctx, at, ms, host, run }) };
   } catch (err) {
     if (err.constructor !== Error || err.message.startsWith('bug:')) throw err; // refusals are plain Errors, anything else is a bug

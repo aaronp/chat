@@ -1,21 +1,37 @@
 // One chat for the page: actions go in, events go over the transport, and events fold into the stage model.
-import { apply, createChat, isRejected, newId as randomId, participants } from '../engine/index.mjs';
+import { apply, commands, createChat, initialState, isRejected, newId as randomId, participants } from '../engine/index.mjs';
 import { createMemoryHub } from '../transport/memory.mjs';
 import { translate } from './actions.mjs';
 import { createStageModel, moveSeatOn, roundMs, stageReduce } from './stage-model.mjs';
 
-export function createSession({ seed, epochMs: rawEpochMs, seats = [], newId = randomId }) {
+export function createSession({ seed, epochMs: rawEpochMs, seats = [], newId = randomId, transport = createMemoryHub().connect(), chatId = 'table' }) {
   const epochMs = Math.round(rawEpochMs); // event times are whole milliseconds, so the epoch must be too
-  const chat = createChat({ chat: 'table', transport: createMemoryHub().connect(), newId, now: Date.now });
+  const chat = createChat({ chat: chatId, transport, newId, now: Date.now });
   let stage = createStageModel({ seed, epochMs });
   let clock = 0; // stage time of the last action, which new actions may not precede
-  chat.subscribe((event, before, after) => { stage = stageReduce(stage, event, before, after); });
+  // A transport replays its history inside createChat, before anyone can subscribe, so fold what is already there.
+  let before = initialState();
+  for (const event of chat.events()) { const after = apply(before, event); stage = stageReduce(stage, event, before, after); before = after; }
+  let self = null; // this session's own participant, once it has joined
+  const listeners = new Set();
+  const pendingJoins = new Map(); // event ID -> resolve, for joins waiting to fold
+  const tell = (name, ...args) => { for (const l of [...listeners]) l[name]?.(...args); };
+  chat.subscribe((event, before, after) => {
+    stage = stageReduce(stage, event, before, after);
+    const refused = isRejected(after, event.id) ? after.log.rejected.at(-1).reason : null;
+    const join = pendingJoins.get(event.id);
+    if (join) { pendingJoins.delete(event.id); join(refused === null ? event : { error: refused }); }
+    else if (refused !== null && self !== null && event.author === self) tell('error', refused);
+    tell('changed');
+  });
+  chat.lost.then((reason) => tell('lost', reason));
+  const send = (event) => Promise.resolve(chat.send(event));
 
   // Works the batch out on copies, so later actions see earlier ones and a refusal anywhere leaves nothing behind.
   // Nothing is sent until all of it has succeeded.
   function dispatch(action, atSeconds) {
     const list = Array.isArray(action) ? action : [action];
-    let spec = { state: chat.state(), stage, ctx: chat.ctx, clock };
+    let spec = { state: chat.state(), stage, ctx: chat.ctx, clock, self };
     const steps = [];
     for (const a of list) {
       const r = translate({ ...a, at: atSeconds }, spec);
@@ -24,7 +40,7 @@ export function createSession({ seed, epochMs: rawEpochMs, seats = [], newId = r
         const after = apply(spec.state, event);
         if (isRejected(after, event.id)) return { error: after.log.rejected.at(-1).reason };
         spec = { ...spec, state: after, stage: stageReduce(spec.stage, event, spec.state, after) };
-        steps.push(() => chat.send(event));
+        steps.push(() => { send(event).catch((err) => tell('error', err.message)); });
       }
       if (r.drag) {
         const { seat, value, at } = r.drag;
@@ -43,5 +59,20 @@ export function createSession({ seed, epochMs: rawEpochMs, seats = [], newId = r
     if (r.error !== undefined) throw new Error(r.error);
   }
 
-  return { dispatch, model: () => stage, chat, participantIds: () => participants.list(chat.state()).map((p) => p.id) };
+  function setSelf(id) { self = id; }
+
+  // Resolves once the join has folded in, which on a slow transport is long after the send.
+  function join(name) {
+    const id = newId();
+    const r = commands.join(chat.state(), { author: id, name }, chat.ctx);
+    if (r.error !== undefined) return Promise.resolve({ error: r.error });
+    return new Promise((resolve) => {
+      pendingJoins.set(r.event.id, (outcome) => { if (outcome.error === undefined) setSelf(id); resolve(outcome.error === undefined ? { id } : outcome); });
+      send(r.event).catch((err) => { pendingJoins.delete(r.event.id); resolve({ error: err.message }); });
+    });
+  }
+
+  function listen(fns) { listeners.add(fns); return () => listeners.delete(fns); }
+
+  return { self: () => self, setSelf, join, listen, ready: chat.ready, dispatch, model: () => stage, chat, participantIds: () => participants.list(chat.state()).map((p) => p.id) };
 }
