@@ -5,6 +5,11 @@ function graphemes(s) {
 }
 const URL_RE = /\bhttps?:\/\/[^\s<>"]+/i;
 const EMOJI_ONLY_RE = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|️|‍|\s)+$/u;
+// The one emoji a trimmed string is, or null. Used for reactions.
+export function singleEmoji(raw) {
+  const g = graphemes(raw.trim());
+  return g.length === 1 && EMOJI_ONLY_RE.test(g[0]) ? g[0] : null;
+}
 function titleFromUrl(u, domain) {
   const segs = u.pathname.split('/').filter((s) => s.length > 0);
   if (segs.length === 0) return domain;

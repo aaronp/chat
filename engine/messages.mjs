@@ -8,6 +8,12 @@ import * as settings from './settings.mjs';
 export const initial = { byId: idmap.empty(), order: [] };
 
 export const get = (state, id) => idmap.get(state.messages.byId, id) ?? null;
+// The message, or a rejection naming the missing ID. For pieces whose events point at a message.
+export function need(state, id) {
+  const m = get(state, id);
+  if (!m) throw new Reject(`there is no message ${id}`);
+  return m;
+}
 export const list = (state) => state.messages.order.map((id) => get(state, id));
 export const inRoom = (state, roomId) => list(state).filter((m) => m.room === roomId);
 

@@ -50,6 +50,26 @@ export const dataSchemas = {
     }, { description: 'Who or what the message is directed at; null is to the room.' })),
     meta: Type.Nullable(Type.Any({ description: 'Metadata for this message, as { key: value }, stored under message:<id> in the same step.', examples: [{ delivery: { effect: 'shout', volume: 0.9, look: null } }] })),
   }, { description: 'Say something.' }),
+  'poll.voted': Type.Object({
+    message: Type.String({ minLength: 1, description: 'The poll message\'s ID.', examples: ['m1'] }),
+    option: Type.Integer({ min: 0, description: 'Index of the chosen option.', examples: [0] }),
+  }, { description: 'Vote in a poll, or move your vote.' }),
+  'poll.closed': Type.Object({ message: Type.String({ minLength: 1, description: 'The poll message\'s ID.', examples: ['m1'] }) }, { description: 'Close a poll to further votes.' }),
+  'reaction.added': Type.Object({
+    message: Type.String({ minLength: 1, description: 'Message ID.', examples: ['m1'] }),
+    emoji: Type.String({ description: 'A single emoji.', examples: ['👍'] }),
+  }, { description: 'React to a message.' }),
+  'rating.set': Type.Object({
+    message: Type.String({ minLength: 1, description: 'Message ID.', examples: ['m1'] }),
+    dir: Type.Integer({ min: -1, max: 1, description: '1 up, -1 down, 0 withdraws.', examples: [1] }),
+  }, { description: 'Set the author\'s one rating of a message.' }),
+  'pin.added': Type.Object({ message: Type.String({ minLength: 1, description: 'Message ID.', examples: ['m1'] }) }, { description: 'Pin a message.' }),
+  'pin.removed': Type.Object({ message: Type.String({ minLength: 1, description: 'Message ID.', examples: ['m1'] }) }, { description: 'Unpin a message.' }),
+  'outcome.added': Type.Object({
+    id: Type.String({ minLength: 1, description: 'The new outcome\'s ID, chosen by the author.', examples: ['o1'] }),
+    topic: Type.String({ minLength: 1, description: 'Topic ID.', examples: ['t1'] }),
+    message: Type.String({ minLength: 1, description: 'Message ID.', examples: ['m1'] }),
+  }, { description: 'Record a message as an outcome of a topic; a poll\'s result is kept as it stands now.' }),
   'metadata.set': Type.Object({
     target: Type.String({ minLength: 1, description: 'What it decorates: message:<id>, participant:<id>, room:<id> or chat. Not checked.', examples: ['message:m1'] }),
     key: Type.String({ minLength: 1, description: 'Namespaced by owner: plain for shared meaning, a view prefix (webgl.*) otherwise.', examples: ['delivery'] }),

@@ -7,9 +7,14 @@ import * as topics from './topics.mjs';
 import * as settings from './settings.mjs';
 import * as messages from './messages.mjs';
 import * as metadata from './metadata.mjs';
+import * as polls from './polls.mjs';
+import * as reactions from './reactions.mjs';
+import * as ratings from './ratings.mjs';
+import * as pins from './pins.mjs';
+import * as outcomes from './outcomes.mjs';
 
 // The one list of pieces. Each task adds its piece here.
-const pieces = { participants, rooms, topics, settings, messages, metadata };
+const pieces = { participants, rooms, topics, settings, messages, metadata, polls, reactions, ratings, pins, outcomes };
 
 export function initialState() {
   const state = { log: { seq: 0, seen: idmap.empty(), rejected: [], unknown: [] } };
