@@ -58,7 +58,7 @@ function checkTable(state, table) {
   if (table === null) return;
   const parent = get(state, table);
   if (!parent) throw new Reject(`there is no room ${table}`);
-  if (!parent.open) throw new Reject(`room "${parent.name}" is not open, so it cannot hold a breakout`);
+  if (!parent.open) throw new Reject(`room "${table}" is not open, so it cannot hold a breakout`);
 }
 
 function checkNotMaximised(state, table) {
@@ -125,7 +125,7 @@ export const handlers = {
     const r = get(state, event.data.room);
     if (!r) throw new Reject(`there is no room ${event.data.room}`);
     if (r.open) throw new Reject(`${r.name} is already maximised`);
-    checkTable(state, r.parent);
+    if (r.parent !== null && !get(state, r.parent)?.open) throw new Reject(`${r.name} sits inside a room that is not open`);
     if (activeBreakout(state, r.parent) !== r.id) throw new Reject(`${r.name} is not the running breakout at its table`);
     if (r.members.length < 2) throw new Reject('a room needs at least two people to maximise');
     return put(slice, [withLog(r, 'open', event, state, { open: true })]);

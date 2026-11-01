@@ -50,7 +50,7 @@ test('a member listed twice is rejected; so is an unknown participant', () => {
 
 test('a nested room needs its parent maximised', () => {
   const s = run(start('r1', null, ['p1', 'p2']), start('r2', 'r1', ['p1', 'p2']));
-  assert.match(lastReason(s), /is not open/);
+  assert.equal(lastReason(s), 'room "r1" is not open, so it cannot hold a breakout');
   assert.equal(rooms.get(s, 'r2'), null);
 });
 
@@ -154,4 +154,10 @@ test('room.updated renames and changes privacy; blank is rejected; null keeps', 
   s = run(start('r1', null, ['p1', 'p2']), upd('  ', null));
   assert.equal(s.log.rejected.length, 1);
   assert.equal(run(ev('room.updated', { room: 'zz', name: 'x', private: null })).log.rejected.length, 1);
+});
+
+test('maximising under a closed parent is rejected with the legacy wording', () => {
+  const s = run(start('r1', null, ['p1', 'p2', 'p3']), max('r1'), start('r2', 'r1', ['p1', 'p2']), close('r1'), max('r2'));
+  assert.equal(lastReason(s), 'r2 sits inside a room that is not open');
+  assert.equal(rooms.get(s, 'r2').open, false);
 });
