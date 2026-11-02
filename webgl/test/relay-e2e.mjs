@@ -102,7 +102,10 @@ async function main() {
     for (const p of [A, B]) for (const m of ['hello from A', 'hello from B']) await p.tab('Chat', m);
     step('a message sent from each appears in the other\'s Chat tab');
 
+    // Page.reload returns as the reload starts, so mark this document and wait for its replacement to mount.
+    await B.ev('window.__old = 1');
     await B.send('Page.reload');
+    await B.until('B reloads', `!window.__old && !!document.getElementById('dc-root')`, 20000);
     await B.seated('back in the seat after a reload');
     await B.hasSeats('Ada,Bo');
     await B.tab('Chat', 'hello from A');
@@ -151,6 +154,7 @@ async function main() {
     }
     step('screenshots of A\'s and B\'s tables');
     console.log('screenshots: ' + shots);
+    checkErrors();
     console.log('PASS');
   }
 }

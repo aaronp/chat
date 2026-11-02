@@ -8,6 +8,7 @@ import { homedir, tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 
 export const REPO = resolve(import.meta.dirname, '../..');
+const SEND_TIMEOUT_MS = 30_000;
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let chrome = null, server = null, profile = null;
@@ -60,6 +61,7 @@ async function connect(target, origin, label) {
     const d = JSON.parse(m.data);
     if (d.id !== undefined) {
       const p = pending.get(d.id); pending.delete(d.id);
+      if (!p) return; // answered after it timed out
       if (d.error) p.reject(new Error(d.error.message)); else p.resolve(d.result);
     } else if (d.method === 'Runtime.exceptionThrown') {
       const x = d.params.exceptionDetails;
@@ -74,7 +76,15 @@ async function connect(target, origin, label) {
       if (!foreign && !/^Error: <\w+> attribute .*"\{\{[^}]*\}\}"/.test(e.text)) report(`${e.text} ${e.url ?? ''}`);
     }
   };
-  return (method, params = {}) => new Promise((resolve, reject) => { pending.set(++id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })); });
+  // A browser that dies or stops answering fails the call, naming it, instead of hanging until the overall timeout.
+  ws.onclose = () => { for (const p of pending.values()) p.reject(new Error('browser connection closed')); pending.clear(); };
+  return (method, params = {}) => new Promise((resolve, reject) => {
+    const n = ++id;
+    const timer = setTimeout(() => { pending.delete(n); reject(new Error(`no answer from the browser to ${method} after ${SEND_TIMEOUT_MS / 1000} s`)); }, SEND_TIMEOUT_MS);
+    const done = (fn) => (v) => { clearTimeout(timer); fn(v); };
+    pending.set(n, { resolve: done(resolve), reject: done(reject) });
+    ws.send(JSON.stringify({ id: n, method, params }));
+  });
 }
 
 // A page's CDP calls and the helpers every test uses on it.
@@ -122,7 +132,7 @@ export async function start({ timeoutMs }) {
     const port = readFileSync(portFile, 'utf8').split('\n')[0];
     if (!port) continue;
     debug = `http://127.0.0.1:${port}`;
-    try { first = (await (await fetch(`${debug}/json`)).json()).find((t) => t.type === 'page'); } catch {}
+    try { first = (await (await fetch(`${debug}/json`, { signal: AbortSignal.timeout(2000) })).json()).find((t) => t.type === 'page'); } catch {}
   }
   if (first === undefined) throw new Error('the browser did not offer a page to debug');
 
