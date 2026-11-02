@@ -1596,11 +1596,33 @@ void main(){
       quad(p, x - r, y - r, r * 2, r * 2);
     }
 
+    // Safari builds a program's GPU pipeline at its first draw, not at link, and often lost the context building the
+    // bubble shader mid-animation (a relay chat's first bubble comes long after its first frame). So the first frame
+    // draws every program once, invisibly (alpha 0); the background then paints over it. This made losses rarer in
+    // Safari 18.6 but did not end them: see "Known limits" in README.md.
+    let warm = false;
+    function warmUp() {
+      warm = true;
+      for (const p of [P.seat, P.bubble, P.sprite]) {
+        gl.useProgram(p.p);
+        gl.uniform1f(U(p, 'uAlpha'), 0);
+        if (p === P.bubble) gl.uniform1f(U(p, 'uScale'), 1);
+        bindTex(p, blank);
+        quad(p, 0, 0, 1, 1);
+      }
+      const p = P.thread; gl.useProgram(p.p);
+      gl.uniform2f(U(p, 'uRes'), css.w, css.h); gl.uniform1f(U(p, 'uAlpha'), 0);
+      gl.bindVertexArray(threadVao); gl.bindBuffer(gl.ARRAY_BUFFER, tb);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(16), gl.DYNAMIC_DRAW);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
     function render(frame, cache) {
       if (css.w === 0) return;
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      if (!warm) warmUp();
       const t = frame.t;
       // background
       let p = P.bg; gl.useProgram(p.p);

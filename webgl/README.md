@@ -33,6 +33,11 @@ so a reload keeps it and a second tab is a second person. `boot.mjs` loads `../t
 only for a join link. A link with a part missing, or to a topic that doesn't exist, says why and links
 back to the dashboard.
 
+**Safari isn't supported yet.** In Safari 18.6, drawing the first bubble in a relay chat often loses the WebGL
+context (the demo usually survives), and after a few losses Safari turns WebGL off for every page until it is quit
+and reopened. The stage now waits out a lost context and warms its shaders up on the first frame, which made losses
+rarer but didn't end them. Use Chrome or Firefox for now; an HTML chat view is the planned answer.
+
 Known limits of a relay chat:
 
 - **Anyone can act as anyone.** Relay's auth is off, so nothing ties an event's author to its sender.
