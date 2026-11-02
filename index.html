@@ -14,14 +14,36 @@ a{flex:0 1 300px;padding:24px;background:#1B1820;border:1px solid #332D3B;border
 a:hover{background:#25212B;border-color:#F4A259}
 a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 strong{display:block;margin-bottom:8px;font-size:20px;color:#F4A259}
+main{max-width:640px;margin:0 auto}
+label{display:block;margin:4px 0}
+li a{display:inline;padding:0;background:none;border:0}
 span{color:#A9A2B3}
 </style>
 </head>
 <body>
 <h1>Circle chat</h1>
 <nav>
-<a href="./webgl/Main.dc.html"><strong>WebGL</strong><span>The new round table UI.</span></a>
-<a href="./Main.dc.html"><strong>Traditional</strong><span>The existing chat UI.</span></a>
+<a href="./webgl/Main.dc.html"><strong>WebGL (Demo)</strong><span>The new round table UI.</span></a>
+<a href="./Main.dc.html"><strong>Traditional (Demo)</strong><span>The existing chat UI.</span></a>
 </nav>
+<main>
+<form id="start"><h2>Start a chat</h2>
+<p><label>Chat title <input id="start-title" required></label>
+<label>Your name <input id="start-name" required></label></p>
+<p><label>Relay group <input id="start-group" required></label>
+<label>Relay topic <input id="start-topic" required></label></p>
+<p><label>Server <input id="start-server" required></label>
+<label>Database <input id="start-db" required></label></p>
+<button>Start</button> <output id="start-error" role="alert"></output></form>
+<form id="join"><h2>Join a chat</h2>
+<p><label>Link or group.topic <input id="join-input" required></label></p>
+<p><label>Server <input id="join-server"></label>
+<label>Database <input id="join-db"></label></p>
+<button>Join</button> <output id="join-error" role="alert"></output></form>
+<form id="list"><h2>See a group's chats</h2>
+<p><label>Relay group <input id="list-group" required></label> (uses the server and database above)</p>
+<button>List</button> <output id="list-error" role="alert"></output><ul id="list-out"></ul></form>
+</main>
+<script type="module" src="./dashboard.mjs"></script>
 </body>
 </html>
