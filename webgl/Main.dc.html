@@ -1713,6 +1713,7 @@ class Component extends DCLogic {
     this.setState({ speaker: id, seatsOpen: false, target: !sameTable || (s.target && s.target.kind === 'seat' && s.target.id === id) ? null : s.target });
   }
   addPerson() {
+    if (this.relay) return; // in a relay chat people join from their own link
     const name = (this.st().newName || '').trim();
     if (!name) { this.setState({ error: 'Type a name first.' }); return; }
     if (this.apply({ type: 'addSeat', name })) this.setState({ newName: '' });
@@ -2118,7 +2119,7 @@ class Component extends DCLogic {
       'auto-join': 'Joining ' + title + '…', prompt: 'You’re joining ' + title,
     }[e.screen];
     const join = () => { const name = (this.st().joinName || '').trim(); if (!name) { this.setState({ entryError: 'Type your name first.' }); return; } this.joinAs(name); };
-    const link = r && this.model ? window.ChatRelay.buildLink(location.origin + location.pathname, r.link) : '';
+    const link = r && this.model ? window.ChatRelay.buildLink(location.href.split(/[?#]/)[0], r.link) : '';
     return {
       relayChat: !!r, notRelay: !r,
       hasEntry: e !== null, entryText: text, entryPrompt: e !== null && e.screen === 'prompt', entryHasLink: e !== null && (e.screen === 'failed' || e.screen === 'full'),
