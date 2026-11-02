@@ -36,7 +36,7 @@ export async function connectRelay(link) {
     subscribe({ onPayload, onReady, onLost }) {
       let stopped = false, pulling = false, queued = false, ready = false, last;
       let unwatch = () => {};
-      const stop = () => { stopped = true; subs.delete(fail); unwatch(); };
+      const stop = () => { if (stopped) return; stopped = true; subs.delete(fail); unwatch(); };
       const fail = (why) => { if (stopped || closing) return; stop(); onLost?.(why); };
       let current = Promise.resolve();
       // Resolves once a pull that began after this call has delivered; never rejects.

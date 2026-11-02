@@ -2,6 +2,7 @@
 // `make relay-setup` (auth off), so it is not named *.test.mjs and `make test` skips it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import net from 'node:net';
 import { transportContract } from './contract.mjs';
 import { connectRelay, provision, listChats } from '../relay.mjs';
 import { connect } from '../../vendor/relay-client.js';
@@ -77,17 +78,79 @@ test('subscribing to a missing topic reports through onLost, naming it', async (
   assert.match(lost[0], new RegExp(addressKey(link).replace('.', '\\.')));
 });
 
-test('a connection lost under a subscriber reports through onLost, but not our own close', async () => {
+test('closing a transport fires no onLost', async () => {
   const link = fresh();
   await provision(link);
-  const a = await connectRelay(link), b = await connectRelay(link);
-  const lost = [];
-  a.subscribe({ onPayload() {}, onLost: (r) => lost.push(r) });
-  b.subscribe({ onPayload() {}, onLost: () => assert.fail('close() is not a loss') });
-  b.close();
+  const t = await connectRelay(link);
+  t.subscribe({ onPayload() {}, onLost: () => assert.fail('close() is not a loss') });
+  t.close();
   await new Promise((r) => setTimeout(r, 200));
-  assert.deepEqual(lost, []);
-  a.close();
+});
+
+test('a second stop is harmless', async () => {
+  const link = fresh();
+  await provision(link);
+  const t = await connectRelay(link);
+  let ready = false;
+  const stop = t.subscribe({ onPayload() {}, onReady: () => { ready = true; }, onLost: () => assert.fail('stop is not a loss') });
+  await until(() => ready, 'ready');
+  stop();
+  stop();
+  t.close();
+});
+
+test('a dropped connection reports through onLost once, and stop and close afterwards do not throw', async () => {
+  const link = fresh();
+  await provision(link);
+  const sockets = new Set();
+  const proxy = net.createServer((down) => {
+    const up = net.connect(3010, '127.0.0.1');
+    for (const s of [down, up]) { sockets.add(s); s.on('error', () => {}); s.on('close', () => { sockets.delete(s); down.destroy(); up.destroy(); }); }
+    down.pipe(up); up.pipe(down);
+  });
+  await new Promise((r) => proxy.listen(0, '127.0.0.1', r));
+  try {
+    const t = await connectRelay({ ...link, server: `ws://127.0.0.1:${proxy.address().port}` });
+    const lost = [];
+    let ready = false;
+    const stop = t.subscribe({ onPayload() {}, onReady: () => { ready = true; }, onLost: (r) => lost.push(r) });
+    await until(() => ready, 'ready');
+    for (const s of sockets) s.destroy();
+    await until(() => lost.length, 'onLost');
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(lost.length, 1);
+    assert.equal(typeof lost[0], 'string');
+    assert.ok(lost[0]);
+    stop();
+    t.close();
+  } finally { proxy.close(); }
+});
+
+test('concurrent senders and a mid-burst subscriber each get relay\'s ID order, no gaps or duplicates', async () => {
+  const link = fresh();
+  await provision(link);
+  const probe = await connect({ uri: link.server, db: link.db });
+  const senders = await Promise.all([1, 2, 3, 4].map(() => connectRelay(link)));
+  const subscriber = async () => {
+    const t = await connectRelay(link), got = [];
+    t.subscribe({ onPayload: (p) => got.push(p.join()), onLost: (r) => assert.fail(r) });
+    return { t, got };
+  };
+  const early = [await subscriber(), await subscriber()];
+  const burst = Promise.all(senders.map(async (t, i) => { for (let n = 0; n < 15; n++) await t.send(Uint8Array.of(i, n)); }));
+  await new Promise((r) => setTimeout(r, 40));
+  const late = await subscriber();
+  await burst;
+  const everyone = [...early, late];
+  let want = [];
+  await until(async () => {
+    want = (await probe.pull(addressKey(link))).map((m) => [...m.payload].join());
+    return want.length === 60 && everyone.every((s) => s.got.length >= 60);
+  }, 'all 60 messages everywhere');
+  await new Promise((r) => setTimeout(r, 150));
+  for (const s of everyone) assert.deepEqual(s.got, want);
+  for (const t of [...senders, ...everyone.map((s) => s.t)]) t.close();
+  probe.close();
 });
 
 test('connecting to a closed port rejects', async () => {
