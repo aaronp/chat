@@ -310,7 +310,7 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
       </sc-if>
 
       <div class="rt-send" data-anon="{{sendAnon}}" style="display: flex; align-items: center; gap: 8px">
-        <button type="button" onClick="{{toggleSeats}}" aria-expanded="{{seatsOpen}}" aria-label="You are {{meName}}. Switch participant" style="width: 44px; height: 44px; flex: none; border-radius: 22px; border: 2px solid #15161C; box-shadow: 0 0 0 1.5px {{meColor}}; background: {{meColor}}; color: #0E0E12; font-size: 17px; font-weight: 600">{{meInitial}}</button>
+        <button type="button" onClick="{{toggleSeats}}" aria-expanded="{{seatsOpen}}" aria-label="{{meLabel}}" style="width: 44px; height: 44px; flex: none; border-radius: 22px; border: 2px solid #15161C; box-shadow: 0 0 0 1.5px {{meColor}}; background: {{meColor}}; color: #0E0E12; font-size: 17px; font-weight: 600">{{meInitial}}</button>
 
         <button type="button" class="rt-fxbtn" onClick="{{toggleFx}}" aria-expanded="{{fxOpen}}" aria-label="Personal effects: fire, shudder, bounce, blow up, inflate, shrink, blush, freeze" title="Personal effects" style="width: 44px; height: 52px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 16px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"></circle><path d="M9 12h.01M15 12h.01M9 16c1.6 1.3 4.4 1.3 6 0"></path><path d="M12 2v2M5 4l1.3 1.3M19 4l-1.3 1.3"></path></svg>
@@ -459,6 +459,16 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
       <div role="tabpanel" aria-label="{{tabLabel}}" style="flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px">
 
         <sc-if value="{{tabPeople}}" hint-placeholder-val="{{ false }}">
+          <sc-if value="{{relayChat}}" hint-placeholder-val="{{ false }}">
+            <div style="display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid #23252E">
+              <h2 style="margin: 0; font-size: 16px; font-weight: 700; color: #F3F1EA">{{chatTitle}}</h2>
+              <label for="rt-join-link" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Join link</label>
+              <div style="display: flex; gap: 8px">
+                <input id="rt-join-link" readOnly value="{{joinLink}}" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 13px">
+                <button type="button" onClick="{{copyLink}}" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 600">{{copyLabel}}</button>
+              </div>
+            </div>
+          </sc-if>
           <input aria-label="Filter people" placeholder="Filter people…" value="{{peopleQ}}" onChange="{{onPeopleQ}}" style="height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
           <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px">
             <sc-for list="{{people}}" as="item" hint-placeholder-count="6">
@@ -468,7 +478,9 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
                   <span style="font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{item.name}}</span>
                   <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.03em; color: #A09EA8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{item.sub}}</span>
                 </div>
-                <button type="button" aria-pressed="{{item.isMe}}" onClick="{{item.be}}" aria-label="Speak as {{item.name}}" style="height: 36px; padding: 0 10px; flex: none; border-radius: 10px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 12px; font-weight: 500">{{item.beLabel}}</button>
+                <sc-if value="{{item.canBe}}" hint-placeholder-val="{{ true }}">
+                  <button type="button" aria-pressed="{{item.isMe}}" onClick="{{item.be}}" aria-label="Speak as {{item.name}}" style="height: 36px; padding: 0 10px; flex: none; border-radius: 10px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 12px; font-weight: 500">{{item.beLabel}}</button>
+                </sc-if>
                 <button type="button" onClick="{{item.reply}}" disabled="{{item.isMe}}" aria-label="Reply to {{item.name}}" style="height: 36px; padding: 0 10px; flex: none; border-radius: 10px; border: 1px solid #2A2C36; background: transparent; color: #ECEAE3; font-size: 12px; font-weight: 500">Reply</button>
               </li>
             </sc-for>
@@ -476,6 +488,7 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
           <sc-if value="{{noPeople}}" hint-placeholder-val="{{ false }}">
             <p style="margin: 0; font-size: 13px; color: #A09EA8">Nobody matches “{{peopleQ}}”.</p>
           </sc-if>
+          <sc-if value="{{notRelay}}" hint-placeholder-val="{{ true }}">
           <div style="display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid #23252E">
             <label for="rt-new-person" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Add someone · {{seatCountLabel}}</label>
             <div style="display: flex; gap: 8px">
@@ -483,6 +496,7 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
               <button type="button" onClick="{{addPerson}}" disabled="{{tableFull}}" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 600">Add</button>
             </div>
           </div>
+          </sc-if>
         </sc-if>
 
         <sc-if value="{{tabPinned}}" hint-placeholder-val="{{ false }}">
@@ -828,6 +842,34 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
       </div>
     </div>
   </sc-if>
+
+  <sc-if value="{{hasEntry}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 48px 16px; background: #0B0C10">
+      <div role="status" style="width: 380px; max-width: 100%; display: flex; flex-direction: column; gap: 14px">
+        <h1 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 700; color: #F3F1EA">{{entryText}}</h1>
+        <sc-if value="{{entryPrompt}}" hint-placeholder-val="{{ false }}">
+          <label for="rt-join-name" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Your name</label>
+          <div style="display: flex; gap: 8px">
+            <input id="rt-join-name" maxLength="16" autoFocus value="{{joinName}}" onChange="{{onJoinName}}" onKeyDown="{{onJoinKey}}" disabled="{{joining}}" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
+            <button type="button" onClick="{{joinNow}}" disabled="{{joining}}" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 600">Join</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{entryHasError}}" hint-placeholder-val="{{ false }}">
+          <p role="alert" style="margin: 0; font-size: 13px; line-height: 18px; color: #FFB2A5">{{entryError}}</p>
+        </sc-if>
+        <sc-if value="{{entryHasLink}}" hint-placeholder-val="{{ false }}">
+          <a href="../index.html" style="font-size: 14px">Back to the dashboard</a>
+        </sc-if>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{hasLost}}" hint-placeholder-val="{{ false }}">
+    <div role="alert" style="position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 60; max-width: calc(100% - 32px); box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 12px; background: #2A1714; border: 1px solid #5A2E27; font-size: 13px; line-height: 18px; color: #FFB2A5">
+      <span>{{lost}}</span>
+      <button type="button" onClick="{{reload}}" style="height: 36px; padding: 0 12px; flex: none; border: 0; border-radius: 10px; background: #ECEAE3; color: #0B0C10; font-size: 13px; font-weight: 600">Reload</button>
+    </div>
+  </sc-if>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"seatCount":{"editor":"int","min":3,"max":8,"default":6,"section":"Room"},"$preview":{"width":1280,"height":940}}'>
@@ -1118,26 +1160,93 @@ class Component extends DCLogic {
         for (const [id, bmp] of Object.entries(this.bitmaps)) this.stage.setImage(id, bmp);
         return;
       }
+      // A relay chat keeps the canvas and makes the stage only once this person has a seat (see `enterRelay`).
+      if (window.ChatRoute && window.ChatRoute.kind !== 'none') { this.enterRelay(); return; }
       this.epoch = clock();
       const session = this.freshSession(this.stageNow());
-      const me = session.participantIds()[0];
-      this.stage = G.createStage(el, { model: session.model(), clock, epoch: this.epoch, onError });
       this.session = session;
-      this.model = session.model();
-      this.stage.setMe(me);
-      this.mountedSeats = this.seatCount();
-      this.wheelTarget = 0; this.wheelPos = 0; this.wheelAcc = 0; this.raf = 0; this.drum = null; this.suppressPick = false;
-      this.thumbs = {}; this.bitmaps = {}; this.imgSeq = 0;
-      this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      this.setState({
-        rev: 1, speaker: me, target: null, draft: '', error: null, fatal: null, marquee: null,
-        volume: 0.5, tray: false, panel: null, wheel: false, wheelPos: 0, stylePinned: false, look: DEFAULT_LOOK, seatsOpen: false, roomOpen: false,
-        drawer: false, tab: 'people', peopleQ: '', newName: '', form: null, dragging: null, chatFilter: 'all', chatRoom: null, roomDraft: null, topicDraft: '', msgDrag: null, modal: null,
-        pollQ: '', pollOpts: pollSlots([]), attachUrl: '',
-      });
+      this.startStage(session.participantIds()[0]);
     } catch (e) {
       this.setState({ fatal: e.message });
     }
+  }
+
+  // The first stage on the kept canvas, for `this.session`, speaking as `me`.
+  startStage(me) {
+    const clock = () => performance.now() / 1000;
+    if (this.epoch === undefined) this.epoch = clock();
+    this.stage = window.ChatGL.createStage(this.canvasEl, { model: this.session.model(), clock, epoch: this.epoch, onError: (e) => this.setState({ fatal: e.message }) });
+    this.model = this.session.model();
+    this.stage.setMe(me);
+    this.mountedSeats = this.seatCount();
+    this.wheelTarget = 0; this.wheelPos = 0; this.wheelAcc = 0; this.raf = 0; this.drum = null; this.suppressPick = false;
+    this.thumbs = {}; this.bitmaps = {}; this.imgSeq = 0;
+    this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.setState({
+      rev: 1, speaker: me, target: null, draft: '', error: null, fatal: null, marquee: null,
+      volume: 0.5, tray: false, panel: null, wheel: false, wheelPos: 0, stylePinned: false, look: DEFAULT_LOOK, seatsOpen: false, roomOpen: false,
+      drawer: false, tab: 'people', peopleQ: '', newName: '', form: null, dragging: null, chatFilter: 'all', chatRoom: null, roomDraft: null, topicDraft: '', msgDrag: null, modal: null,
+      pollQ: '', pollOpts: pollSlots([]), attachUrl: '',
+    });
+  }
+
+  // ── a relay chat: connect, then decide what to show from the replayed chat (entry.mjs) until this person has a seat ──
+  enterRelay() {
+    if (this.relay) return; // the canvas was remounted before the stage existed
+    const route = window.ChatRoute;
+    if (route.kind === 'invalid') { this.setState({ entry: { screen: 'failed', reason: 'This chat link doesn’t work: ' + route.reason + '.' } }); return; }
+    if (!window.ChatRelay) { this.setState({ entry: { screen: 'failed', reason: 'The relay client did not load, so this chat cannot open.' } }); return; }
+    this.relay = { link: route.link, address: window.ChatRelay.addressKey(route.link), ready: false, autoJoined: false };
+    this.setState({ entry: { screen: 'loading' } });
+    window.ChatRelay.connectRelay(route.link).then((transport) => {
+      this.epoch = performance.now() / 1000; // stage time 0 is the session's epoch, as in the demo
+      const session = window.ChatSession.createSession({ seed: 7, epochMs: Date.now(), transport, chatId: null });
+      // Before awaiting anything: `lost` is told only to the listeners present when it happens.
+      session.listen({
+        changed: () => this.onRelayChange(),
+        error: (reason) => this.setState({ error: reason }),
+        lost: (reason) => this.setState({ lost: reason }),
+      });
+      this.session = session;
+      session.ready.then(() => { this.relay.ready = true; this.showEntry(); });
+      this.showEntry();
+    }, (e) => this.setState({ entry: { screen: 'failed', reason: 'Could not open this chat: ' + e.message + '.' } }));
+  }
+
+  onRelayChange() {
+    if (!this.model) { this.showEntry(); return; }
+    this.model = this.session.model();
+    if (this.stage) this.stage.setModel(this.model);
+    this.setState({ rev: (this.st().rev || 0) + 1 });
+  }
+
+  showEntry() {
+    if (this.model) return; // seated: the entry screens are over
+    const E = window.ChatEntry, r = this.relay;
+    const scr = E.entryScreen(this.session.chat.state(), {
+      ready: r.ready, maxSeats: window.ChatGL.MAX_SEATS,
+      savedId: sessionStorage.getItem(E.participantKey(r.address)), savedName: sessionStorage.getItem(E.nameKey(r.address)),
+    });
+    if (scr.screen === 'seated') { this.takeSeat(scr.self); return; }
+    if (scr.screen === 'auto-join' && !r.autoJoined) { r.autoJoined = true; this.joinAs(scr.name); }
+    this.setState({ entry: scr });
+  }
+
+  joinAs(name) {
+    const E = window.ChatEntry, r = this.relay;
+    this.setState({ joining: true, entryError: null });
+    this.session.join(name).then((out) => {
+      sessionStorage.removeItem(E.nameKey(r.address));
+      if (out.error === undefined) sessionStorage.setItem(E.participantKey(r.address), out.id);
+      this.setState({ joining: false, entryError: out.error === undefined ? null : out.error });
+      this.showEntry();
+    });
+  }
+
+  takeSeat(id) {
+    this.session.setSelf(id);
+    sessionStorage.setItem(window.ChatEntry.participantKey(this.relay.address), id);
+    try { this.startStage(id); } catch (e) { this.setState({ fatal: e.message }); }
   }
 
   detach() { if (this.stage) { this.stage.dispose(); this.stage = null; } }
@@ -1173,7 +1282,7 @@ class Component extends DCLogic {
   setVolume(v) { this.stopVolumeReturn(); this.setState({ volume: v }); }
 
   componentDidUpdate() {
-    if (!this.stage) return;
+    if (!this.stage || this.relay) return; // a relay chat's seats are its participants, not the seatCount prop
     const n = this.seatCount();
     if (n === this.mountedSeats) return;
     this.mountedSeats = n;
@@ -1596,6 +1705,7 @@ class Component extends DCLogic {
 
   // ── drawer actions ───────────────────────────────────────
   pickSpeaker(id) {
+    if (this.relay) return; // in a relay chat you only act as yourself
     const s = this.st();
     this.stage.setMe(id);
     const G = window.ChatGL;
@@ -1999,6 +2109,33 @@ class Component extends DCLogic {
     return (anon ? who + ' anonymously' : who) + '…';
   }
 
+  // A relay chat's entry screens, lost banner and join link. All false in the demo.
+  relayVals(s) {
+    const r = this.relay, e = this.model ? null : s.entry || null;
+    const title = e && e.title !== undefined ? e.title : '';
+    const text = e === null ? '' : {
+      failed: e.reason, loading: 'Connecting…', waiting: 'Waiting for this chat to start…', full: title + ' is full',
+      'auto-join': 'Joining ' + title + '…', prompt: 'You’re joining ' + title,
+    }[e.screen];
+    const join = () => { const name = (this.st().joinName || '').trim(); if (!name) { this.setState({ entryError: 'Type your name first.' }); return; } this.joinAs(name); };
+    const link = r && this.model ? window.ChatRelay.buildLink(location.origin + location.pathname, r.link) : '';
+    return {
+      relayChat: !!r, notRelay: !r,
+      hasEntry: e !== null, entryText: text, entryPrompt: e !== null && e.screen === 'prompt', entryHasLink: e !== null && (e.screen === 'failed' || e.screen === 'full'),
+      entryHasError: !!s.entryError, entryError: s.entryError || '', joining: !!s.joining,
+      joinName: s.joinName || '', onJoinName: (ev) => this.setState({ joinName: ev.target.value }),
+      onJoinKey: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); join(); } }, joinNow: join,
+      hasLost: !!s.lost, lost: s.lost ? 'Connection lost: ' + s.lost + '.' : '', reload: () => location.reload(),
+      joinLink: link, chatTitle: r && this.model ? window.ChatEngine.chatInfo.title(this.chat()) || '' : '',
+      copyLabel: s.copied ? 'Copied' : 'Copy',
+      // Clipboard access can fail outside a secure context; the link stays selected to copy by hand.
+      copyLink: () => {
+        document.getElementById('rt-join-link').select();
+        if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => this.setState({ copied: true }), () => {});
+      },
+    };
+  }
+
   renderVals() {
     if (!this._ref) {
       this._ref = (el) => this.attach(el);
@@ -2027,7 +2164,8 @@ class Component extends DCLogic {
         previewing: false, previewName: '', msgDragging: false, tiles: [], shade: { left: '0px', width: '0px', opacity: 0 }, ghost: { x: 0, y: 0, text: '', color: '#ECEAE3' }, hasModal: false, modalConfirm: false, modalPoll: false, mOptions: [],
         recording: false, recText: 'Not minuted', recLabel: 'Start minuting', drawerOpen: false, tabs: [], tabLabel: '',
         tabPeople: false, tabPinned: false, tabTopics: false, tabThemes: false, tabChat: false,
-        meName: '', meColor: '#2A2C36', meInitial: '', placeholder: '', draft: '', pollQ: '', attachUrl: '',
+        meName: '', meLabel: '', meColor: '#2A2C36', meInitial: '', placeholder: '', draft: '', pollQ: '', attachUrl: '',
+        ...this.relayVals(s),
       };
     }
     const G = window.ChatGL;
@@ -2045,6 +2183,7 @@ class Component extends DCLogic {
       ...this.msgDragVals(s),
       ...this.modalVals(s),
       ...this.previewVals(s),
+      ...this.relayVals(s),
       stageH: STAGE_H, stageCy: STAGE_H / 2,
       cursor: s.marquee ? 'crosshair' : s.overMsg ? 'pointer' : 'default',
       hasMarquee: !!s.marquee, mq,
@@ -2097,7 +2236,8 @@ class Component extends DCLogic {
       sendAnon: this.isAnonMe(),
       meName: me.name, meColor: me.color, meInitial: me.name.charAt(0),
       seatsOpen: !!s.seatsOpen,
-      toggleSeats: () => this.setState({ seatsOpen: !s.seatsOpen, roomOpen: false, wheel: false }),
+      toggleSeats: () => { if (!this.relay) this.setState({ seatsOpen: !s.seatsOpen, roomOpen: false, wheel: false }); },
+      meLabel: this.relay ? 'You are ' + me.name : 'You are ' + me.name + '. Switch participant',
       seats: model.seats.map((x) => ({ name: x.name, color: x.color, pressed: x.id === s.speaker, pick: () => this.pickSpeaker(x.id) })),
       placeholder: this.placeholder(s),
       draft: s.draft || '',
@@ -2229,7 +2369,7 @@ class Component extends DCLogic {
         name: x.name, initial: x.name.charAt(0).toUpperCase(), color: x.color, isMe, beLabel: isMe ? 'You' : 'Speak as',
         sub: sub.length ? sub.join(' · ') : 'at the table',
         rowBg: isMe ? 'rgba(255,181,71,0.08)' : 'transparent', opacity: away || (bo !== null && !bo.includes(x.id)) ? 0.55 : 1,
-        be: () => this.pickSpeaker(x.id),
+        be: () => this.pickSpeaker(x.id), canBe: !this.relay,
         reply: () => { if (isMe) return; if (away) { this.setState({ error: x.name + ' is at another table right now.' }); return; } this.setState({ target: { kind: 'seat', id: x.id } }); },
       };
     });

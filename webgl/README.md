@@ -21,3 +21,8 @@ rather than copy wholesale.
 
 Serve the folder (e.g. `python3 -m http.server`) and open `Main.dc.html`;
 some browsers block the scripts over file://.
+
+With no query, the page runs the single-browser demo with its fake seats. With a join link
+(`?server=…&db=…&group=…&topic=…`, made by the dashboard at `../index.html`) it runs on that relay
+chat: it connects, asks your name (or reuses the one Start a chat saved, or the seat this tab
+already has), and you act only as yourself. `boot.mjs` loads `../transport/relay.mjs` only then.
