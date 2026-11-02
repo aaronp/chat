@@ -1,5 +1,6 @@
-// The transport contract against a real local relay. Needs `spacetime start --listen-addr 127.0.0.1:3010` and
-// `make relay-setup` (auth off), so it is not named *.test.mjs and `make test` skips it.
+// The transport contract against a real local relay. Needs the local server from README.md ("Running on relay":
+// `spacetime start --listen-addr 127.0.0.1:3010 --data-dir "$(mktemp -d)"`) and `make relay-setup` (auth off), so it is
+// not named *.test.mjs and `make test` skips it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';

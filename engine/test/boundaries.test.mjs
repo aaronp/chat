@@ -29,6 +29,12 @@ test('engine files say nothing of minuting', () => {
   for (const [f, src] of files) assert.doesNotMatch(src, /minut/i, f);
 });
 
+test('the chat layers name no transport', () => {
+  const webgl = new URL('../../webgl/', import.meta.url);
+  const layerFiles = [...files, ...['session.mjs', 'actions.mjs', 'stage-model.mjs'].map((f) => ['webgl/' + f, readFileSync(new URL(f, webgl), 'utf8')])];
+  for (const [f, src] of layerFiles) assert.doesNotMatch(stripComments(src), /relay|spacetime/i, f);
+});
+
 test('typical events fit in 64 KiB', () => {
   const chat = createChat({ chat: 'c', transport: createMemoryHub().connect(), newId: () => 'id' + Math.random(), now: () => 1 });
   const go = (fn, input) => { const r = commands[fn](chat.state(), input, chat.ctx); assert.equal(r.error, undefined); chat.send(r.event); return r.event; };

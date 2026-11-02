@@ -19,11 +19,13 @@ smoke:
 relay-bundle:
 	cd relay && bun install && bun build client/src/index.ts --target browser --format esm --outfile ../vendor/relay-client.js
 
-# Local only: never publishes to maincloud. Assumes `make -C relay dev` is running.
+# Local only: never publishes to maincloud. Assumes the local server in README.md is running.
 relay-setup:
+	cd relay/module && bun install
 	spacetime publish -s local aaronp-relay --module-path relay/module -y
 	spacetime call -s local aaronp-relay set_auth_disabled true
 
-# Needs the local server above, set up with auth off.
+# Needs the local server above, set up with auth off, and a browser and a local port like `smoke`.
 relay-test:
 	node --test transport/test/relay-contract.mjs
+	node webgl/test/relay-e2e.mjs

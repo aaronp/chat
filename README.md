@@ -9,7 +9,7 @@ rather than copy wholesale.
 
 ## Contents
 
-- `index.html` — the dashboard: links to the WebGL and traditional UIs.
+- `index.html` — the dashboard: starts and joins relay chats, and links to the WebGL and traditional demos.
 - `webgl/` — the WebGL UI, with its own README. It runs on `engine/`.
 - `engine/` — the chat engine: events in, state out, no browser code. See its README.
 - `Main.dc.html` — the traditional UI's artboard (a Design Component: an `<x-dc>`
@@ -35,9 +35,12 @@ current entry.
 The chat can run on a relay server (`transport/relay.mjs`; the client is bundled in `vendor/relay-client.js`, rebuilt by
 `make relay-bundle`). Locally, with `relay/` checked out:
 
-    make -C relay dev      # a local SpacetimeDB on ws://127.0.0.1:3010
+    spacetime start --listen-addr 127.0.0.1:3010 --data-dir "$(mktemp -d)"   # a fresh local SpacetimeDB
     make relay-setup       # publishes the module to the local server only, auth off
-    make relay-test        # the transport contract against it
+    make relay-test        # the transport contract, then two browsers meeting over it
+
+Start the server on a fresh `--data-dir` each time: the local server slows down a lot as groups and topics pile up, and
+a run against a crowded one can hang. `relay-test` needs a browser and a local port, like `make smoke`.
 
 ## Publishing
 

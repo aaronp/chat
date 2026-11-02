@@ -102,6 +102,28 @@ payload it receives: one that isn't JSON is kept in `chat.dropped()` and skipped
 `chat.ready` resolves once the history has been folded, `chat.lost` resolves with the reason delivery stopped for good,
 and `chat.close()` leaves.
 
+## Transport contract
+
+A connected transport is all the engine sees of the network. It names no address, server or relay: whoever connects
+it (the dashboard, the page's start-up code, a test) chooses those.
+
+```
+send(payload: Uint8Array): Promise<void>                 // rejects with the transport's reason
+subscribe({ onPayload, onReady, onLost }): () => void    // the whole history, then new payloads; returns stop
+close(): void
+```
+
+- Everyone subscribed to an address gets every payload in the same order, history first, with no duplicates, and
+  never a payload after a later one.
+- `onReady` fires once, after the history at subscribe time has been delivered, even when there is none.
+- Payloads are opaque: a transport never parses one.
+- `onLost(reason)` fires once when delivery has stopped for good, and says why.
+- Making an address exist (provisioning) belongs to each transport and isn't part of the contract.
+
+The contract is a test suite, `transportContract` in `transport/test/contract.mjs`. `make test` runs it against the
+in-memory transport (`transport/memory.mjs`, which also has a held mode for latency and concurrent sends);
+`make relay-test` runs it against the relay one (`transport/relay.mjs`) with a local server.
+
 ## Adding a metadata key
 
 No engine change is needed. Pick a name: a plain key (`delivery`) for meaning every view shares, or a view prefix

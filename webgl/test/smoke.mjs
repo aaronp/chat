@@ -1,118 +1,15 @@
 // Opens the real page in Chromium (software GL) and uses it as a person would. Fails on any page error. Not part of
-// `make test`, as it needs a browser and a local port: `make smoke`. CHROME overrides the browser; SMOKE_SHOTS sets where
-// the screenshots go (default: a new folder under the temp directory).
-import { spawn } from 'node:child_process';
-import { createServer } from 'node:http';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
-import { extname, join, resolve, sep } from 'node:path';
-
-const TIMEOUT_MS = 150_000;
-const REPO = resolve(import.meta.dirname, '../..');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-let chrome = null, server = null, ws = null, profile = null;
-function cleanup() {
-  try { ws?.close(); } catch {}
-  // Its own process group, so the helper processes go too.
-  if (chrome?.pid) { try { process.kill(-chrome.pid, 'SIGKILL'); } catch {} }
-  chrome = null;
-  server?.closeAllConnections(); server?.close(); server = null;
-  if (profile) { try { rmSync(profile, { recursive: true, force: true }); } catch {} profile = null; }
-}
-function die(message) { cleanup(); console.error('FAIL: ' + message); process.exit(1); }
-process.on('exit', cleanup);
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => die('stopped by ' + sig));
-setTimeout(() => die(`no result after ${TIMEOUT_MS / 1000} s`), TIMEOUT_MS);
-
-function findChrome() {
-  if (process.env.CHROME) return process.env.CHROME;
-  const cache = join(homedir(), 'Library/Caches/ms-playwright');
-  const newest = existsSync(cache) ? readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => b.slice(9) - a.slice(9))[0] : undefined;
-  if (newest === undefined) throw new Error('no Playwright Chromium in ' + cache + '; set CHROME to a browser binary');
-  const bin = join(cache, newest, 'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing');
-  if (!existsSync(bin)) throw new Error('expected a browser at ' + bin + '; set CHROME to a browser binary');
-  return bin;
-}
-
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css' };
-function serve() {
-  server = createServer((req, res) => {
-    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    const file = join(REPO, path);
-    if (path === '/favicon.ico') { res.writeHead(204).end(); return; }
-    if (!file.startsWith(REPO + sep) || !existsSync(file)) { res.writeHead(404).end(); return; }
-    res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
-  });
-  return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server.address().port)));
-}
-
-const errors = [];
-let errorsExpected = false;
-function checkErrors() { if (!errorsExpected && errors.length > 0) throw new Error('page errors:\n  ' + errors.join('\n  ')); }
-
-async function openBrowser(origin) {
-  profile = mkdtempSync(join(tmpdir(), 'chat-smoke-'));
-  chrome = spawn(findChrome(), ['--headless=new', '--remote-debugging-port=0', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore', detached: true });
-  chrome.on('error', (e) => die('cannot start the browser: ' + e.message));
-  const portFile = join(profile, 'DevToolsActivePort');
-  let target;
-  for (let i = 0; i < 80 && target === undefined; i++) {
-    await sleep(250);
-    if (!existsSync(portFile)) continue;
-    const port = readFileSync(portFile, 'utf8').split('\n')[0];
-    if (!port) continue;
-    try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {}
-  }
-  if (target === undefined) throw new Error('the browser did not offer a page to debug');
-  ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error('cannot reach the browser')); });
-  const pending = new Map();
-  let id = 0;
-  ws.onmessage = (m) => {
-    const d = JSON.parse(m.data);
-    if (d.id !== undefined) {
-      const p = pending.get(d.id); pending.delete(d.id);
-      if (d.error) p.reject(new Error(d.error.message)); else p.resolve(d.result);
-    } else if (d.method === 'Runtime.exceptionThrown') {
-      const x = d.params.exceptionDetails;
-      errors.push(x.exception?.description ?? x.text);
-    } else if (d.method === 'Runtime.consoleAPICalled' && d.params.type === 'error') {
-      errors.push(d.params.args.map((a) => a.value ?? a.description).join(' '));
-    } else if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error') {
-      // A failed load of ours is an error; a web font that can't be reached (offline) isn't. Nor is the browser reading
-      // the <x-dc> template's unfilled SVG attributes ("{{x}}") as HTML before the page mounts, as it always has.
-      const e = d.params.entry;
-      const foreign = e.source === 'network' && !e.url?.startsWith(origin);
-      if (!foreign && !/^Error: <\w+> attribute .*"\{\{[^}]*\}\}"/.test(e.text)) errors.push(`${e.text} ${e.url ?? ''}`);
-    }
-  };
-  return (method, params = {}) => new Promise((resolve, reject) => { pending.set(++id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })); });
-}
+// `make test`, as it needs a browser and a local port: `make smoke`. The harness, and its CHROME and SMOKE_SHOTS
+// settings, are in browser.mjs.
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { REPO, checkErrors, cleanup, die, expectErrors, sleep, start } from './browser.mjs';
 
 async function main() {
-  const port = await serve();
-  const origin = `http://127.0.0.1:${port}/`;
-  const send = await openBrowser(origin);
-  const shots = process.env.SMOKE_SHOTS ?? mkdtempSync(join(tmpdir(), 'chat-smoke-shots-'));
-  mkdirSync(shots, { recursive: true });
+  const { origin, shots, open } = await start({ timeoutMs: 150_000 });
+  const { send, ev, until, click, shot } = await open();
 
-  const ev = async (expression) => {
-    const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-    return r.result.value;
-  };
-  const until = async (what, expression, ms = 8000) => {
-    const end = Date.now() + ms;
-    for (;;) {
-      checkErrors();
-      if (await ev(expression)) return;
-      if (Date.now() > end) throw new Error(`never happened: ${what}`);
-      await sleep(100);
-    }
-  };
   const q = JSON.stringify;
-  const click = async (sel) => { if (!(await ev(`(() => { const e = document.querySelector(${q(sel)}); if (!e) return false; e.click(); return true; })()`))) throw new Error('nothing to click: ' + sel); };
   const size = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   const type = async (text) => { await ev(`document.querySelector('#rt-msg').focus()`); await send('Input.insertText', { text }); await until('the box shows what was typed', `document.querySelector('#rt-msg').value === ${q(text)}`); };
   const enter = async () => {
@@ -120,11 +17,6 @@ async function main() {
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   };
   const sent = (what) => until(`${what}: the box cleared with no error`, `document.querySelector('#rt-msg').value === '' && document.querySelector('[role=alert]') === null`);
-  const shot = async (name) => {
-    const { data } = await send('Page.captureScreenshot', { format: 'png' });
-    writeFileSync(join(shots, name + '.png'), Buffer.from(data, 'base64'));
-    return data;
-  };
   // Decodes screenshots in the page, as Node has no PNG decoder: how many pixels differ between them.
   const compare = (a, b) => ev(`(async () => {
     const pixels = async (b64) => {
@@ -153,7 +45,6 @@ async function main() {
   }
   async function run() {
 
-  await send('Runtime.enable'); await send('Page.enable'); await send('Log.enable');
   await size(1280, 800);
   await send('Page.navigate', { url: origin + 'webgl/Main.dc.html' });
   await until('the page mounted', `!!document.querySelector('canvas') && !!document.querySelector('#rt-msg')`, 20000);
@@ -469,7 +360,7 @@ async function main() {
   rmSync(join(shots, '_idle.png'), { force: true });
 
   // From file:// the browser refuses the modules, which logs an error, and the page has to say what to do instead.
-  errorsExpected = true;
+  expectErrors();
   await send('Page.navigate', { url: 'file://' + join(REPO, 'webgl/Main.dc.html') });
   await until('opening from file:// says to serve the folder', `document.querySelector('body > [role=alert]')?.textContent.includes('make dev')`);
   console.log('   file://: ' + await ev(`document.querySelector('body > [role=alert]').textContent`));
