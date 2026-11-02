@@ -387,7 +387,9 @@ import {
    * Pure. Where every seat rests at time t (before emotes and screen shake), plus the circle's geometry.
    * t may be Infinity for "once every transition has settled" — hosts use that to place UI around a seat.
    */
-  function seatGeometry(model, t, view) {
+  // `face` (a seat ID, or null) turns this viewer's table so that seat's ring spot is at the bottom, where the demo's
+  // first seat sits. Room coordinates (moves, shots) stay shared: only the drawing turns, by `turn` radians.
+  function seatGeometry(model, t, view, face = null) {
     if (model.level === undefined) throw new Error('seatGeometry draws one table — pass levelView(model, level), not the whole model');
     const cx = view.w / 2, cy = view.h / 2;
     const R = Math.min(view.w, view.h) * 0.405;
@@ -396,10 +398,11 @@ import {
     // When someone joins, existing seats glide from their old spacing to the new one and the newcomer pops in.
     const sc = model.seatsChange;
     const kRing = sc.at > t ? 0 : easeInOutCubic(clamp01((t - sc.at) / 0.8));
+    const ringAngle = (i) => lerp(i < sc.prevCount ? Math.PI / 2 + (i * TAU) / sc.prevCount : Math.PI / 2 + (i * TAU) / model.seats.length, Math.PI / 2 + (i * TAU) / model.seats.length, kRing);
+    const fi = face === null ? -1 : model.seats.findIndex((s) => s.id === face);
+    const turn = fi < 0 ? 0 : Math.PI / 2 - ringAngle(fi);
     model.seats.forEach((s, i) => {
-      const aNew = Math.PI / 2 + (i * TAU) / model.seats.length;
-      const aOld = i < sc.prevCount ? Math.PI / 2 + (i * TAU) / sc.prevCount : aNew;
-      const a = lerp(aOld, aNew, kRing);
+      const a = ringAngle(i);
       seatPop.set(s.id, i < sc.prevCount ? 1 : easeOutBack(kRing));
       const ring = { x: Math.cos(a), y: Math.sin(a) };
       const mv = own(model.seatMoves, s.id);
@@ -409,10 +412,12 @@ import {
         const k = mv.at > t ? 0 : mv.instant ? 1 : easeOutCubic(clamp01((t - mv.at) / 0.4));
         u = { x: lerp(from.x, to.x, k), y: lerp(from.y, to.y, k) };
       }
-      seatPos.set(s.id, { x: cx + u.x * R, y: cy + u.y * R, a, moved: mv !== undefined && mv.to !== null });
+      u = turnBy(u, turn);
+      seatPos.set(s.id, { x: cx + u.x * R, y: cy + u.y * R, a: a + turn, moved: mv !== undefined && mv.to !== null });
     });
-    return { cx, cy, R, seatR, seatPos, seatPop };
+    return { cx, cy, R, seatR, seatPos, seatPop, turn };
   }
+  const turnBy = (u, a) => (a === 0 ? u : { x: u.x * Math.cos(a) - u.y * Math.sin(a), y: u.x * Math.sin(a) + u.y * Math.cos(a) });
 
   const ZOOM_S = 1.1; // maximise / leave animation length
   function zoomFor(model, me, t) {
@@ -432,27 +437,27 @@ import {
    * @param preview null, or { design: ThemeDesign, since } — a theme being edited, drawn in place of the room's theme
    *   for this viewer only (it is not in the model, so nobody else sees it). `since` = stage time the preview began.
    */
-  function layout(model, t, view, measure, me, sim, preview) {
+  function layout(model, t, view, measure, me, sim, preview, face = null) {
     if (!(view.w > 0 && view.h > 0)) bug('layout needs a non-empty view');
     if (preview !== null && !(preview && preview.design && typeof preview.since === 'number')) bug('layout preview must be null or { design, since }');
     const open = openRooms(model);
     const key = me === null ? 'main' : levelOfSeat(model, me, open);
     const P1 = projectLevel(model, key, open);
     const z = me === null ? null : zoomFor(model, me, t);
-    if (z === null) return layoutLevel(P1, t, view, measure, me, sim, null, preview);
+    if (z === null) return layoutLevel(P1, t, view, measure, me, sim, null, preview, face);
     const fromOpen = new Set(open);
     if (z.dir === 'in') fromOpen.delete(z.room);
     else if (z.dir === 'out') z.closed.forEach((id) => fromOpen.add(id));
     else bug('zoom direction ' + z.dir);
     const fromKey = levelOfSeat(model, me, fromOpen);
-    if (fromKey === key) return layoutLevel(P1, t, view, measure, me, sim, null, preview);
+    if (fromKey === key) return layoutLevel(P1, t, view, measure, me, sim, null, preview, face);
     const k = easeInOutCubic(clamp01((t - z.at) / ZOOM_S));
     const P0 = projectLevel(model, fromKey, fromOpen);
-    const g0 = seatGeometry(P0, t, view), g1 = seatGeometry(P1, t, view);
+    const g0 = seatGeometry(P0, t, view, face), g1 = seatGeometry(P1, t, view, face);
     const warp = new Map();
     for (const [id, q] of g1.seatPos) { const p = g0.seatPos.get(id); if (p !== undefined) warp.set(id, { x: lerp(p.x, q.x, k), y: lerp(p.y, q.y, k) }); }
-    const F0 = layoutLevel(P0, t, view, measure, me, sim, null, preview);
-    const F1 = layoutLevel(P1, t, view, measure, me, sim, warp, preview);
+    const F0 = layoutLevel(P0, t, view, measure, me, sim, null, preview, face);
+    const F1 = layoutLevel(P1, t, view, measure, me, sim, warp, preview, face);
     const in0 = new Set(F0.seats.map((x) => x.id)), in1 = new Set(F1.seats.map((x) => x.id));
     const b0 = new Set(F0.bubbles.map((x) => x.id)), b1 = new Set(F1.bubbles.map((x) => x.id));
     const fade = (o, a) => ({ ...o, alpha: o.alpha * a });
@@ -477,10 +482,10 @@ import {
   }
 
   /** Pure. Lays out one projected table (see projectLevel). `warp` (or null) overrides some seats' positions. */
-  function layoutLevel(model, t, view, measure, me, sim, warp, preview) {
+  function layoutLevel(model, t, view, measure, me, sim, warp, preview, face) {
     if (me !== null) seatOf(model, me);
     const lives = livesOf(model);
-    const { cx, cy, R, seatR, seatPos, seatPop } = seatGeometry(model, t, view);
+    const { cx, cy, R, seatR, seatPos, seatPop, turn } = seatGeometry(model, t, view, face);
     if (warp !== null) for (const [id, p] of warp) { const q = seatPos.get(id); if (q === undefined) bug('warping a seat not at this table: ' + id); seatPos.set(id, { ...q, x: p.x, y: p.y }); }
 
     // breakout: membership fades over 0.45 s; members' bubbles face the group's centre
@@ -749,8 +754,8 @@ import {
       if (t < sh.at || t > T + 2.6) continue;
       // Anonymous slingers launch from a seeded point on the ring, so the shot doesn't reveal them.
       const a0 = hash01(sh.seed, 7) * TAU;
-      const from = sh.anon ? { x: cx + Math.cos(a0) * R, y: cy + Math.sin(a0) * R } : { x: cx + sh.from.x * R, y: cy + sh.from.y * R };
-      let dest = { x: cx + sh.to.x * R, y: cy + sh.to.y * R };
+      const from = sh.anon ? { x: cx + Math.cos(a0) * R, y: cy + Math.sin(a0) * R } : (({ x, y }) => ({ x: cx + x * R, y: cy + y * R }))(turnBy(sh.from, turn));
+      let dest = (({ x, y }) => ({ x: cx + x * R, y: cy + y * R }))(turnBy(sh.to, turn));
       if (sh.target !== null && sh.target.kind === 'seat') { const sp = seatPos.get(sh.target.id); if (sp) dest = { x: sp.x + shx, y: sp.y + shy }; }
       if (sh.target !== null && sh.target.kind === 'msg') { const tp = posMap.get(sh.target.id); if (tp) dest = { x: tp.x, y: tp.y }; }
       const dx = dest.x - from.x, dy = dest.y - from.y, dist = Math.hypot(dx, dy) || 1;
@@ -856,7 +861,7 @@ import {
     bubbles.sort((a, b) => a.at - b.at);
     const caption = model.caption ? { entry: measure(plainSpec({ kind: 'caption', text: model.caption.text })), x: cx, y: 28, alpha: clamp01((t - model.caption.at) / 0.4) } : null;
     return {
-      view: { w: view.w, h: view.h }, t, center: { x: cx, y: cy }, R, seatR, shake: { x: shx, y: shy },
+      view: { w: view.w, h: view.h }, t, center: { x: cx, y: cy }, R, turn, seatR, shake: { x: shx, y: shy },
       seats, bubbles, threads, particles, shocks: shocks.slice(-4),
       atmosphere: { smoke: clamp01(smokeAmt), spooky: clamp01(spookyAmt) }, caption, hull,
       layers, imps, activity, zoom: null,
@@ -864,7 +869,7 @@ import {
   }
 
   /** Pure. Stage CSS px → ring-radius units from the table centre (the space moveSeat uses). */
-  function toRoom(frame, x, y) { return { x: (x - frame.center.x) / frame.R, y: (y - frame.center.y) / frame.R }; }
+  function toRoom(frame, x, y) { return turnBy({ x: (x - frame.center.x) / frame.R, y: (y - frame.center.y) / frame.R }, -(frame.turn ?? 0)); }
   /** Pure. Seat ids whose centres fall inside a stage-px rectangle (any corner order). */
   function seatsIn(frame, x0, y0, x1, y1) {
     const lx = Math.min(x0, x1), hx = Math.max(x0, x1), ly = Math.min(y0, y1), hy = Math.max(y0, y1);
@@ -1733,7 +1738,8 @@ void main(){
    * Mounts a fully-running stage on a <canvas>. Returns a ready interface — no init() step.
    * opts: { model } is required, and so is onError(err);
    *       clock?: () => seconds (defaults to performance.now — inject for deterministic tests);
-   *       epoch?: clock reading that maps to stage time 0 (defaults to the clock at creation).
+   *       epoch?: clock reading that maps to stage time 0 (defaults to the clock at creation);
+   *       faceMe?: turn the table so the seat given to setMe sits at the bottom (off by default: the demo's speaker switch).
    */
   function createStage(canvas, opts) {
     if (!(canvas instanceof HTMLCanvasElement)) throw new Error('createStage needs a <canvas> element');
@@ -1775,7 +1781,7 @@ void main(){
     function draw() {
       if (!visible || size.w === 0 || size.h === 0) return;
       try {
-        frame = layout(model, now(), size, (spec) => cache.get(spec), me, sim, preview);
+        frame = layout(model, now(), size, (spec) => cache.get(spec), me, sim, preview, opts.faceMe ? me : null);
         renderer.render(frame, cache);
         cache.sweep();
       } catch (e) {

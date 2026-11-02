@@ -11,7 +11,7 @@ const step = (name) => console.log('ok - ' + name);
 const MODEL = `const el = document.querySelector('canvas');
   let f = el && el[Object.keys(el).find((k) => k.startsWith('__reactFiber'))];
   while (f && !f.stateNode?.logic) f = f.return;
-  const model = f ? f.stateNode.logic.model : null`;
+  const logic = f ? f.stateNode.logic : null, model = logic ? logic.model : null`;
 // The name prompt once the page has mounted: until then the document holds the raw template, prompt and all.
 const PROMPT = '#dc-root #rt-join-name';
 
@@ -51,6 +51,10 @@ async function main() {
       await enter('#rt-msg', text);
       await p.until(`${name}: "${text}" sent with no error`, `document.querySelector('#rt-msg').value === '' && document.querySelector('[role=alert]') === null`);
     };
+    // The bubble for a message, on this page's own table (bubbleBox is null when the stage isn't drawing it).
+    p.bubble = async (text) => { await p.send('Page.bringToFront'); return p.until(`${name}: the bubble "${text}" is on the table`, `(() => { ${MODEL}; const m = model?.messages.find((x) => x.text === ${q(text)}); return !!m && logic.stage.bubbleBox(m.id) !== null; })()`, 15000); };
+    // Each person's table is turned so their own seat is at the bottom, like the demo's first seat.
+    p.atBottom = async (who) => { await p.send('Page.bringToFront'); return p.until(`${name}: ${who} sits at the bottom`, `(() => { ${MODEL}; const c = document.querySelector('canvas').getBoundingClientRect(), R = Math.min(c.width, c.height) * 0.405; const h = logic.stage.hitTest(c.width / 2, c.height / 2 + R); return h?.kind === 'seat' && model.seats.find((x) => x.id === h.seat)?.name === ${q(who)}; })()`); };
     p.join = (who) => enter(PROMPT, who);
     return p;
   };
@@ -99,8 +103,10 @@ async function main() {
     for (const p of [A, B]) await p.until('minuting is on', `document.querySelector('.rt-rec')?.getAttribute('aria-pressed') === 'true'`, 15000);
     await A.say('hello from A');
     await B.say('hello from B');
+    for (const p of [A, B]) for (const m of ['hello from A', 'hello from B']) await p.bubble(m);
+    for (const [p, who] of [[A, 'Ada'], [B, 'Bo']]) await p.atBottom(who);
     for (const p of [A, B]) for (const m of ['hello from A', 'hello from B']) await p.tab('Chat', m);
-    step('a message sent from each appears in the other\'s Chat tab');
+    step('each sees both bubbles on a table turned so their own seat is at the bottom, and both messages in the Chat tab');
 
     // Page.reload returns as the reload starts, so mark this document and wait for its replacement to mount.
     await B.ev('window.__old = 1');
@@ -118,8 +124,9 @@ async function main() {
     await C.join('Cam');
     await C.seated('seated as Cam');
     for (const p of [A, B, C]) await p.hasSeats('Ada,Bo,Cam');
+    for (const [p, who] of [[A, 'Ada'], [B, 'Bo'], [C, 'Cam']]) await p.atBottom(who); // B's is a reloaded page
     for (const m of ['hello from A', 'hello from B']) await C.tab('Chat', m);
-    step('C joins late as Cam: three seats on all three pages, and both earlier messages are in C\'s history');
+    step('C joins late as Cam: three seats on all three pages, each facing its own seat, and both earlier messages are in C\'s history');
 
     const D = await person('D');
     const BACK = `!!document.querySelector('a[href="../index.html"]')`;

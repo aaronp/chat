@@ -1155,7 +1155,7 @@ class Component extends DCLogic {
       const onError = (e) => this.setState({ fatal: e.message });
       if (this.model) {
         // The canvas element was remounted (e.g. by a layout change): resume the same room on the same clock.
-        this.stage = G.createStage(el, { model: this.model, clock, epoch: this.epoch, onError });
+        this.stage = G.createStage(el, { model: this.model, clock, epoch: this.epoch, faceMe: !!this.relay, onError });
         this.stage.setMe(this.st().speaker);
         for (const [id, bmp] of Object.entries(this.bitmaps)) this.stage.setImage(id, bmp);
         return;
@@ -1175,7 +1175,7 @@ class Component extends DCLogic {
   startStage(me) {
     const clock = () => performance.now() / 1000;
     if (this.epoch === undefined) this.epoch = clock();
-    this.stage = window.ChatGL.createStage(this.canvasEl, { model: this.session.model(), clock, epoch: this.epoch, onError: (e) => this.setState({ fatal: e.message }) });
+    this.stage = window.ChatGL.createStage(this.canvasEl, { model: this.session.model(), clock, epoch: this.epoch, faceMe: !!this.relay, onError: (e) => this.setState({ fatal: e.message }) });
     this.model = this.session.model();
     this.stage.setMe(me);
     this.mountedSeats = this.seatCount();
@@ -1591,7 +1591,7 @@ class Component extends DCLogic {
   // ── slingshot: pull a token back from behind your seat, aim, let go ──
   ammoGeom(s) {
     const G = window.ChatGL;
-    const g = G.seatGeometry(G.levelView(this.model, G.seatLevel(this.model, s.speaker)), Infinity, { w: stageWidth(s.drawer), h: STAGE_H });
+    const g = G.seatGeometry(G.levelView(this.model, G.seatLevel(this.model, s.speaker)), Infinity, { w: stageWidth(s.drawer), h: STAGE_H }, this.relay ? s.speaker : null);
     const seat = g.seatPos.get(s.speaker);
     if (seat === undefined) throw new Error('bug: this should never happen — no seat for ' + s.speaker);
     return { g, seat: { x: seat.x, y: seat.y }, spots: ammoSpots(seat, { x: g.cx, y: g.cy }, g.seatR, AMMO.length) };
@@ -1608,7 +1608,7 @@ class Component extends DCLogic {
     const sl = this.sling;
     const a = slingAim(sl.rest, p);
     if (a.pull < SLING_MIN_PULL) return { i: sl.i, pull: a.pull, held: a.held, shot: null };
-    const R = 1 / (this.stage.toRoom(1, 0).x - this.stage.toRoom(0, 0).x);
+    const u1 = this.stage.toRoom(1, 0), u0 = this.stage.toRoom(0, 0), R = 1 / Math.hypot(u1.x - u0.x, u1.y - u0.y); // the table may be turned
     const shot = castShot((x, y) => this.stage.hitTest(x, y), a.held, a.dir, slingRange(a.pull, R), this.shotSkip(this.st().speaker));
     return { i: sl.i, pull: a.pull, held: a.held, shot };
   }

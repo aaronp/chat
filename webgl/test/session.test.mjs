@@ -328,6 +328,22 @@ test('releasing a seat drag sends the move, and the seat stays put on every stag
   for (const t of [2, 2.2, 3]) assert.deepEqual(pos(peer, t), held, `the same on another stage at ${t}`);
 });
 
+test('a table turned to face a seat puts that seat at the bottom, and toRoom undoes the turn', () => {
+  const { s, seat } = world();
+  const G = globalThis.ChatGL, view = { w: 800, h: 600 }, near = (a, b) => Math.abs(a - b) < 1e-9;
+  const g = G.seatGeometry(levelView(s.model(), null), 5, view, seat('Bo'));
+  const bo = g.seatPos.get(seat('Bo'));
+  assert.ok(near(bo.x, g.cx) && near(bo.y, g.cy + g.R), 'Bo sits at the bottom');
+  assert.ok(near(Math.hypot(g.seatPos.get(seat('Ada')).x - g.cx, g.seatPos.get(seat('Ada')).y - g.cy), g.R), 'the others stay on the ring');
+  const plain = G.seatGeometry(levelView(s.model(), null), 5, view);
+  assert.ok(near(plain.seatPos.get(seat('Ada')).y, plain.cy + plain.R), 'unturned, the first seat is at the bottom');
+  // A dragged seat lands at the same spot on the table for every viewer, wherever each one's table is turned.
+  s.dispatch({ type: 'moveSeat', seat: seat('Cam'), to: { x: 0.2, y: -0.3 }, instant: true }, 1);
+  const turned = G.seatGeometry(levelView(s.model(), null), 5, view, seat('Bo')), cam = turned.seatPos.get(seat('Cam'));
+  const room = G.toRoom({ center: { x: turned.cx, y: turned.cy }, R: turned.R, turn: turned.turn }, cam.x, cam.y);
+  assert.ok(near(room.x, 0.2) && near(room.y, -0.3), `toRoom gives back the dragged spot, not ${JSON.stringify(room)}`);
+});
+
 test('the stage model has no outcomes, topics, votes or pinArchive', () => {
   const { s } = world();
   for (const key of ['outcomes', 'topics', 'topicLog', 'votes', 'pinArchive', 'pins', 'settings', 'anonSeats', 'anonAll']) assert.equal(key in s.model(), false, key);
