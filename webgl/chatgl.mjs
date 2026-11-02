@@ -1528,6 +1528,7 @@ void main(){
   function createRenderer(canvas, dpr) {
     const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: true, alpha: false });
     if (!gl) throw new Error('WebGL2 is not available here — the chat stage needs it');
+    if (gl.isContextLost()) return null; // every call would come back null; the stage waits for webglcontextrestored
     function compile(type, src, label) {
       const sh = gl.createShader(type);
       gl.shaderSource(sh, src); gl.compileShader(sh);
@@ -1750,8 +1751,23 @@ void main(){
     const dpr = Math.min(2, window.devicePixelRatio);
     if (!(dpr > 0)) throw new Error('devicePixelRatio is not a positive number');
 
-    const renderer = createRenderer(canvas, dpr);
-    const cache = createTextCache(dpr, (e) => renderer.evict(e));
+    // Browsers (Safari especially) can take the WebGL context away, from a background window or under GPU pressure.
+    // A lost context draws nothing, so while it is gone the stage keeps laying out frames (hit tests still work) but
+    // skips rendering, and rebuilds the renderer, with this stage's images, once the context is restored.
+    const images = new Map();
+    let renderer = createRenderer(canvas, dpr);
+    const cache = createTextCache(dpr, (e) => { if (renderer !== null) renderer.evict(e); });
+    const onLost = (e) => { e.preventDefault(); cache.invalidate(); renderer = null; }; // preventDefault asks for a restore
+    const onRestored = () => {
+      try {
+        renderer = createRenderer(canvas, dpr);
+        if (renderer === null) return;
+        if (size.w > 0) renderer.resize(size.w, size.h);
+        for (const [id, source] of images) renderer.setImage(id, source);
+      } catch (e) { renderer = null; opts.onError(e); }
+    };
+    canvas.addEventListener('webglcontextlost', onLost);
+    canvas.addEventListener('webglcontextrestored', onRestored);
     // epoch: the clock reading that is stage time 0. A host that remounts the canvas passes the same epoch
     // so stage time (and every `at` already in its model) carries on instead of restarting at 0.
     if (opts.epoch !== undefined && !Number.isFinite(opts.epoch)) throw new Error('epoch must be a finite clock reading in seconds');
@@ -1763,7 +1779,7 @@ void main(){
     let frame = null, raf = 0, visible = true, size = { w: 0, h: 0 }, disposed = false;
     const sim = createBallSim();
 
-    const ro = new ResizeObserver((es) => { const r = es[0].contentRect; size = { w: r.width, h: r.height }; renderer.resize(size.w, size.h); draw(); }); // resizing blanks the canvas: redraw before it paints
+    const ro = new ResizeObserver((es) => { const r = es[0].contentRect; size = { w: r.width, h: r.height }; if (renderer !== null) renderer.resize(size.w, size.h); draw(); }); // resizing blanks the canvas: redraw before it paints
     ro.observe(canvas);
     const io = new IntersectionObserver((es) => { visible = es[es.length - 1].isIntersecting; });
     io.observe(canvas);
@@ -1782,6 +1798,7 @@ void main(){
       if (!visible || size.w === 0 || size.h === 0) return;
       try {
         frame = layout(model, now(), size, (spec) => cache.get(spec), me, sim, preview, opts.faceMe ? me : null);
+        if (renderer === null) return;
         renderer.render(frame, cache);
         cache.sweep();
       } catch (e) {
@@ -1815,7 +1832,8 @@ void main(){
       setImage(id, source) {
         if (typeof id !== 'string' || id.length === 0) throw new Error('setImage needs an id');
         if (!source || !(source.width > 0 && source.height > 0)) throw new Error('setImage needs a decoded image with a size');
-        renderer.setImage(id, source);
+        images.set(id, source);
+        if (renderer !== null) renderer.setImage(id, source);
       },
       hitTest(x, y) { return frame === null ? null : hitTest(frame, x, y); },
       toRoom(x, y) { if (frame === null) throw new Error('the stage has not drawn a frame yet'); return toRoom(frame, x, y); },
@@ -1831,7 +1849,8 @@ void main(){
         disposed = true;
         if (raf) cancelAnimationFrame(raf);
         ro.disconnect(); io.disconnect();
-        cache.invalidate(); renderer.dispose();
+        canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onRestored);
+        cache.invalidate(); if (renderer !== null) renderer.dispose();
       },
     });
   }

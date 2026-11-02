@@ -66,6 +66,20 @@ async function main() {
   if (moved.changed < idle.changed + 500) throw new Error(`sending drew nothing: ${moved.changed} pixels changed, ${idle.changed} when idle`);
   step(`a message sends and draws (${moved.changed} pixels changed, ${idle.changed} when idle)`);
 
+  // Browsers (Safari especially) can take the WebGL context away. The stage waits it out and draws again once it's back.
+  await ev(`window.__lose = document.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context'); window.__lose.loseContext()`);
+  await sleep(300);
+  await type('said while the context was lost');
+  await enter();
+  await sent('a message while the context was lost');
+  const beforeRestore = await shot('_lost');
+  await ev(`window.__lose.restoreContext()`);
+  await sleep(1500);
+  const restored = await compare(await shot('2b-restored'), beforeRestore);
+  if (restored.changed < idle.changed + 500) throw new Error(`the stage drew nothing after its context came back: ${restored.changed} pixels changed`);
+  if (await ev(`document.querySelector('[role=alert]')?.textContent ?? ''`)) throw new Error('the page shows an error after a lost context: ' + await ev(`document.querySelector('[role=alert]').textContent`));
+  step(`a lost WebGL context is waited out, and the stage draws again once it's restored (${restored.changed} pixels changed)`);
+
   await type('/poll Lunch? | A | B');
   await enter();
   await sent('a poll');
