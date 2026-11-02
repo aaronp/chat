@@ -1205,7 +1205,8 @@ class Component extends DCLogic {
       session.listen({
         changed: () => this.onRelayChange(),
         error: (reason) => this.setState({ error: reason }),
-        lost: (reason) => this.setState({ lost: reason }),
+        // Lost before the history arrived (a missing topic, say): the chat never opened, so say why and offer the dashboard.
+        lost: (reason) => this.setState(this.relay.ready ? { lost: reason } : { entry: { screen: 'failed', reason: 'Could not open this chat: ' + reason + '.' } }),
       });
       this.session = session;
       session.ready.then(() => { this.relay.ready = true; this.showEntry(); });
