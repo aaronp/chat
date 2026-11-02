@@ -40,6 +40,9 @@ Known limits of a relay chat:
   rejoining from a new tab takes a new one.
 - **A dropped connection needs a reload.** The page says the connection was lost and offers Reload,
   which replays everything.
+- **Reloading mid-join can leave a ghost seat.** The join may still land, taking a seat and the name
+  with nobody holding its ID.
+- **"Duplicate tab" copies sessionStorage**, so the duplicate acts as the same participant.
 - **Listing a group's chats gets slower with size.** It reads each topic's first event.
 - **Topics keep their full history.** Each joiner replays all of it.
 - **A public link needs a public server.** Testing is local; running on maincloud would mean turning

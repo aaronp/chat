@@ -15,7 +15,15 @@ export function createSession({ seed, epochMs: rawEpochMs, seats = [], newId = r
   let self = null; // this session's own participant, once it has joined
   const listeners = new Set();
   const pendingJoins = new Map(); // event ID -> resolve, for joins waiting to fold
-  const tell = (name, ...args) => { for (const l of [...listeners]) l[name]?.(...args); };
+  // A throwing listener must not reach the transport, which would report it as connection loss.
+  const tell = (name, ...args) => {
+    for (const l of [...listeners]) {
+      try { l[name]?.(...args); } catch (err) {
+        if (name === 'error') console.error(err);
+        else tell('error', err.message);
+      }
+    }
+  };
   chat.subscribe((event, before, after) => {
     stage = stageReduce(stage, event, before, after);
     const refused = isRejected(after, event.id) ? after.log.rejected.at(-1).reason : null;

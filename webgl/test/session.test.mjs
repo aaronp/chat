@@ -453,3 +453,25 @@ test('a failed send reaches listen.error', async () => {
   assert.deepEqual(errors, ['socket closed']);
   assert.deepEqual(await a.join('Bo'), { error: 'socket closed' });
 });
+
+test('a join rejected on arrival resolves to the error and seats only the first', async () => {
+  const hub = createMemoryHub({ held: true });
+  const a = peer(hub, 'a'); const b = peer(hub, 'b');
+  const pa = a.join('Ada'); const pb = b.join('Ada'); hub.release();
+  assert.deepEqual(await pb, { error: 'there is already someone called Ada' });
+  assert.ok((await pa).id);
+  assert.equal(b.self(), null); assert.notEqual(a.self(), null);
+  assert.deepEqual(a.chat.state(), b.chat.state());
+});
+
+test('a throwing listener does not stop delivery to the chat or to other listeners', async () => {
+  const hub = createMemoryHub();
+  const a = peer(hub, 'a'); const b = peer(hub, 'b');
+  const errors = []; let seen = 0; const log = console.error; console.error = () => {};
+  a.listen({ changed: () => { throw new Error('storage blocked'); } });
+  a.listen({ changed: () => { seen++; }, error: (m) => errors.push(m) });
+  try { await a.join('Ada'); await b.join('Bo'); } finally { console.error = log; }
+  assert.ok(seen >= 2); assert.ok(errors.includes('storage blocked'));
+  assert.equal(a.chat.state().log.rejected.length, 0);
+  assert.deepEqual(a.model().seats.map((x) => x.name), ['Ada', 'Bo']);
+});

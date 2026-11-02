@@ -1,6 +1,6 @@
 // Dashboard wiring: forms in index.html. relay.mjs loads on demand so a failed vendor bundle leaves the demo links working.
 import { DEFAULT_SERVER, DEFAULT_DB, addressKey, buildLink, parseJoinInput, randomRelayId } from './transport/relay-link.mjs';
-import { commands, newId } from './engine/index.mjs';
+import { commands, initialState, newId } from './engine/index.mjs';
 import { createChat, decodeEvent } from './engine/store.mjs';
 import { nameKey } from './webgl/entry.mjs';
 
@@ -20,11 +20,15 @@ $('start').onsubmit = async (ev) => {
   show('start-error');
   const link = { server: $('start-server').value.trim(), db: $('start-db').value.trim(), group: $('start-group').value.trim(), topic: $('start-topic').value.trim() };
   try {
+    // Checked against an empty chat first, so a bad title is refused before anything is provisioned.
+    const input = { author: newId(), title: $('start-title').value.trim() };
+    const check = commands.createdChat(initialState(), input, { chat: newId(), newId, now: Date.now });
+    if (check.error) return show('start-error', check.error);
     const { connectRelay, provision } = await relay();
     await provision(link);
     const chat = createChat({ chat: newId(), transport: await connectRelay(link), newId, now: Date.now });
     try {
-      const r = commands.createdChat(chat.state(), { author: newId(), title: $('start-title').value.trim() }, chat.ctx);
+      const r = commands.createdChat(chat.state(), input, chat.ctx);
       if (r.error) return show('start-error', r.error);
       await chat.send(r.event);
     } finally { chat.close(); }

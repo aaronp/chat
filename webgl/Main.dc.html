@@ -1215,7 +1215,7 @@ class Component extends DCLogic {
   }
 
   onRelayChange() {
-    if (!this.model) { this.showEntry(); return; }
+    if (!this.model) { if (!this.st().joining) this.showEntry(); return; } // a join in flight calls showEntry itself once its ID is saved
     this.model = this.session.model();
     if (this.stage) this.stage.setModel(this.model);
     this.setState({ rev: (this.st().rev || 0) + 1 });
