@@ -288,6 +288,22 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
       </div>
       <button type="button" aria-pressed="{{anonAll}}" onClick="{{toggleAnonAll}}" style="margin-top: 6px; height: 44px; border-radius: 10px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 13px; font-weight: 500">Everyone anonymous</button>
       <button type="button" onClick="{{clearStage}}" style="height: 44px; border-radius: 10px; border: 1px solid #3A3D4A; background: transparent; color: #ECEAE3; font-size: 13px; font-weight: 500">Clear the table</button>
+      <sc-if value="{{relayChat}}" hint-placeholder-val="{{ false }}">
+        <h2 style="margin: 6px 0 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">CLI</h2>
+        <label for="rt-cli-install" style="font-size: 13px; color: #A09EA8">1. Install (Node 22+)</label>
+        <div style="display: flex; gap: 6px">
+          <input id="rt-cli-install" readOnly value="{{cliInstall}}" style="flex: 1; min-width: 0; height: 40px; box-sizing: border-box; padding: 0 10px; border-radius: 10px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">
+          <button type="button" onClick="{{copyCliInstall}}" aria-label="Copy the install command" style="height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: #FFB547; color: #1A1206; font-size: 13px; font-weight: 600">{{cliInstallLabel}}</button>
+        </div>
+        <label for="rt-cli-join" style="font-size: 13px; color: #A09EA8">2. Join this chat</label>
+        <div style="display: flex; gap: 6px">
+          <input id="rt-cli-join" readOnly value="{{cliJoin}}" style="flex: 1; min-width: 0; height: 40px; box-sizing: border-box; padding: 0 10px; border-radius: 10px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px">
+          <button type="button" onClick="{{copyCliJoin}}" aria-label="Copy the join command" style="height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: #FFB547; color: #1A1206; font-size: 13px; font-weight: 600">{{cliJoinLabel}}</button>
+        </div>
+        <sc-if value="{{cliHasCode}}" hint-placeholder-val="{{ false }}">
+          <p style="margin: 0; font-size: 12px; line-height: 17px; color: #A09EA8">The command leaves out the code; the terminal asks for it without showing it.</p>
+        </sc-if>
+      </sc-if>
     </div>
   </sc-if>
 
@@ -2287,7 +2303,17 @@ class Component extends DCLogic {
     const openCode = () => need(s.roomCode, 'the code', (code) => { this.setState({ roomCode: '', entryError: null }); this.openRoom(code); });
     const onEnter = (fn) => (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); fn(); } };
     const link = r && this.model ? r.shareLink : '';
+    // Never the code or a name: a command line lands in shell history. The terminal asks for the code, hidden.
+    const cliLink = link ? window.ChatRoom.shareLink(location.href.split(/[?#]/)[0], { ...r.link, code: r.code }, {}) : '';
+    const cli = { install: 'npm install -g @pritzlaff/chat-cli', join: cliLink ? "chat join '" + cliLink.replaceAll("'", "'\\''") + "'" : '' };
+    const copyCli = (which) => () => {
+      document.getElementById('rt-cli-' + which)?.select();
+      if (navigator.clipboard) navigator.clipboard.writeText(cli[which]).then(() => this.setState({ cliCopied: which }), () => {});
+    };
     return {
+      cliInstall: cli.install, cliJoin: cli.join, cliHasCode: !!r && !!r.code,
+      copyCliInstall: copyCli('install'), copyCliJoin: copyCli('join'),
+      cliInstallLabel: s.cliCopied === 'install' ? 'Copied' : 'Copy', cliJoinLabel: s.cliCopied === 'join' ? 'Copied' : 'Copy',
       relayChat: !!r, notRelay: !r, recTop: r ? 68 : 16,
       hasEntry: e !== null, entryText: text, entryPrompt: e !== null && e.screen === 'prompt', entryHasLink: e !== null && (e.screen === 'failed' || e.screen === 'full'),
       entryCode: e !== null && e.screen === 'code', entryStart: e !== null && e.screen === 'start',

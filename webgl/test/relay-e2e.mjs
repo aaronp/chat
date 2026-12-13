@@ -3,6 +3,10 @@
 // local server (`cd .. && make dev`: ws://127.0.0.1:3025, aaronp-relay), a browser and a local port, so it runs from
 // `make relay-test`, not `make test`. Each person is an isolated browser context: the chat key is per browser, so two
 // tabs of one browser would be one person. Harness and settings: browser.mjs.
+import { spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { CODE_WARNING, parseRoomLink, randomPhrase } from '../../transport/room-link.mjs';
 import { checkErrors, cleanup, die, sleep, start } from './browser.mjs';
 
@@ -123,6 +127,34 @@ async function main() {
     for (const p of [A, B]) for (const m of ['hello from Ana', 'hello from Ben']) await p.bubble(m);
     step('a message from each shows on both tables');
 
+    // The terminal client in the same room: `chat join` (piped, so no TTY) and a one-shot `chat say`, each with its own HOME.
+    const chat = (...args) => {
+      const c = spawn(process.execPath, ['cli/chat.mjs', ...args, '--code', CODE, '--server', SERVER, '--db', DB], { env: { ...process.env, HOME: mkdtempSync(join(tmpdir(), 'chat-e2e-')) }, stdio: ['pipe', 'pipe', 'pipe'] });
+      c.out = ''; c.err = '';
+      c.stdout.on('data', (d) => { c.out += d; }); c.stderr.on('data', (d) => { c.err += d; });
+      c.done = new Promise((res) => c.on('close', res));
+      return c;
+    };
+    const exits = async (c, what) => {
+      const code = await Promise.race([c.done, sleep(20000).then(() => 'timeout')]);
+      if (code !== 0) { c.kill(); throw new Error(`${what} should exit 0, not ${code}: ${c.err}${c.out}`); }
+    };
+    const term = chat('join', link, '--name', 'Term');
+    try {
+      await A.until('A sees the seat Term', `(() => { ${MODEL}; return !!model && model.seats.some((x) => x.name === 'Term'); })()`, 20000);
+      term.stdin.write('hello from the terminal\n');
+      await A.bubble('hello from the terminal');
+      await A.say('hi terminal');
+      for (const end = Date.now() + 15000; !term.out.includes('Ana: hi terminal'); await sleep(100))
+        if (Date.now() > end) throw new Error('the terminal should print "Ana: hi terminal": ' + q(term.out + term.err));
+      term.stdin.write('/quit\n');
+      await exits(term, 'chat join after /quit');
+      const one = chat('say', link, 'one-shot', '--name', 'Term2');
+      await exits(one, 'chat say');
+      await A.bubble('one-shot');
+    } finally { term.kill(); }
+    step('chat join seats Term, its line shows on A\'s table, A\'s reply prints as "Ana: hi terminal", /quit exits 0, and chat say shows too');
+
     // Too big for a room (about 3.4 KB: a poll's text may run to 1000 characters, and each control character is 6 bytes
     // of JSON). Relay's text shows in the error slot and the state doesn't change.
     const count = await A.ev(`(() => { ${MODEL}; return model.messages.length; })()`);
@@ -139,7 +171,7 @@ async function main() {
     await B.enter(CODE_FIELD, CODE);
     await B.seated('back in the seat after a reload');
     if (await B.ev(`!!document.querySelector(${q(PROMPT)})`)) throw new Error('B was asked for a name again');
-    await B.hasSeats('Ana,Ben');
+    await B.hasSeats('Ana,Ben,Term,Term2');
     // Replayed, not necessarily still on screen: a bubble fades after its reading time, and a slow reload can outlast it.
     await B.until('B: A\'s message is replayed', `(() => { ${MODEL}; return !!model?.messages.some((x) => x.text === 'hello from Ana'); })()`, 15000);
     step('B reloads: asked for the code again, then seated with no name prompt, and A\'s message is replayed');
@@ -160,7 +192,7 @@ async function main() {
     await C.go(invite);
     await C.seated('seated as Cy from the invite');
     if (await C.ev(`!!document.querySelector(${q(PROMPT)}) || !!document.querySelector(${q(CODE_FIELD)})`)) throw new Error('C was prompted');
-    for (const p of [A, C]) await p.hasSeats('Ana,Ben,Cy');
+    for (const p of [A, C]) await p.hasSeats('Ana,Ben,Term,Term2,Cy');
     const hash = await C.ev('location.hash');
     if (/(^|[#&])(code|name)=/.test(hash) || !hash.includes('private=1')) throw new Error('the address bar still has the invite: ' + hash);
     step('C opens the invite and is seated as Cy with no prompt; the address bar has no code= or name= (' + hash + ')');

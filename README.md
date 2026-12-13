@@ -64,6 +64,25 @@ hits "shared topics are busy", wait a minute before running it again.
 - **Identity.** Your key is made once per browser and kept in `localStorage`, so two tabs of one browser are one
   person. To try two people on one machine, use two browser profiles or a private window.
 
+## Terminal
+
+The same rooms from a terminal (Node 22+): `npx @pritzlaff/chat-cli join <link>`, or `npm i -g @pritzlaff/chat-cli` and
+then `chat join <link>`.
+
+    chat new [room] [--code <c>] [--name <n>]     start a chat (a new phrase if none given) and stay in it
+    chat join <link|room> [--code <c>] [--name <n>]   join and talk; piped input is read a line at a time
+    chat say <link|room> <text|-> [--code <c>] [--name <n>]   say one message and leave (`-` reads stdin)
+    options on every command: --server <ws url>  --db <name>  --page <url>
+
+In the room: `/who`, `/topic <title>` (alone clears it), `/link` (`--code` includes the code, `--name <n>` joins as n),
+`/help`, `/quit` (or Ctrl-D, Ctrl-C). Anything else is said to the table; start a line with `//` to say a leading `/`.
+
+The key and your name are kept in `~/.config/chat/` (`key`, `name`; mode 600). The code is never saved: give `--code`
+or type it at the hidden prompt each time. `/link --code` puts the code in the link and warns, as the page does.
+Without a TTY nothing is prompted, so pass `--code` and `--name` (or a full link).
+A code given as `--code` or in a `code=` link lands in your shell history and in `ps`; where you can, use a `private=1` link
+and type the code at the hidden prompt.
+
 ## Publishing
 
 `.github/workflows/pages.yml` publishes the folder to GitHub Pages on push

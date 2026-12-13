@@ -1,6 +1,6 @@
 PORT ?= 8000
 
-.PHONY: dev test smoke relay-bundle qr-bundle relay-test
+.PHONY: dev test smoke relay-bundle qr-bundle relay-test publish
 
 dev:
 	@echo "Serving on http://localhost:$(PORT)/ (Ctrl-C to stop)"
@@ -8,7 +8,7 @@ dev:
 
 test:
 	node url.test.mjs
-	node --test 'engine/test/*.test.mjs' 'transport/test/*.test.mjs' 'webgl/test/*.test.mjs' 'store/test/*.test.mjs' site.test.mjs
+	node --test 'engine/test/*.test.mjs' 'transport/test/*.test.mjs' 'webgl/test/*.test.mjs' 'store/test/*.test.mjs' 'cli/test/*.test.mjs' site.test.mjs
 
 # Needs a browser and a local port, so not part of `test`. In a sandbox that blocks local ports, it needs
 # sandbox.network.allowLocalBinding: true or an approved run outside it.
@@ -30,3 +30,7 @@ qr-bundle:
 relay-test:
 	node --test transport/test/relay-contract.mjs
 	node webgl/test/relay-e2e.mjs
+
+# Needs `npm login` once.
+publish:
+	npm publish --access public
