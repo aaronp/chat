@@ -1,5 +1,5 @@
 // Table events as terminal lines. Pure: the caller prints (null = nothing to print).
-import { chatInfo, messages, participants, topics } from '../engine/index.mjs';
+import { chatInfo, messages, participants, topics, visibility } from '../engine/index.mjs';
 
 // One line, no control characters: text from others can't move the cursor or rewrite the screen.
 export const oneLine = (s) => String(s)
@@ -25,10 +25,13 @@ function bodyText(b) {
 }
 
 export function renderEvent(event, before, after, { self, color = false } = {}) {
+  // Only what the engine took in: a rejected event (a reused ID, bad data) or a repeat (state unchanged) prints nothing.
+  if (after === before || after.log.rejected !== before.log.rejected) return null;
   const d = event.data; const dim = (s) => paint(color, 2, s);
   switch (event.kind) {
     case 'participant.joined': return dim(`* ${oneLine(nameOf(after, d.id))} joined`);
     case 'message.sent': {
+      if (!visibility.canSee(after, self, d.id)) return null; // said in a breakout this viewer isn't in
       const sent = messages.get(after, d.id);
       let head = sent ? whoOf(after, sent, self, color) : who(after, event.author, self, color);
       if (d.target?.kind === 'participant') head += ` → ${who(after, d.target.id, self, color)}`;

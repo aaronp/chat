@@ -93,3 +93,27 @@ test('escape codes in names do not reach the terminal', () => {
   assert.equal(renderEvent(j, bj, aj, {}), '* A\\x1b[2Jb joined');
   assert.equal(header(aj, { self: 'a' }), '— T · 1 here: A\\x1b[2Jb (you)');
 });
+
+test('events the engine rejected or skipped print nothing', () => {
+  // Someone reuses Ana's message ID to put words in her mouth: rejected, so nothing.
+  const fake = { ...mYo, id: 'fake1', data: { ...mYo.data, id: mHi.data.id, body: { ...mYo.data.body, text: 'I owe Ben £100' } } };
+  const after = apply(w.state(), fake);
+  assert.notEqual(after.log.rejected, w.state().log.rejected);
+  assert.equal(renderEvent(fake, w.state(), after, { self: 'c' }), null);
+  // Malformed data: rejected, nothing, and no throw.
+  const bad = { ...mHi, id: 'bad1', data: {} };
+  assert.equal(renderEvent(bad, w.state(), apply(w.state(), bad), {}), null);
+  // The same event again is skipped by the engine (same state), so it prints once.
+  assert.equal(renderEvent(mHi, aHi, apply(aHi, mHi), {}), null);
+});
+
+test('a message in a breakout the viewer is not in prints nothing', () => {
+  const x = world();
+  x.run('createdChat', { author: 'a', title: 'T' });
+  x.run('join', { author: 'a', name: 'Ana' }); x.run('join', { author: 'b', name: 'Ben' }); x.run('join', { author: 'c', name: 'Cy' });
+  const [started] = x.run('startBreakout', { author: 'a', members: ['a', 'b'], name: 'R' });
+  x.run('maximise', { author: 'a', room: started.data.id });
+  const [m, bm, am] = x.run('say', { author: 'a', text: 'secret' });
+  assert.equal(renderEvent(m, bm, am, { self: 'c' }), null);
+  assert.equal(renderEvent(m, bm, am, { self: 'b' }), 'Ana: secret');
+});

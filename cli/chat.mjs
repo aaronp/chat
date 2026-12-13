@@ -14,9 +14,10 @@ import { MAX_SEATS } from '../webgl/stage-model.mjs';
 import { parseArgs, resolveTarget } from './args.mjs';
 import { CONFIG_DIR, loadKey, loadName, saveName } from './identity.mjs';
 import { parseInput } from './input.mjs';
-import { header, renderEvent } from './render.mjs';
+import { header, oneLine, renderEvent } from './render.mjs';
+import pkg from '../package.json' with { type: 'json' };
 
-const VERSION = '0.1.0';
+const VERSION = pkg.version;
 const PAGE = 'https://aaronp.github.io/chat/webgl/Main.dc.html';
 const USAGE = `usage:
   chat new [room] [--code <c>] [--name <n>]
@@ -33,7 +34,7 @@ anything else is said to the table; start a line with // to say a leading /`;
 const STUCK = {
   unstarted: () => 'Nobody has started this chat yet. If you were given a code, check it: a different code is a different room.',
   waiting: () => 'Waiting for this chat to start.',
-  full: (s) => `${s.title} is full`,
+  full: (s) => `${oneLine(s.title)} is full`,
 };
 const NEEDS_NAME = 'this chat needs your name (--name)';
 
@@ -58,10 +59,10 @@ export async function run(argv, { stdin = process.stdin, stdout = process.stdout
 
   const tty = !!stdin.isTTY && !!stdout.isTTY;
   const color = !!stdout.isTTY && !env.NO_COLOR;
-  const red = (s) => (color ? `\u001b[31m${s}\u001b[0m` : s);
+  const red = (s) => (stderr.isTTY && !env.NO_COLOR ? `\u001b[31m${s}\u001b[0m` : s); // errors go to stderr
   let rl = null, lines = null, prompting = false;
-  // Lines as an iterator made when the readline is: a TTY's is made before entry, so nothing typed meanwhile is lost
-  // (rl.question's answers go to its callback, not here).
+  // Lines as an iterator. For `say -` on a TTY it is made before entry, so lines typed during the join are kept
+  // (rl.question's answers go to its callback, not here); otherwise anything typed before the room's prompt is dropped.
   const input = () => { rl ??= createInterface({ input: stdin }); lines ??= rl[Symbol.asyncIterator](); return { [Symbol.asyncIterator]: () => lines }; };
   // Prints above the prompt and redraws what was being typed.
   const log = (line, to = stdout) => {
@@ -69,7 +70,7 @@ export async function run(argv, { stdin = process.stdin, stdout = process.stdout
     to.write(line + '\n');
     if (prompting) rl.prompt(true);
   };
-  const logError = (msg) => log(red(`chat: ${msg}`), stderr);
+  const logError = (msg) => log(red(`chat: ${oneLine(msg)}`), stderr); // reasons can quote names and titles
   const fail = (msg, code = 1) => { logError(msg); return code; };
 
   const link = a.target === undefined
@@ -126,7 +127,7 @@ export async function run(argv, { stdin = process.stdin, stdout = process.stdout
     rl = createInterface({ input: stdin, output: stdout, terminal: true });
     rl.on('SIGINT', () => { aborted = true; onAbort({}); rl.close(); });
     rl.on('close', () => { closed = true; });
-    input();
+    if (a.cmd === 'say') input(); // `say -` keeps what is typed during the join; the room doesn't replay it
   }
   const ask = (q) => new Promise((resolve) => {
     const gone = () => resolve(null);
@@ -149,7 +150,7 @@ export async function run(argv, { stdin = process.stdin, stdout = process.stdout
       if (!tty) return done(fail(lastError ?? NEEDS_NAME));
       if (closed) return done(0);
       if (lastError) logError(lastError);
-      if (scr.screen === 'prompt') stdout.write(`You’re joining ${scr.title}\n`);
+      if (scr.screen === 'prompt') stdout.write(`You’re joining ${oneLine(scr.title)}\n`);
       typed = await ask('Your name: ');
       if (typed === null || closed) return done(0);
       typed = typed.trim();
@@ -179,17 +180,18 @@ export async function run(argv, { stdin = process.stdin, stdout = process.stdout
   }
 
   if (closed) return done(0); // Ctrl-D during entry: there is nothing to read, so don't enter
-  // Seated: the header, what was said before, then each event as it folds in.
+  // Seated: the header, what was said before, then each event as it folds in. One bad event is skipped, never fatal.
+  const render = (event, before, after) => { try { return renderEvent(event, before, after, { self, color }); } catch { return null; } };
   let state = initialState();
   stdout.write(header(session.chat.state(), { self }) + '\n');
   for (const event of session.chat.events()) {
     const after = apply(state, event);
-    const line = renderEvent(event, state, after, { self, color });
+    const line = render(event, state, after);
     if (line !== null) stdout.write(line + '\n');
     state = after;
   }
   session.chat.subscribe((event, before, after) => {
-    const line = renderEvent(event, before, after, { self, color });
+    const line = render(event, before, after);
     if (line !== null) log(line);
   });
   showErrors = true;
@@ -213,7 +215,10 @@ export async function run(argv, { stdin = process.stdin, stdout = process.stdout
         if (x.code) log(CODE_WARNING);
         log(shareLink(page, { ...room, code }, { includeCode: x.code, name: x.name }));
       }
-    } else if (x.cmd === 'topic') r = session.dispatch(topicAction(session.chat.state(), x.title), at());
+    } else if (x.cmd === 'topic') {
+      const t = topicAction(session.chat.state(), x.title);
+      if (t !== null) r = session.dispatch(t, at());
+    }
     if (r.error !== undefined) logError(r.error);
     if (tty) rl.prompt();
   }
@@ -221,9 +226,12 @@ export async function run(argv, { stdin = process.stdin, stdout = process.stdout
   return done(exit);
 }
 
-// As the page's commitTopic: an existing title is switched to, a new one added and set in one dispatch; none clears it.
-function topicAction(state, title) {
-  if (title === null) return { type: 'setTopic', topic: null };
+// As the page's commitTopic: the current title does nothing, an existing one is switched to, a new one is added and set
+// in one dispatch; none clears it (if there is one to clear). null = nothing to do.
+export function topicAction(state, title) {
+  const cur = topics.current(state);
+  if (title === null) return cur === null ? null : { type: 'setTopic', topic: null };
+  if (cur !== null && cur.title === title) return null;
   const same = topics.list(state).find((t) => t.title === title);
   if (same) return { type: 'setTopic', topic: same.id };
   const id = newId();

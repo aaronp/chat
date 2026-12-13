@@ -80,6 +80,8 @@ In the room: `/who`, `/topic <title>` (alone clears it), `/link` (`--code` inclu
 The key and your name are kept in `~/.config/chat/` (`key`, `name`; mode 600). The code is never saved: give `--code`
 or type it at the hidden prompt each time. `/link --code` puts the code in the link and warns, as the page does.
 Without a TTY nothing is prompted, so pass `--code` and `--name` (or a full link).
+A code given as `--code` or in a `code=` link lands in your shell history and in `ps`; where you can, use a `private=1` link
+and type the code at the hidden prompt.
 
 ## Publishing
 

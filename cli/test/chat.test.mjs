@@ -5,11 +5,12 @@ import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
-import { run } from '../chat.mjs';
+import { run, topicAction } from '../chat.mjs';
 import { createMemoryHub } from '../../transport/memory.mjs';
 import { createSession } from '../../webgl/session.mjs';
 import { generatePrivateKey, privateKeySigner } from '../../transport/room.mjs';
-import { messages } from '../../engine/index.mjs';
+import { apply, commands, initialState, messages } from '../../engine/index.mjs';
+import { MAX_SEATS } from '../../webgl/stage-model.mjs';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'chat-cli-'));
 
@@ -23,11 +24,11 @@ function fakeRelay() {
   };
   const connect = async ({ phrase, code, identity }) => hub(phrase, code).connect({ sender: identity.address.toLowerCase() });
   // Someone else (a browser, say) starts the room.
-  async function started(phrase, name = 'Ana', code = '') {
+  async function started(phrase, name = 'Ana', code = '', title = phrase) {
     const id = privateKeySigner(generatePrivateKey()).address.toLowerCase();
     const s = createSession({ seed: 7, epochMs: Date.now(), transport: hub(phrase, code).connect({ sender: id }), chatId: 'c1' });
     await s.ready;
-    assert.deepEqual(await s.startChat(phrase, id, name), { id });
+    assert.deepEqual(await s.startChat(title, id, name), { id });
     return s;
   }
   // Someone else joins as name, once the room has started.
@@ -37,13 +38,13 @@ function fakeRelay() {
     await s.ready;
     assert.deepEqual(await s.join(name, id), { id });
   }
-  return { connect, started, joins };
+  return { connect, started, joins, hub };
 }
 
-async function runChat(argv, { stdin = '', connect, configDir = tmp(), tty = null } = {}) {
+async function runChat(argv, { stdin = '', connect, configDir = tmp(), tty = null, onOut = () => {} } = {}) {
   const out = new PassThrough(), err = new PassThrough();
   if (tty) out.isTTY = true;
-  let o = '', e = ''; out.on('data', (d) => { o += d; }); err.on('data', (d) => { e += d; });
+  let o = '', e = ''; out.on('data', (d) => { o += d; onOut(o); }); err.on('data', (d) => { e += d; });
   const code = await run(argv, { stdin: tty ?? Readable.from([stdin]), stdout: out, stderr: err, env: {}, connect, configDir });
   return { code, out: o, err: e, configDir };
 }
@@ -173,4 +174,73 @@ test('say - on a terminal posts what was typed, even during the join, until Ctrl
   const r = await runChat(['say', 'lunch', '-', '--name', 'Bo'], { tty, connect });
   assert.equal(r.code, 0, r.err);
   assert.deepEqual(said(ana), ['early', 'late']);
+});
+
+const ESC_TITLE = 'Hi\u001b[2Jthere';
+
+test('a full room\'s title is escaped', async () => {
+  const relay = fakeRelay();
+  await relay.started('lunch', 'Ana', '', ESC_TITLE);
+  for (let i = 1; i < MAX_SEATS; i++) await relay.joins('lunch', `P${i}`);
+  const r = await runChat(['join', 'lunch', '--name', 'Bo'], { connect: relay.connect });
+  assert.equal(r.code, 1);
+  assert.match(r.err, /Hi\\x1b\[2Jthere is full/);
+  assert.doesNotMatch(r.err, /\u001b/);
+});
+
+test('the prompt\'s title is escaped', async () => {
+  const relay = fakeRelay(); const tty = fakeTty();
+  await relay.started('lunch', 'Ana', '', ESC_TITLE);
+  let pressed = false;
+  const r = await runChat(['join', 'lunch'], { tty, connect: relay.connect, onOut: (o) => { if (!pressed && o.includes('Your name')) { pressed = true; tty.write('\x03'); } } });
+  assert.equal(r.code, 0);
+  assert.match(r.out, /You’re joining Hi\\x1b\[2Jthere/);
+  assert.doesNotMatch(r.out, /\u001b\[2J/);
+});
+
+test('a line typed on a terminal before the room\'s prompt is not said', async () => {
+  const relay = fakeRelay(); const tty = fakeTty();
+  const ana = await relay.started('lunch');
+  const connect = async (o) => {
+    const t = await relay.connect(o); let first = true;
+    return { ...t, send(p) { if (first) { first = false; tty.write('oops\r'); } return t.send(p); } };
+  };
+  let ended = false;
+  const r = await runChat(['join', 'lunch', '--name', 'Bo'], { tty, connect, onOut: (o) => { if (!ended && o.includes('> ')) { ended = true; setImmediate(() => tty.write('\x04')); } } });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /here:/);
+  assert.deepEqual(said(ana), []);
+});
+
+test('topicAction does nothing for the current title or for clearing no topic, as the page does', () => {
+  let st = initialState(); let n = 0;
+  const ctx = { chat: 'c', newId: () => `i${++n}`, now: () => n };
+  const run1 = (cmd, i) => { st = apply(st, commands[cmd](st, i, ctx).event); };
+  run1('createdChat', { author: 'a', title: 'T' }); run1('join', { author: 'a', name: 'A' });
+  assert.equal(topicAction(st, null), null);
+  run1('addTopic', { author: 'a', id: 't1', title: 'Food' }); run1('setTopic', { author: 'a', topic: 't1' });
+  assert.equal(topicAction(st, 'Food'), null);
+  assert.deepEqual(topicAction(st, null), { type: 'setTopic', topic: null });
+  run1('addTopic', { author: 'a', id: 't2', title: 'Drink' });
+  assert.deepEqual(topicAction(st, 'Drink'), { type: 'setTopic', topic: 't2' });
+  assert.equal(topicAction(st, 'New').length, 2);
+});
+
+test('a member\'s malformed or impersonating events print nothing and end nothing', async () => {
+  const relay = fakeRelay();
+  const ana = await relay.started('lunch');
+  const id = ana.self();
+  const mine = ana.chat.events().find((e) => e.kind === 'participant.joined');
+  const t = relay.hub('lunch').connect({ sender: id });
+  const raw = (e) => t.send(new TextEncoder().encode(JSON.stringify(e)));
+  assert.deepEqual(ana.dispatch({ type: 'say', seat: id, text: 'real', effect: 'auto', target: null, look: null, volume: 0.5 }, 1), {});
+  const real = ana.chat.events().find((e) => e.kind === 'message.sent');
+  await raw({ ...real, id: 'x1', data: {} });
+  await raw({ ...real, id: 'x2', data: { ...real.data, body: { ...real.data.body, text: 'forged' } } });
+  await raw(mine); // a repeat
+  const r = await runChat(['join', 'lunch', '--name', 'Bo'], { stdin: 'hello\n', connect: relay.connect });
+  assert.equal(r.code, 0, r.err);
+  assert.doesNotMatch(r.out, /forged/);
+  assert.equal(r.out.match(/Ana joined/g).length, 1);
+  assert.match(r.out, /Bo \(you\): hello/);
 });
