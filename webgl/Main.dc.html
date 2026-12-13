@@ -71,6 +71,8 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
 .rt-topic-name{animation:rt-up .4s cubic-bezier(.2,.8,.2,1);pointer-events:auto}
 .rt-topic-actions{opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .16s ease,transform .16s ease}
 .rt-topic:hover .rt-topic-actions,.rt-topic:focus-within .rt-topic-actions{opacity:1;transform:none;pointer-events:auto}
+.rt-topic-blank{opacity:0;transition:opacity .16s ease}
+.rt-topic-blank:hover,.rt-topic-blank:focus-within{opacity:1}
 .rt-topic:hover .rt-topic-name{border-color:rgba(255,181,71,0.6) !important}
 .rt-panel{animation:rt-in .28s cubic-bezier(.2,.8,.2,1)}
 @keyframes rt-in{from{transform:translateX(60px);opacity:0}to{transform:none;opacity:1}}
@@ -106,7 +108,7 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
 
   <canvas ref="{{stageRef}}" onPointerDown="{{onDown}}" onPointerMove="{{onMove}}" onPointerUp="{{onUp}}" onPointerCancel="{{onCancel}}" role="img" aria-label="Conversation circle: participants around a table with speech bubbles" style="position: absolute; left: 0; top: 0; width: {{stageW}}px; height: {{stageH}}px; display: block; cursor: {{cursor}}; touch-action: none; transition: width .3s cubic-bezier(.2,.8,.2,1)"></canvas>
   <sc-if value="{{topicBlank}}" hint-placeholder-val="{{ false }}">
-    <div style="position: absolute; left: {{stageMid}}px; top: {{stageCy}}px; transform: translate(-50%, -22px); transition: left .3s cubic-bezier(.2,.8,.2,1)">
+    <div class="rt-topic-blank" style="position: absolute; left: {{stageMid}}px; top: {{stageCy}}px; transform: translate(-50%, -22px); transition: left .3s cubic-bezier(.2,.8,.2,1), opacity .16s ease">
       <input aria-label="Set a topic" maxLength="80" placeholder="Set a topic" value="{{topicEdit}}" onChange="{{onTopicEdit}}" onKeyDown="{{onTopicEditKey}}" onBlur="{{onTopicEditBlur}}" style="height: 44px; width: 280px; max-width: 80vw; box-sizing: border-box; padding: 0 18px; border-radius: 22px; background: rgba(8,8,12,0.6); backdrop-filter: blur(6px); color: #F3F1EA; font: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; text-align: center; pointer-events: auto; border: 1px dashed rgba(255,255,255,0.28)">
     </div>
   </sc-if>
@@ -1780,9 +1782,8 @@ class Component extends DCLogic {
   addTopic(setNow) {
     const title = (this.st().topicDraft || '').trim();
     if (!title) { this.setState({ error: 'Type a topic first.' }); return; }
-    if (!this.apply({ type: 'addTopic', title })) return;
+    if (!this.apply(setNow ? this.addAndSet(title) : { type: 'addTopic', title })) return;
     this.setState({ topicDraft: '' });
-    if (setNow) this.apply({ type: 'setTopic', topic: window.ChatEngine.topics.list(this.chat()).at(-1).id }); // a new topic's id is random, so it's only known once added
   }
   // The topic typed on the table: an existing title is switched to, a new one is added then set. The same title, or
   // nothing, just stops editing. Topics are kept, so changing one leaves the old one in the Topics tab.
@@ -1796,8 +1797,13 @@ class Component extends DCLogic {
     if (!title || (cur !== null && cur.title === title)) return;
     const same = T.list(this.chat()).find((t) => t.title === title);
     if (same) { this.apply({ type: 'setTopic', topic: same.id }); return; }
-    if (!this.apply({ type: 'addTopic', title })) return;
-    this.apply({ type: 'setTopic', topic: T.list(this.chat()).at(-1).id }); // a new topic's id is random, so it's only known once added
+    this.apply(this.addAndSet(title));
+  }
+  // Adds a topic and makes it current in one dispatch. The id is chosen here: on a relay the chat folds the new topic in
+  // only once it comes back, so it can't be looked up straight after adding.
+  addAndSet(title) {
+    const id = window.ChatEngine.newId();
+    return [{ type: 'addTopic', title, id }, { type: 'setTopic', topic: id }];
   }
   saveTheme(setNow) {
     const f = this.st().form;

@@ -439,6 +439,16 @@ test("on a held hub, dispatch doesn't change the model until release, and listen
   assert.notEqual(a.model(), before); assert.ok(changed > 0);
 });
 
+test('on a held hub, a topic added with its own id can be set in the same dispatch', async () => {
+  const hub = createMemoryHub({ held: true });
+  const a = peer(hub, 'a');
+  const joined = a.join('Ada', '0xAda'); hub.release(); await joined;
+  const r = a.dispatch([{ type: 'addTopic', title: 'Dinner plans', id: 'tp1' }, { type: 'setTopic', topic: 'tp1' }], 1);
+  assert.deepEqual(r, {});
+  hub.release();
+  assert.equal(topics.current(a.chat.state())?.title, 'Dinner plans');
+});
+
 test('an action with a self is sent as self, not seat 0', async () => {
   const hub = createMemoryHub();
   const a = peer(hub, 'a'); const b = peer(hub, 'b');
