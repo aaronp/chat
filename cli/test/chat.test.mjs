@@ -30,13 +30,21 @@ function fakeRelay() {
     assert.deepEqual(await s.startChat(phrase, id, name), { id });
     return s;
   }
-  return { connect, started };
+  // Someone else joins as name, once the room has started.
+  async function joins(phrase, name, code = '') {
+    const id = privateKeySigner(generatePrivateKey()).address.toLowerCase();
+    const s = createSession({ seed: 7, epochMs: Date.now(), transport: hub(phrase, code).connect({ sender: id }) });
+    await s.ready;
+    assert.deepEqual(await s.join(name, id), { id });
+  }
+  return { connect, started, joins };
 }
 
-async function runChat(argv, { stdin = '', connect, configDir = tmp() } = {}) {
+async function runChat(argv, { stdin = '', connect, configDir = tmp(), tty = null } = {}) {
   const out = new PassThrough(), err = new PassThrough();
+  if (tty) out.isTTY = true;
   let o = '', e = ''; out.on('data', (d) => { o += d; }); err.on('data', (d) => { e += d; });
-  const code = await run(argv, { stdin: Readable.from([stdin]), stdout: out, stderr: err, env: {}, connect, configDir });
+  const code = await run(argv, { stdin: tty ?? Readable.from([stdin]), stdout: out, stderr: err, env: {}, connect, configDir });
   return { code, out: o, err: e, configDir };
 }
 
@@ -114,4 +122,55 @@ test('a bad command at the prompt prints its error and carries on', async () => 
   assert.equal(r.code, 0);
   assert.match(r.err, /unknown command \/nope/);
   assert.match(r.out, /Tess \(you\): still here/);
+});
+
+test('a whitespace-only --code is no code', async () => {
+  const r = await runChat(['join', 'https://p/#room=abc&private=1', '--code', '  '], { connect: fakeRelay().connect });
+  assert.equal(r.code, 2);
+  assert.match(r.err, /this room needs its code/);
+});
+
+// A fake terminal: Ctrl-C is the byte \x03, which readline turns into SIGINT.
+const fakeTty = () => Object.assign(new PassThrough(), { isTTY: true, setRawMode() { return this; } });
+// A connect whose first send (the join) presses Ctrl-C before it goes out.
+const ctrlCOnJoin = (relay, tty, meanwhile = () => {}) => async (o) => {
+  const t = await relay.connect(o); let first = true;
+  return { ...t, send(p) { if (first) { first = false; tty.write('\x03'); meanwhile(); } return new Promise((r) => setTimeout(r, 10)).then(() => t.send(p)); } };
+};
+
+test('Ctrl-C during the auto-join round trip exits 0 once the join is in, without entering', async () => {
+  const relay = fakeRelay(); const tty = fakeTty();
+  await relay.started('lunch');
+  const r = await runChat(['join', 'lunch', '--name', 'Bo'], { tty, connect: ctrlCOnJoin(relay, tty) });
+  assert.equal(r.code, 0, r.err);
+  assert.doesNotMatch(r.out, /here:/);
+});
+
+test('Ctrl-C while a refused join would bring the prompt exits 0, and nothing is asked', async () => {
+  const relay = fakeRelay(); const tty = fakeTty();
+  await relay.started('lunch');
+  // Someone takes the name while the join is on its way, so it is refused when it folds.
+  const r = await runChat(['join', 'lunch', '--name', 'Tess'], { tty, connect: ctrlCOnJoin(relay, tty, () => relay.joins('lunch', 'Tess')) });
+  assert.equal(r.code, 0, r.err);
+  assert.doesNotMatch(r.out, /Your name/);
+});
+
+test('say - on a terminal: Ctrl-C during the join exits 0 and posts nothing', async () => {
+  const relay = fakeRelay(); const tty = fakeTty();
+  const ana = await relay.started('lunch');
+  const r = await runChat(['say', 'lunch', '-', '--name', 'Bo'], { tty, connect: ctrlCOnJoin(relay, tty) });
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(said(ana), []);
+});
+
+test('say - on a terminal posts what was typed, even during the join, until Ctrl-D', async () => {
+  const relay = fakeRelay(); const tty = fakeTty();
+  const ana = await relay.started('lunch');
+  const connect = async (o) => {
+    const t = await relay.connect(o); let first = true;
+    return { ...t, send(p) { if (first) { first = false; tty.write('early\rlate\r\x04'); } return t.send(p); } };
+  };
+  const r = await runChat(['say', 'lunch', '-', '--name', 'Bo'], { tty, connect });
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(said(ana), ['early', 'late']);
 });

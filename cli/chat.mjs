@@ -40,7 +40,7 @@ const NEEDS_NAME = 'this chat needs your name (--name)';
 // The code prompt: readline does the line editing, but its output goes nowhere, so the code is never echoed.
 function askHidden(stdin, stdout, question) {
   // Raw mode (no terminal echo) is on before the question shows, so nothing typed early is echoed either.
-  const rl = createInterface({ input: stdin, output: new Writable({ write: (_c, _e, cb) => cb() }), terminal: true });
+  const rl = createInterface({ input: stdin, output: new Writable({ write: (_c, _e, cb) => cb() }), terminal: true, historySize: 0 });
   stdout.write(question);
   return new Promise((resolve) => {
     let answer = null;
@@ -59,7 +59,10 @@ export async function run(argv, { stdin = process.stdin, stdout = process.stdout
   const tty = !!stdin.isTTY && !!stdout.isTTY;
   const color = !!stdout.isTTY && !env.NO_COLOR;
   const red = (s) => (color ? `\u001b[31m${s}\u001b[0m` : s);
-  let rl = null, prompting = false;
+  let rl = null, lines = null, prompting = false;
+  // Lines as an iterator made when the readline is: a TTY's is made before entry, so nothing typed meanwhile is lost
+  // (rl.question's answers go to its callback, not here).
+  const input = () => { rl ??= createInterface({ input: stdin }); lines ??= rl[Symbol.asyncIterator](); return { [Symbol.asyncIterator]: () => lines }; };
   // Prints above the prompt and redraws what was being typed.
   const log = (line, to = stdout) => {
     if (prompting) { clearLine(stdout, 0); cursorTo(stdout, 0); }
@@ -73,7 +76,8 @@ export async function run(argv, { stdin = process.stdin, stdout = process.stdout
     ? { phrase: randomPhrase(), needsCode: false, code: '', name: '', server: a.server ?? DEFAULT_SERVER, db: a.db ?? DEFAULT_DB }
     : resolveTarget(a.target, a);
   if (link.error) return fail(link.error, 2);
-  let code = a.code ?? link.code;
+  // As the page's need(): a whitespace-only code is no code.
+  let code = (a.code ?? link.code).trim();
   const room = { phrase: link.phrase, needsCode: link.needsCode || !!code, server: link.server, db: link.db };
   // A link's name is for this room only, cut to the engine's 16 characters as the page does. Neither it nor --name is saved.
   const given = (a.name ?? link.name.slice(0, 16).replace(/[\uD800-\uDBFF]$/, '')).trim();
@@ -83,14 +87,18 @@ export async function run(argv, { stdin = process.stdin, stdout = process.stdout
 
   if (room.needsCode && !code) {
     if (!tty) return fail('this room needs its code (--code)', 2);
-    code = await askHidden(stdin, stdout, 'This room needs its code. Code: ');
-    if (code === null) return 0;
-    if (!code.trim()) return fail('this room needs its code (--code)', 2);
+    const typed = await askHidden(stdin, stdout, 'This room needs its code. Code: ');
+    if (typed === null) return 0;
+    code = typed.trim();
+    if (!code) return fail('this room needs its code (--code)', 2);
   }
   if (a.cmd === 'new') stdout.write(`Share: ${shareLink(page, { ...room, code })}\n`);
 
+  // Ctrl-C before a TTY's readline takes it over (connecting, replaying), or anywhere without a TTY: leave quietly.
   let transport;
-  try { transport = await connect({ ...room, code: code || undefined, identity }); } catch (e) { return fail(`could not open this chat: ${e.message}`); }
+  const interrupted = () => { transport?.close(); process.exit(0); };
+  process.once('SIGINT', interrupted);
+  try { transport = await connect({ ...room, code: code || undefined, identity }); } catch (e) { process.off('SIGINT', interrupted); return fail(`could not open this chat: ${e.message}`); }
   // Every send, so `say` can await its own and quitting can wait for what is still going out.
   const inflight = new Set();
   const settle = () => Promise.allSettled([...inflight]);
@@ -104,17 +112,26 @@ export async function run(argv, { stdin = process.stdin, stdout = process.stdout
   let lostReason = null, onLost;
   const lost = new Promise((resolve) => { onLost = resolve; }).then((r) => { lostReason = `connection lost: ${r}`; return { error: lostReason }; });
   session.listen({ error: (reason) => { errors.push(reason); if (showErrors) logError(reason); }, lost: (r) => onLost(r) });
-  const done = async (code) => { await settle(); session.chat.close(); rl?.close(); return code; };
+  const done = async (code) => { process.off('SIGINT', interrupted); await settle(); session.chat.close(); rl?.close(); return code; };
 
   if ((await Promise.race([session.ready.then(() => ({})), lost])).error) return done(fail(lostReason));
 
   // The page's entry flow (Main.dc.html showEntry/entryStep). The given or saved name joins by itself, once; a refusal
   // brings the prompt, which a terminal answers and a pipe can't.
-  if (tty) { rl = createInterface({ input: stdin, output: stdout, terminal: true }); rl.on('SIGINT', () => rl.close()); }
+  // Ctrl-C closes the TTY's readline and stops entry wherever it is: the run exits 0. Ctrl-D only ends the input, so
+  // `say -` still posts what was typed before it; with no input left, nothing is asked and the room isn't entered.
+  let closed = false, aborted = false, onAbort;
+  const aborting = new Promise((resolve) => { onAbort = resolve; });
+  if (tty) {
+    rl = createInterface({ input: stdin, output: stdout, terminal: true });
+    rl.on('SIGINT', () => { aborted = true; onAbort({}); rl.close(); });
+    rl.on('close', () => { closed = true; });
+    input();
+  }
   const ask = (q) => new Promise((resolve) => {
-    const closed = () => resolve(null);
-    rl.once('close', closed);
-    rl.question(q, (ans) => { rl.off('close', closed); resolve(ans); });
+    const gone = () => resolve(null);
+    rl.once('close', gone);
+    rl.question(q, (ans) => { rl.off('close', gone); resolve(ans); });
   });
   let tried = false, lastError = null;
   for (;;) {
@@ -130,15 +147,17 @@ export async function run(argv, { stdin = process.stdin, stdout = process.stdout
     else if (scr.screen === 'auto-start') { tried = true; pending = session.startChat(room.phrase, self, scr.name); }
     else if (scr.screen === 'start' || scr.screen === 'prompt') {
       if (!tty) return done(fail(lastError ?? NEEDS_NAME));
+      if (closed) return done(0);
       if (lastError) logError(lastError);
       if (scr.screen === 'prompt') stdout.write(`You’re joining ${scr.title}\n`);
       typed = await ask('Your name: ');
-      if (typed === null) return done(0);
+      if (typed === null || closed) return done(0);
       typed = typed.trim();
       if (!typed) { lastError = null; continue; }
       pending = scr.screen === 'start' ? session.startChat(room.phrase, self, typed) : session.join(typed, self);
     } else return done(fail(STUCK[scr.screen](scr)));
-    const out = await Promise.race([pending, lost]);
+    const out = await Promise.race([pending, lost, aborting]);
+    if (aborted) return done(0);
     if (lostReason) return done(fail(lostReason));
     lastError = out.error ?? null;
     if (lastError === null && typed) saveName(configDir, typed); // only a typed name is kept
@@ -147,8 +166,7 @@ export async function run(argv, { stdin = process.stdin, stdout = process.stdout
   const say = (text) => session.dispatch({ type: 'say', seat: self, text, effect: 'auto', target: null, look: null, volume: 0.5 }, at());
 
   if (a.cmd === 'say') {
-    const lines = a.text === '-' ? (rl ??= createInterface({ input: stdin })) : [a.text];
-    for await (const line of lines) {
+    for await (const line of a.text === '-' ? input() : [a.text]) {
       if (!line.trim()) continue;
       errors.length = 0;
       const r = say(line);
@@ -160,6 +178,7 @@ export async function run(argv, { stdin = process.stdin, stdout = process.stdout
     return done(0);
   }
 
+  if (closed) return done(0); // Ctrl-D during entry: there is nothing to read, so don't enter
   // Seated: the header, what was said before, then each event as it folds in.
   let state = initialState();
   stdout.write(header(session.chat.state(), { self }) + '\n');
@@ -174,12 +193,12 @@ export async function run(argv, { stdin = process.stdin, stdout = process.stdout
     if (line !== null) log(line);
   });
   showErrors = true;
-  rl ??= createInterface({ input: stdin });
+  const each = input();
   let exit = 0;
   lost.then(() => { logError(lostReason); exit = 1; rl.close(); });
   if (tty) { rl.setPrompt('> '); prompting = true; rl.prompt(); }
 
-  for await (const line of rl) {
+  for await (const line of each) {
     if (tty) { moveCursor(stdout, 0, -1); clearLine(stdout, 0); } // the line comes back as a message
     const x = parseInput(line);
     let r = {};
@@ -213,5 +232,6 @@ function topicAction(state, title) {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   setLogLevel('warn'); // the relay client's connection chatter would land in the log
-  run(process.argv.slice(2)).then((code) => process.stdout.write('', () => process.exit(code)));
+  const exit = (code) => process.stdout.write('', () => process.exit(code));
+  run(process.argv.slice(2)).then(exit, (e) => { process.stderr.write(`chat: ${e?.message ?? e}\n`); exit(1); });
 }
