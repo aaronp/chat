@@ -1,65 +1,47 @@
-// Dashboard wiring: forms in index.html. relay.mjs loads on demand so a failed vendor bundle leaves the demo links working.
-import { DEFAULT_SERVER, DEFAULT_DB, addressKey, buildLink, parseJoinInput, randomRelayId } from './transport/relay-link.mjs';
-import { commands, initialState, newId } from './engine/index.mjs';
-import { createChat, decodeEvent } from './engine/store.mjs';
-import { nameKey } from './webgl/entry.mjs';
+// Landing page wiring: index.html. The code goes to the chat page only through sessionStorage, never a link or storage on disk.
+import { DEFAULT_SERVER, DEFAULT_DB, buildRoomLink, randomPhrase } from './transport/room-link.mjs';
+import { createSavedChats, downloadChat } from './store/saved.mjs';
+import { loadName, saveName } from './webgl/identity.mjs';
 
 const $ = (id) => document.getElementById(id);
 const chatPage = new URL('./webgl/Main.dc.html', location.href);
-const relay = () => import('./transport/relay.mjs');
-const show = (id, msg) => { $(id).textContent = msg ?? ''; };
-const message = (e) => e?.message ?? String(e);
 
-$('start-group').value = randomRelayId('g');
-$('start-topic').value = randomRelayId('c');
-for (const id of ['start-server', 'join-server']) $(id).value = DEFAULT_SERVER;
-for (const id of ['start-db', 'join-db']) $(id).value = DEFAULT_DB;
+$('room-phrase').value = randomPhrase();
+$('room-name').value = loadName(localStorage) ?? '';
+$('room-server').value = DEFAULT_SERVER;
+$('room-db').value = DEFAULT_DB;
+$('room-gen').onclick = () => { $('room-phrase').value = randomPhrase(); };
 
-$('start').onsubmit = async (ev) => {
+$('room').onsubmit = (ev) => {
   ev.preventDefault();
-  show('start-error');
-  const link = { server: $('start-server').value.trim(), db: $('start-db').value.trim(), group: $('start-group').value.trim(), topic: $('start-topic').value.trim() };
-  try {
-    // Checked against an empty chat first, so a bad title is refused before anything is provisioned.
-    const input = { author: newId(), title: $('start-title').value.trim() };
-    const check = commands.createdChat(initialState(), input, { chat: newId(), newId, now: Date.now });
-    if (check.error) return show('start-error', check.error);
-    const { connectRelay, provision } = await relay();
-    await provision(link);
-    const chat = createChat({ chat: newId(), transport: await connectRelay(link), newId, now: Date.now });
-    try {
-      const r = commands.createdChat(chat.state(), input, chat.ctx);
-      if (r.error) return show('start-error', r.error);
-      await chat.send(r.event);
-    } finally { chat.close(); }
-    sessionStorage.setItem(nameKey(addressKey(link)), $('start-name').value.trim());
-    location.href = buildLink(chatPage, link);
-  } catch (e) { show('start-error', message(e)); }
+  const phrase = $('room-phrase').value.trim(), code = $('room-code').value, name = $('room-name').value.trim();
+  if (!phrase) return;
+  saveName(localStorage, name);
+  const link = buildRoomLink(chatPage, { phrase, needsCode: !!code, server: $('room-server').value.trim(), db: $('room-db').value.trim() });
+  // room = the link's fragment without '#', which is what the chat page compares.
+  sessionStorage.setItem('chat.handover', JSON.stringify({ room: new URL(link).hash.slice(1), code, fromLanding: true }));
+  location.href = link;
 };
 
-$('join').onsubmit = (ev) => {
-  ev.preventDefault();
-  const r = parseJoinInput($('join-input').value, { server: $('join-server').value.trim(), db: $('join-db').value.trim() });
-  if (r.kind === 'relay') location.href = buildLink(chatPage, r.link);
-  else show('join-error', r.reason ?? 'expected a link or group.topic');
-};
-
-$('list').onsubmit = async (ev) => {
-  ev.preventDefault();
-  show('list-error');
-  const out = $('list-out');
-  out.replaceChildren();
-  const server = $('join-server').value.trim(), db = $('join-db').value.trim(), group = $('list-group').value.trim();
+// An IndexedDB failure shows here and leaves the rest of the page working.
+async function renderSaved() {
+  const ul = $('saved'), out = $('saved-error');
   try {
-    for (const { topic, firstPayload } of await (await relay()).listChats({ server, db, group })) {
-      const e = firstPayload && decodeEvent(firstPayload);
-      const a = document.createElement('a');
-      a.href = buildLink(chatPage, { server, db, group, topic });
-      a.textContent = e?.kind === 'chat.created' && e.data?.title ? e.data.title : topic;
+    const store = createSavedChats(indexedDB);
+    ul.replaceChildren();
+    const chats = await store.listChats();
+    for (const c of chats) {
       const li = document.createElement('li');
-      li.append(a);
-      out.append(li);
+      li.append(`${c.title || c.phrase} (${c.phrase}, saved ${new Date(c.savedAt).toLocaleString()}) `);
+      const dl = document.createElement('button'), del = document.createElement('button');
+      dl.textContent = 'Download';
+      del.textContent = 'Delete';
+      dl.onclick = async () => downloadChat(await store.loadChat(c.key), document);
+      del.onclick = async () => { await store.deleteChat(c.key); renderSaved(); };
+      li.append(dl, ' ', del);
+      ul.append(li);
     }
-    if (!out.children.length) show('list-error', 'no chats in this group');
-  } catch (e) { show('list-error', message(e)); }
-};
+    out.textContent = chats.length ? '' : 'No saved chats yet.';
+  } catch (e) { out.textContent = e?.message ?? String(e); }
+}
+renderSaved();
