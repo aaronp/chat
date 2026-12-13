@@ -142,8 +142,9 @@ async function main() {
     await B.seated('back in the seat after a reload');
     if (await B.ev(`!!document.querySelector(${q(PROMPT)})`)) throw new Error('B was asked for a name again');
     await B.hasSeats('Ana,Ben');
-    await B.bubble('hello from Ana');
-    step('B reloads: asked for the code again, then seated with no name prompt, and A\'s message is there');
+    // Replayed, not necessarily still on screen: a bubble fades after its reading time, and a slow reload can outlast it.
+    await B.until('B: A\'s message is replayed', `(() => { ${MODEL}; return !!model?.messages.some((x) => x.text === 'hello from Ana'); })()`, 15000);
+    step('B reloads: asked for the code again, then seated with no name prompt, and A\'s message is replayed');
 
     // A's ✎ options: the code (with its warning) and a name. Typing goes through the page like a person's.
     await A.tab('People', 'Lunch');
