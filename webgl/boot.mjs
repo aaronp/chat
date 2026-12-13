@@ -18,7 +18,7 @@ Promise.all([import('../engine/index.mjs'), import('./session.mjs'), import('./c
     const [room, identity, saved, qr] = await Promise.all([import('../transport/room.mjs'), import('./identity.mjs'), import('../store/saved.mjs'), import('../vendor/qrcode.js')]);
     globalThis.ChatIdentity = identity;
     globalThis.ChatRoom = Object.freeze({
-      connectRoom: room.connectRoom, roomLimits: room.roomLimits, buildRoomLink: links.buildRoomLink,
+      connectRoom: room.connectRoom, roomLimits: room.roomLimits, shareLink: links.shareLink, stripInvite: links.stripInvite, CODE_WARNING: links.CODE_WARNING,
       privateKeySigner: room.privateKeySigner, generatePrivateKey: room.generatePrivateKey,
       createSavedChats: saved.createSavedChats, downloadChat: saved.downloadChat, savedKey: saved.savedKey, toDataURL: qr.toDataURL,
     });

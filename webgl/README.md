@@ -26,11 +26,12 @@ some browsers block the scripts over file://.
 
 With no room in the fragment, the page runs the single-browser demo with its fake seats, and you can speak as any of
 them. With a room link (`#room=…`, made by the landing page at `../index.html`), it runs in that relay room. If the
-link says `code=1` and the landing page didn't hand the code over, it asks for the code first. Then it connects,
+link says `private=1` and the landing page didn't hand the code over, it asks for the code first. An invite link's
+`code=` and `name=` join at once (the name for this room only), and the page then strips them from the address bar. Then it connects,
 replays the room and decides what to show (`entry.mjs`): Start (only when you came from the landing page and the room
 is empty), "Nobody has started this chat yet", "waiting", full, or a name prompt. You're back in your seat with no
 prompt when the room has a participant with your key's address. You act only as yourself, so switching participant
-and "Add someone" are gone. The People tab has the TTL notice, the share link and its QR code, Save and Download.
+and "Add someone" are gone. The People tab has the TTL notice, the share link and its QR code (✎: include the code, join as), Save and Download.
 `boot.mjs` loads `../transport/room.mjs` only for a room link. A broken link, or a room that can't be opened, says why
 and links back to the landing page.
 

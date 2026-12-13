@@ -38,7 +38,9 @@ test('both keys, empty code, stripInvite, warning', () => {
   assert.equal(a.code, 'k'); assert.equal(a.needsCode, true);
   const b = parseRoomLink('#room=a&code=').link;
   assert.equal(b.code, ''); assert.equal(b.needsCode, false);
-  assert.equal(stripInvite('#room=a&code=k&name=Bo&db=x'), 'room=a&db=x');
+  assert.equal(stripInvite('#room=a&code=k&name=Bo&db=x'), 'room=a&db=x&private=1');
+  assert.equal(stripInvite('#room=a&private=1&name=Bo'), 'room=a&private=1');
+  assert.equal(stripInvite('#room=a&name=Bo'), 'room=a');
   assert.ok(CODE_WARNING.startsWith('Anyone with this link'));
 });
 

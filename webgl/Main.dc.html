@@ -479,7 +479,20 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
               <div style="display: flex; gap: 8px">
                 <input id="rt-join-link" readOnly value="{{joinLink}}" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 13px">
                 <button type="button" onClick="{{copyLink}}" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 600">{{copyLabel}}</button>
+                <button type="button" class="rt-aa" onClick="{{toggleShareOpts}}" aria-expanded="{{shareOptsOpen}}" aria-label="Link options" style="width: 44px; height: 44px; flex: none; border-radius: 12px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 16px">✎</button>
               </div>
+              <sc-if value="{{shareOptsOpen}}" hint-placeholder-val="{{ false }}">
+                <div style="display: flex; flex-direction: column; gap: 8px">
+                  <sc-if value="{{canShareCode}}" hint-placeholder-val="{{ false }}">
+                    <label style="display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; color: #ECEAE3"><input id="rt-share-code" type="checkbox" checked="{{shareCode}}" onChange="{{onShareCode}}" style="width: 18px; height: 18px">Include the code</label>
+                  </sc-if>
+                  <sc-if value="{{shareCode}}" hint-placeholder-val="{{ false }}">
+                    <p role="note" style="margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(255,90,79,0.14); color: #FFB2A5; font-size: 13px; line-height: 18px">{{codeWarning}}</p>
+                  </sc-if>
+                  <label for="rt-share-name" style="font-size: 13px; color: #A09EA8">Join as</label>
+                  <input id="rt-share-name" maxLength="16" placeholder="Their name (optional)" value="{{shareName}}" onChange="{{onShareName}}" style="height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
+                </div>
+              </sc-if>
               <sc-if value="{{hasQr}}" hint-placeholder-val="{{ false }}">
                 <img src="{{qr}}" loading="lazy" alt="QR code of the join link" width="160" height="160" style="align-self: flex-start; border-radius: 8px; background: #FFFFFF">
               </sc-if>
@@ -1235,15 +1248,22 @@ class Component extends DCLogic {
     const handover = I.takeHandover(sessionStorage, location.hash.slice(1));
     const isValid = (k) => { try { return /^0x[0-9a-f]{64}$/i.test(k) && !!R.privateKeySigner(k).address; } catch { return false; } };
     const identity = R.privateKeySigner(I.loadChatKey(localStorage, { generate: R.generatePrivateKey, isValid }));
-    this.relay = { link: route.link, identity, self: identity.address.toLowerCase(), fromLanding: !!handover && handover.fromLanding, ready: false, autoJoined: false, limits: null, transport: null };
-    const code = handover ? handover.code : '';
+    // An invite link's code and name are read once, then taken out of the address bar and the route.
+    const { code: linkCode, name: linkName } = route.link;
+    if (linkCode || linkName) history.replaceState(null, '', location.pathname + location.search + '#' + R.stripInvite(location.hash));
+    route.link = { ...route.link, code: '', name: '' };
+    // A link's name is for this room only (never saved to chat.name), trimmed and cut to the engine's 16 characters.
+    const name = linkName.trim().slice(0, 16).replace(/[\uD800-\uDBFF]$/, '');
+    this.relay = { link: route.link, identity, self: identity.address.toLowerCase(), fromLanding: !!handover && handover.fromLanding, linkName: name, ready: false, autoJoined: false, limits: null, transport: null };
+    const code = handover && handover.code ? handover.code : linkCode;
     if (route.link.needsCode && !code) { this.setState({ entry: { screen: 'code' } }); return; }
     this.openRoom(code);
   }
 
-  // The code lives only in this call and the transport: never in a link, a saved chat, storage or a log.
+  // The code lives only in this call, the transport and r.code: never in storage, a saved chat or a log, and in a link only when Share opts in.
   openRoom(code) {
     const r = this.relay, R = window.ChatRoom;
+    r.code = code || ''; // kept only here, for Share's "Include the code"
     const failed = (e) => this.setState({ entry: { screen: 'failed', reason: 'Could not open this chat: ' + e.message + '.' } });
     this.setState({ entry: { screen: 'loading' } });
     const connecting = R.connectRoom({ ...r.link, code: code || undefined, identity: r.identity });
@@ -1278,8 +1298,8 @@ class Component extends DCLogic {
     const scr = window.ChatEntry.entryScreen(chat.state(), {
       ready: r.ready, maxSeats: window.ChatGL.MAX_SEATS, self: r.self, fromLanding: r.fromLanding,
       empty: chat.events().length === 0 && chat.dropped().length === 0,
-      // Only the landing page's name joins by itself, and only once: a refusal brings the prompt.
-      savedName: r.fromLanding && !r.autoJoined ? window.ChatIdentity.loadName(localStorage) : null,
+      // Only a link's name or the landing page's name joins by itself, and only once: a refusal brings the prompt.
+      savedName: r.autoJoined ? null : r.linkName || (r.fromLanding ? window.ChatIdentity.loadName(localStorage) : null),
     });
     if (scr.screen === 'seated') { this.takeSeat(scr.self); return; }
     if (scr.screen === 'auto-join') { r.autoJoined = true; this.entryStep(this.session.join(scr.name, r.self)); }
@@ -1298,9 +1318,17 @@ class Component extends DCLogic {
   takeSeat(id) {
     const r = this.relay, R = window.ChatRoom;
     this.session.setSelf(id);
-    r.shareLink = R.buildRoomLink(location.href.split(/[?#]/)[0], r.link); // code=1 when it has a code, never the code
-    R.toDataURL(r.shareLink).then((qr) => this.setState({ qr }), () => {});
+    this.share({ includeCode: false, name: '' });
     try { this.startStage(id); } catch (e) { this.setState({ fatal: e.message }); }
+  }
+
+  // The share link and its QR code from the ✎ options: private=1 when it has a code, the code itself only if opted in.
+  share(opts) {
+    const r = this.relay, R = window.ChatRoom;
+    r.shareOpts = { ...r.shareOpts, ...opts };
+    const link = r.shareLink = R.shareLink(location.href.split(/[?#]/)[0], { ...r.link, code: r.code }, { includeCode: r.shareOpts.includeCode, name: r.shareOpts.name.trim() });
+    this.setState({ shareCode: r.shareOpts.includeCode, shareName: r.shareOpts.name, qr: null, copied: false });
+    R.toDataURL(link).then((qr) => { if (r.shareLink === link) this.setState({ qr }); }, () => {});
   }
 
   // The chat as a SavedChat: the events folded so far, keyed by room and chat ID. Never the code.
@@ -2223,6 +2251,9 @@ class Component extends DCLogic {
       ttlNotice: !r || !r.limits ? '' : secs ? 'Messages vanish ' + ttl + ' after they\'re sent. Save to keep a copy.' : 'Messages are kept.',
       hasQr: !!s.qr && !!link, qr: s.qr || '',
       copyLabel: s.copied ? 'Copied' : 'Copy',
+      shareOptsOpen: !!s.shareOptsOpen, toggleShareOpts: () => this.setState({ shareOptsOpen: !s.shareOptsOpen }),
+      canShareCode: !!r && !!r.code, shareCode: !!s.shareCode, codeWarning: r ? window.ChatRoom.CODE_WARNING : '',
+      onShareCode: (ev) => this.share({ includeCode: ev.target.checked }), shareName: s.shareName || '', onShareName: (ev) => this.share({ name: ev.target.value }),
       // Clipboard access can fail outside a secure context; the link stays selected to copy by hand.
       copyLink: () => {
         document.getElementById('rt-join-link').select();

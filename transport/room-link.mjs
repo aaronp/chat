@@ -34,10 +34,12 @@ export function shareLink(pageUrl, link, { includeCode = false, name = '' } = {}
   return buildRoomLink(pageUrl, { ...link, code: includeCode ? link.code : '', name });
 }
 
-// The fragment (no '#') without code and name, for history.replaceState.
+// The fragment (no '#') without code and name, for history.replaceState. A code becomes private=1, so a reload asks for it.
 export function stripInvite(hash) {
   const p = new URLSearchParams(String(hash).replace(/^#/, ''));
+  const coded = !!p.get('code');
   p.delete('code'); p.delete('name');
+  if (coded) p.set('private', '1');
   return p.toString();
 }
 

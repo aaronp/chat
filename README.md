@@ -47,12 +47,16 @@ hits "shared topics are busy", wait a minute before running it again.
 
 ## Rooms
 
-- **Links.** A room is `webgl/Main.dc.html#room=<phrase>[&code=1][&server=…&db=…]`. The phrase lives in the fragment,
-  so a static host never sees it. The landing page makes a phrase for you or takes one you type.
-- **Codes.** A room can have a code, which you share separately. A different code is a different room. A link never
-  carries the code: `code=1` only says that one is needed, and the chat page asks for it. The landing page hands the
-  code to the chat page through `sessionStorage`, and the chat page removes it as it reads it. After a reload, the page
-  asks again. The code never goes into `localStorage`, a saved chat or a QR code.
+- **Links.** A room is `webgl/Main.dc.html#room=<phrase>[&code=<code> | &private=1][&name=<name>][&server=…&db=…]`.
+  The phrase lives in the fragment, so a static host never sees it. The landing page makes a phrase for you or takes
+  one you type.
+- **Codes.** A room can have a code. A different code is a different room. By default a link doesn't carry the code:
+  `private=1` only says that one is needed, and the chat page asks for it. The landing page hands the code to the chat
+  page through `sessionStorage`, and the chat page removes it as it reads it. After a reload, the page asks again.
+- **Invites.** The share card's ✎ options can put the code (with a warning: anyone with the link can read and post)
+  and a "Join as" name into the link and its QR code. Both are off by default. Opening such a link joins at once, as
+  that name; the name is for that room only and isn't saved. The chat page then removes `code` and `name` from the
+  address bar. Otherwise the code never goes into `localStorage`, a saved chat, a download or a log.
 - **TTL.** The relay deletes messages after its retention time. The chat shows that time ("Messages vanish 1 hour
   after they're sent"). A room whose start has expired shows "waiting".
 - **Saving.** Save, in the People tab, keeps a copy of the chat's events on this device (IndexedDB), and the landing

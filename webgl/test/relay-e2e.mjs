@@ -1,9 +1,9 @@
 // Two browsers meet in a coded room on a local relay: A starts the chat from the landing page, B opens A's share link
-// and is asked for the code. Then a reload, a wrong code and a save. Fails on any page error. Needs the parent repo's
+// and is asked for the code. Then a reload, an invite link with the code and a name, a wrong code and a save. Fails on any page error. Needs the parent repo's
 // local server (`cd .. && make dev`: ws://127.0.0.1:3025, aaronp-relay), a browser and a local port, so it runs from
 // `make relay-test`, not `make test`. Each person is an isolated browser context: the chat key is per browser, so two
 // tabs of one browser would be one person. Harness and settings: browser.mjs.
-import { parseRoomLink, randomPhrase } from '../../transport/room-link.mjs';
+import { CODE_WARNING, parseRoomLink, randomPhrase } from '../../transport/room-link.mjs';
 import { checkErrors, cleanup, die, sleep, start } from './browser.mjs';
 
 const SERVER = 'ws://127.0.0.1:3025', DB = 'aaronp-relay', CODE = 'k3y';
@@ -84,13 +84,13 @@ async function main() {
     await A.tab('People', 'Lunch');
     const link = await A.ev(`document.querySelector('#rt-join-link').value`);
     const route = parseRoomLink(new URL(link).hash);
-    if (!link.includes('code=1') || link.includes(CODE) || route.kind !== 'room' || route.link.phrase !== phrase)
-      throw new Error('the share link should carry the phrase and code=1, and never the code: ' + link);
+    if (!link.includes('private=1') || link.includes(CODE) || route.kind !== 'room' || route.link.phrase !== phrase)
+      throw new Error('the share link should carry the phrase and private=1, and not the code: ' + link);
     await A.until('the QR code shows', `document.querySelector('img[alt^="QR code"]')?.src.startsWith('data:image/png')`, 15000);
     const ttl = await A.ev(`[...document.querySelectorAll('[role=tabpanel] p')].map((x) => x.textContent).find((t) => t.startsWith('Messages')) ?? ''`);
     if (!/^(Messages vanish \d+ \w+ after they're sent\. Save to keep a copy\.|Messages are kept\.)$/.test(ttl)) throw new Error('no TTL notice: ' + q(ttl));
     console.log('   link: ' + link + '\n   ttl: ' + ttl);
-    step('the People tab shows the share link (code=1, no code), its QR code and the TTL notice');
+    step('the People tab shows the share link (private=1, no code), its QR code and the TTL notice');
 
     const B = await person('B');
     await B.go(link);
@@ -128,13 +128,43 @@ async function main() {
     await B.bubble('hello from Ana');
     step('B reloads: asked for the code again, then seated with no name prompt, and A\'s message is there');
 
+    // A's ✎ options: the code (with its warning) and a name. Typing goes through the page like a person's.
+    await A.tab('People', 'Lunch');
+    await A.click('button[aria-label="Link options"]');
+    await A.until('A sees "Include the code"', `!!document.querySelector('#rt-share-code')`);
+    await A.ev(`document.querySelector('#rt-share-code').click()`);
+    await A.until('A sees the code warning', `document.querySelector('[role=note]')?.textContent === ${q(CODE_WARNING)}`);
+    await A.ev(`(() => { const f = document.querySelector('#rt-share-name'); f.focus(); f.select(); })()`);
+    await A.send('Input.insertText', { text: 'Cy' });
+    await A.until('the link carries the code and Cy', `(() => { const h = new URLSearchParams(new URL(document.querySelector('#rt-join-link').value).hash.slice(1)); return h.get('code') === ${q(CODE)} && h.get('name') === 'Cy' && !h.has('private'); })()`);
+    const invite = await A.ev(`document.querySelector('#rt-join-link').value`);
+    step('A turns on "Include the code" (the warning shows) and "Join as" Cy: ' + invite);
+
     const C = await person('C');
-    await C.go(link);
+    await C.go(invite);
+    await C.seated('seated as Cy from the invite');
+    if (await C.ev(`!!document.querySelector(${q(PROMPT)}) || !!document.querySelector(${q(CODE_FIELD)})`)) throw new Error('C was prompted');
+    for (const p of [A, C]) await p.hasSeats('Ana,Ben,Cy');
+    const hash = await C.ev('location.hash');
+    if (/(^|[#&])(code|name)=/.test(hash) || !hash.includes('private=1')) throw new Error('the address bar still has the invite: ' + hash);
+    step('C opens the invite and is seated as Cy with no prompt; the address bar has no code= or name= (' + hash + ')');
+
+    await C.ev('window.__old = 1');
+    await C.send('Page.reload');
+    await C.until('C reloads', `!window.__old && !!document.getElementById('dc-root')`, 20000);
     await C.askedForCode();
-    await C.enter(CODE_FIELD, 'nope');
-    await C.until('C sees that nobody has started this room', has('Nobody has started this chat yet. If you were given a code, check it'), 20000);
-    if (await C.ev(`!!document.querySelector(${q(TITLE)}) || [...document.querySelectorAll('#dc-root button')].some((b) => b.textContent.trim() === 'Start')`)) throw new Error('C was offered Start');
-    step('C types the wrong code: "Nobody has started this chat yet…", and no Start');
+    await C.enter(CODE_FIELD, CODE);
+    await C.seated('back in the seat after a reload');
+    if (await C.ev(`!!document.querySelector(${q(PROMPT)})`)) throw new Error('C was asked for a name again');
+    step('C reloads: asked for the code, then seated again with no name prompt');
+
+    const D = await person('D');
+    await D.go(link);
+    await D.askedForCode();
+    await D.enter(CODE_FIELD, 'nope');
+    await D.until('D sees that nobody has started this room', has('Nobody has started this chat yet. If you were given a code, check it'), 20000);
+    if (await D.ev(`!!document.querySelector(${q(TITLE)}) || [...document.querySelectorAll('#dc-root button')].some((b) => b.textContent.trim() === 'Start')`)) throw new Error('D was offered Start');
+    step('D types the wrong code: "Nobody has started this chat yet…", and no Start');
 
     await A.tab('People', 'Lunch');
     await A.ev(`[...document.querySelectorAll('[role=tabpanel] button')].find((b) => b.textContent === 'Save').click()`);
@@ -143,7 +173,7 @@ async function main() {
     await A.until('the landing page lists Lunch', `[...document.querySelectorAll('#saved li')].some((li) => li.textContent.startsWith('Lunch'))`, 15000);
     step('A saves the chat, and the landing page lists "Lunch"');
 
-    for (const [name, p] of [['B', B], ['C', C]]) { await p.send('Page.bringToFront'); await p.shot('room-' + name); }
+    for (const [name, p] of [['B', B], ['C', C], ['D', D]]) { await p.send('Page.bringToFront'); await p.shot('room-' + name); }
     console.log('screenshots: ' + shots);
     checkErrors();
     console.log('PASS');
