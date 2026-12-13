@@ -2,7 +2,7 @@
 // a second session given the same events gets the same stage model.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { apply, commands, initialState, messages, pins, polls, topics } from '../../engine/index.mjs';
+import { apply, chatInfo, commands, initialState, messages, pins, polls, topics } from '../../engine/index.mjs';
 import { createSession } from '../session.mjs';
 import { createMemoryHub } from '../../transport/memory.mjs';
 import { createStageModel, levelKey, levelPath, levelRoom, levelView, livesOf, scoreAt, seatLevel } from '../stage-model.mjs';
@@ -393,7 +393,7 @@ const peer = (hub, p, o = {}) => createSession({ seed: 7, epochMs: EPOCH, newId:
 test("two sessions on one hub see each other's seats and messages", async () => {
   const hub = createMemoryHub();
   const a = peer(hub, 'a'); const b = peer(hub, 'b');
-  const ida = (await a.join('Ada')).id; const idb = (await b.join('Bo')).id;
+  const ida = (await a.join('Ada', '0xAda')).id; const idb = (await b.join('Bo', '0xBo')).id;
   assert.equal(a.self(), ida);
   assert.deepEqual(a.model().seats.map((x) => x.name), ['Ada', 'Bo']);
   assert.deepEqual(b.model().seats.map((x) => x.name), ['Ada', 'Bo']);
@@ -406,8 +406,8 @@ test("two sessions on one hub see each other's seats and messages", async () => 
 test('a late session replays to a deep-equal stage model when given the same epoch and seed', async () => {
   const hub = createMemoryHub();
   const a = peer(hub, 'a');
-  const id = (await a.join('Ada')).id;
-  await peer(hub, 'b').join('Bo');
+  const id = (await a.join('Ada', '0xAda')).id;
+  await peer(hub, 'b').join('Bo', '0xBo');
   a.dispatch({ type: 'say', seat: id, text: 'hi', effect: 'auto', target: null, look: null, volume: 0.5 }, 1);
   assert.deepEqual(peer(hub, 'c').model(), a.model());
 });
@@ -416,7 +416,7 @@ test('events far older than the epoch fold without error', async () => {
   const hub = createMemoryHub();
   const a = peer(hub, 'a');
   const errors = []; a.listen({ error: (m) => errors.push(m) });
-  const id = (await a.join('Ada')).id;
+  const id = (await a.join('Ada', '0xAda')).id;
   const r = commands.say(a.chat.state(), { author: id, text: 'long ago' }, { ...a.chat.ctx, now: () => EPOCH - 86_400_000 });
   assert.equal(r.error, undefined);
   await a.chat.send(r.event);
@@ -431,7 +431,7 @@ test('events far older than the epoch fold without error', async () => {
 test("on a held hub, dispatch doesn't change the model until release, and listen.changed then fires", async () => {
   const hub = createMemoryHub({ held: true });
   const a = peer(hub, 'a'); let changed = 0; a.listen({ changed: () => { changed++; } });
-  const joined = a.join('Ada'); hub.release(); const id = (await joined).id;
+  const joined = a.join('Ada', '0xAda'); hub.release(); const id = (await joined).id;
   const before = a.model(); changed = 0;
   a.dispatch({ type: 'say', seat: id, text: 'wait', effect: 'auto', target: null, look: null, volume: 0.5 }, 1);
   assert.equal(a.model(), before); assert.equal(changed, 0);
@@ -442,7 +442,7 @@ test("on a held hub, dispatch doesn't change the model until release, and listen
 test('an action with a self is sent as self, not seat 0', async () => {
   const hub = createMemoryHub();
   const a = peer(hub, 'a'); const b = peer(hub, 'b');
-  await a.join('Ada'); const idb = (await b.join('Bo')).id;
+  await a.join('Ada', '0xAda'); const idb = (await b.join('Bo', '0xBo')).id;
   assert.deepEqual(b.dispatch({ type: 'settings', settings: { stacking: 'orbit' } }, 1), {});
   assert.equal(b.chat.events().at(-1).author, idb);
 });
@@ -452,7 +452,7 @@ test("a refused own event reaches listen.error; someone else's refused event doe
   const a = peer(hub, 'a'); const b = peer(hub, 'b');
   const ea = []; const eb = [];
   a.listen({ error: (m) => ea.push(m) }); b.listen({ error: (m) => eb.push(m) });
-  const ida = (await a.join('Ada')).id; await b.join('Bo');
+  const ida = (await a.join('Ada', '0xAda')).id; await b.join('Bo', '0xBo');
   // a bad event from a, built without local validation
   const bad = { v: 1, id: 'bad1', chat: 'table', room: null, author: ida, at: EPOCH, kind: 'message.sent', data: {} };
   await a.chat.send(bad);
@@ -467,13 +467,13 @@ test('a failed send reaches listen.error', async () => {
   a.dispatch({ type: 'addSeat', name: 'Ada' }, 1);
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(errors, ['socket closed']);
-  assert.deepEqual(await a.join('Bo'), { error: 'socket closed' });
+  assert.deepEqual(await a.join('Bo', '0xBo'), { error: 'socket closed' });
 });
 
 test('a join rejected on arrival resolves to the error and seats only the first', async () => {
   const hub = createMemoryHub({ held: true });
   const a = peer(hub, 'a'); const b = peer(hub, 'b');
-  const pa = a.join('Ada'); const pb = b.join('Ada'); hub.release();
+  const pa = a.join('Ada', '0xAda'); const pb = b.join('Ada', '0xAda2'); hub.release();
   assert.deepEqual(await pb, { error: 'there is already someone called Ada' });
   assert.ok((await pa).id);
   assert.equal(b.self(), null); assert.notEqual(a.self(), null);
@@ -486,8 +486,28 @@ test('a throwing listener does not stop delivery to the chat or to other listene
   const errors = []; let seen = 0; const log = console.error; console.error = () => {};
   a.listen({ changed: () => { throw new Error('storage blocked'); } });
   a.listen({ changed: () => { seen++; }, error: (m) => errors.push(m) });
-  try { await a.join('Ada'); await b.join('Bo'); } finally { console.error = log; }
+  try { await a.join('Ada', '0xAda'); await b.join('Bo', '0xBo'); } finally { console.error = log; }
   assert.ok(seen >= 2); assert.ok(errors.includes('storage blocked'));
   assert.equal(a.chat.state().log.rejected.length, 0);
   assert.deepEqual(a.model().seats.map((x) => x.name), ['Ada', 'Bo']);
+});
+
+test('join authors participant.joined as the given id; a taken name resolves with the engine reason', async () => {
+  const hub = createMemoryHub();
+  const open = (id) => createSession({ seed: 7, epochMs: EPOCH, transport: hub.connect({ sender: id }), chatId: 'room1' });
+  const a = open('0xaaa'), b = open('0xbbb');
+  await a.startChat('Lunch', '0xaaa', 'Ada');
+  assert.deepEqual(await b.join('Iris', '0xbbb'), { id: '0xbbb' });
+  const joined = b.chat.events().filter((e) => e.kind === 'participant.joined').at(-1);
+  assert.equal(joined.author, '0xbbb'); assert.equal(joined.data.id, '0xbbb');
+  assert.deepEqual(await open('0xccc').join('Iris', '0xccc'), { error: 'there is already someone called Iris' });
+});
+
+test('startChat sends chat.created then joins as the starter', async () => {
+  const hub = createMemoryHub();
+  const s = createSession({ seed: 7, epochMs: EPOCH, transport: hub.connect({ sender: '0xaaa' }), chatId: 'room1' });
+  assert.deepEqual(await s.startChat('Lunch', '0xaaa', 'Ada'), { id: '0xaaa' });
+  assert.deepEqual(s.chat.events().map((e) => e.kind), ['chat.created', 'participant.joined']);
+  assert.equal(chatInfo.title(s.chat.state()), 'Lunch');
+  assert.deepEqual(s.participantIds(), ['0xaaa']); assert.equal(s.self(), '0xaaa');
 });

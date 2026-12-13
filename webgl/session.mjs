@@ -69,9 +69,8 @@ export function createSession({ seed, epochMs: rawEpochMs, seats = [], newId = r
 
   function setSelf(id) { self = id; }
 
-  // Resolves once the join has folded in, which on a slow transport is long after the send.
-  function join(name) {
-    const id = newId();
+  // Resolves once the join has folded in, which on a slow transport is long after the send. The id is the key address.
+  function join(name, id) {
     const r = commands.join(chat.state(), { author: id, name }, chat.ctx);
     if (r.error !== undefined) return Promise.resolve({ error: r.error });
     return new Promise((resolve) => {
@@ -80,7 +79,15 @@ export function createSession({ seed, epochMs: rawEpochMs, seats = [], newId = r
     });
   }
 
+  // chat.created, then the starter's own join; both authored by id.
+  async function startChat(title, id, name) {
+    const r = commands.createdChat(chat.state(), { author: id, title }, chat.ctx);
+    if (r.error !== undefined) return { error: r.error };
+    try { await send(r.event); } catch (err) { return { error: err.message }; }
+    return join(name, id);
+  }
+
   function listen(fns) { listeners.add(fns); return () => listeners.delete(fns); }
 
-  return { self: () => self, setSelf, join, listen, ready: chat.ready, dispatch, model: () => stage, chat, participantIds: () => participants.list(chat.state()).map((p) => p.id) };
+  return { self: () => self, setSelf, join, startChat, listen, ready: chat.ready, dispatch, model: () => stage, chat, participantIds: () => participants.list(chat.state()).map((p) => p.id) };
 }
