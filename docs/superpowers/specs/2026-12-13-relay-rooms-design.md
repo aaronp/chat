@@ -83,6 +83,8 @@ These are not changed by this work.
 
 ### Links
 
+Note: this link format is superseded by 2026-12-14-landing-and-invite-links-design.md (private=1, opt-in code/name).
+
 ```
 webgl/Main.dc.html#room=<phrase>[&code=1][&server=<ws url>&db=<name>]
 ```

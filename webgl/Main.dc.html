@@ -481,13 +481,13 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
                 <button type="button" onClick="{{copyLink}}" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 600">{{copyLabel}}</button>
                 <button type="button" class="rt-aa" onClick="{{toggleShareOpts}}" aria-expanded="{{shareOptsOpen}}" aria-label="Link options" style="width: 44px; height: 44px; flex: none; border-radius: 12px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 16px">✎</button>
               </div>
+              <sc-if value="{{shareCode}}" hint-placeholder-val="{{ false }}">
+                <p role="note" style="margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(255,90,79,0.14); color: #FFB2A5; font-size: 13px; line-height: 18px">{{codeWarning}}</p>
+              </sc-if>
               <sc-if value="{{shareOptsOpen}}" hint-placeholder-val="{{ false }}">
                 <div style="display: flex; flex-direction: column; gap: 8px">
                   <sc-if value="{{canShareCode}}" hint-placeholder-val="{{ false }}">
                     <label style="display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; color: #ECEAE3"><input id="rt-share-code" type="checkbox" checked="{{shareCode}}" onChange="{{onShareCode}}" style="width: 18px; height: 18px">Include the code</label>
-                  </sc-if>
-                  <sc-if value="{{shareCode}}" hint-placeholder-val="{{ false }}">
-                    <p role="note" style="margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(255,90,79,0.14); color: #FFB2A5; font-size: 13px; line-height: 18px">{{codeWarning}}</p>
                   </sc-if>
                   <label for="rt-share-name" style="font-size: 13px; color: #A09EA8">Join as</label>
                   <input id="rt-share-name" maxLength="16" placeholder="Their name (optional)" value="{{shareName}}" onChange="{{onShareName}}" style="height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">

@@ -13,6 +13,12 @@ $('room-server').value = DEFAULT_SERVER;
 $('room-db').value = DEFAULT_DB;
 $('room-gen').onclick = () => { $('room-phrase').value = randomPhrase(); };
 $('room').onsubmit = (ev) => ev.preventDefault();
+// Enter in a text field presses the visible step's main button.
+$('room').onkeydown = (ev) => {
+  if (ev.key !== 'Enter' || ev.target.type === 'checkbox' || ev.target.tagName !== 'INPUT') return;
+  ev.preventDefault();
+  document.querySelector('section:not([hidden]) > .primary, section:not([hidden]) .row > .primary')?.click();
+};
 
 const steps = ['step-room', 'step-name', 'step-share'];
 const show = (id) => { for (const s of steps) $(s).hidden = s !== id; $('room-error').textContent = ''; };
@@ -41,7 +47,7 @@ $('name-next').onclick = () => {
   const hasCode = !!r.handover.code;
   $('opt-code').checked = false; $('opt-name').checked = false;
   $('opt-code-row').hidden = !hasCode;
-  $('opt-name-text').value = r.name;
+  $('opt-name-text').value = '';
   $('opts').hidden = true; $('opts-toggle').setAttribute('aria-expanded', 'false');
   show('step-share');
   renderShare();
@@ -82,6 +88,7 @@ async function renderSaved() {
       const li = document.createElement('li');
       li.append(`${c.title || c.phrase} (${c.phrase}, saved ${new Date(c.savedAt).toLocaleString()}) `);
       const dl = document.createElement('button'), del = document.createElement('button');
+      dl.type = del.type = 'button';
       dl.textContent = 'Download';
       del.textContent = 'Delete';
       dl.onclick = async () => downloadChat(await store.loadChat(c.key), document);

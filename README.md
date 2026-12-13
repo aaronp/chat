@@ -9,8 +9,8 @@ rather than copy wholesale.
 
 ## Contents
 
-- `index.html` — the landing page: starts or joins a room, lists saved chats, and links to the WebGL and traditional
-  demos.
+- `index.html` — the landing page: type a room, optionally add a code and your name, get a share link and QR code,
+  and enter the chat; saved chats and server settings sit behind the cog.
 - `webgl/` — the WebGL UI, with its own README. It runs on `engine/`.
 - `engine/` — the chat engine: events in, state out, no browser code. See its README.
 - `Main.dc.html` — the traditional UI's artboard (a Design Component: an `<x-dc>`

@@ -74,7 +74,24 @@ async function main() {
     await A.until('the landing page loads', `!!document.getElementById('room-phrase')?.value`); // its script has run
     await A.ev(`(() => { const v = { 'room-phrase': ${q(phrase)}, 'room-code': ${q(CODE)}, 'room-name': 'Ana', 'room-server': ${q(SERVER)}, 'room-db': ${q(DB)} };
       for (const [id, x] of Object.entries(v)) document.getElementById(id).value = x;
-      document.getElementById('room').requestSubmit(); })()`);
+      document.getElementById('create').click(); })()`);
+    const click = (id) => A.ev(`document.getElementById(${q(id)}).click()`);
+    const shown = (id) => `!document.getElementById(${q(id)}).hidden`;
+    await A.until('the name step shows', shown('step-name'));
+    await click('name-next');
+    await A.until('the share step shows', shown('step-share'));
+    // The share card: no code by default; "Include the code" adds it with the warning, and unticking removes both.
+    const card = () => A.ev(`({ link: document.getElementById('share-link').textContent, warn: document.getElementById('share-warning').hidden ? '' : document.getElementById('share-warning').textContent })`);
+    let c = await card();
+    if (c.link.includes('code=') || c.warn) throw new Error('the share card should start without the code: ' + q(c));
+    await click('opt-code');
+    c = await card();
+    if (!c.link.includes('code=') || c.warn !== CODE_WARNING) throw new Error('ticking "Include the code" should add code= and the warning: ' + q(c));
+    await click('opt-code');
+    c = await card();
+    if (c.link.includes('code=') || c.warn) throw new Error('unticking should remove code= and the warning: ' + q(c));
+    step('the landing share card adds code= and the warning when "Include the code" is on, and removes both when off');
+    await click('enter');
     await A.until('A gets the start screen, its title prefilled with the phrase', `location.pathname.endsWith('/webgl/Main.dc.html') && document.querySelector(${q(TITLE)})?.value === ${q(phrase)}`, 20000);
     await A.enter(TITLE, 'Lunch');
     await A.seated('seated after starting');
