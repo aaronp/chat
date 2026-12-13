@@ -66,7 +66,7 @@ test('a phrase with + and a space survives, and empty db/server are invalid', ()
   assert.equal(parseRoomLink('#room=a&server=ws://').kind, 'invalid');
 });
 
-import { prepareLanding } from '../room-link.mjs';
+import { prepareLanding, prepareRoom } from '../room-link.mjs';
 const F = { phrase: ' amber-fox ', code: '', name: ' Ann ', server: DEFAULT_SERVER, db: DEFAULT_DB };
 test('landing: whitespace code is no code; trimmed; handover carries the room', () => {
   const r = prepareLanding(PAGE, { ...F, code: '   ' });
@@ -84,4 +84,13 @@ test('landing: empty room or name, or a bad server, is an error with no handover
     assert.ok(r.error, JSON.stringify(bad));
     assert.equal(r.handover, undefined);
   }
+});
+
+test('prepareRoom needs no name, keeps the code out of its link, and hands it to shareLink only when asked', () => {
+  const r = prepareRoom(PAGE, { phrase: ' a b ', code: ' k ', server: 'wss://x', db: 'd' });
+  assert.ok(r.link.includes('private=1') && !r.link.includes('code='));
+  assert.equal(r.room.code, 'k');
+  assert.ok(!shareLink(PAGE, r.room).includes('code='));
+  assert.ok(shareLink(PAGE, r.room, { includeCode: true }).includes('code=k'));
+  assert.deepEqual(prepareRoom(PAGE, { phrase: ' ', code: '', server: 'wss://x', db: 'd' }), { error: 'Type a room first.' });
 });

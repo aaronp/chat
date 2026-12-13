@@ -77,9 +77,7 @@ async function main() {
       document.getElementById('create').click(); })()`);
     const click = (id) => A.ev(`document.getElementById(${q(id)}).click()`);
     const shown = (id) => `!document.getElementById(${q(id)}).hidden`;
-    await A.until('the name step shows', shown('step-name'));
-    await click('name-next');
-    await A.until('the share step shows', shown('step-share'));
+    await A.until('the name step shows, with the share card under it', `${shown('step-name')} && !!document.getElementById('share-link').textContent`);
     // The share card: no code by default; "Include the code" adds it with the warning, and unticking removes both.
     const card = () => A.ev(`({ link: document.getElementById('share-link').textContent, warn: document.getElementById('share-warning').hidden ? '' : document.getElementById('share-warning').textContent })`);
     let c = await card();

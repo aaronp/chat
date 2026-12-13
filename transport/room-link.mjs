@@ -45,14 +45,22 @@ export function stripInvite(hash) {
 
 // The landing form's checks, kept pure so they are testable. A whitespace-only code is no code.
 // Returns { error } or { link, handover } (the one-shot sessionStorage value).
-export function prepareLanding(pageUrl, { phrase, code, name, server, db }) {
-  phrase = phrase.trim(); code = code.trim(); name = name.trim();
-  if (!phrase || !name) return { error: 'Type a room and your name first.' };
+// The room part of the landing form: link (no code), room (the parsed link plus the code, for shareLink) and handover.
+export function prepareRoom(pageUrl, { phrase, code, server, db }) {
+  phrase = phrase.trim(); code = code.trim();
+  if (!phrase) return { error: 'Type a room first.' };
   const link = buildRoomLink(pageUrl, { phrase, needsCode: !!code, server: server.trim(), db: db.trim() });
   const parsed = parseRoomLink(new URL(link).hash);
   if (parsed.kind !== 'room') return { error: parsed.reason };
   // room = the link's fragment without '#', which is what the chat page compares.
-  return { link, name, handover: { room: new URL(link).hash.slice(1), code, fromLanding: true } };
+  return { link, room: { ...parsed.link, code }, handover: { room: new URL(link).hash.slice(1), code, fromLanding: true } };
+}
+
+export function prepareLanding(pageUrl, form) {
+  const name = form.name.trim();
+  if (!form.phrase.trim() || !name) return { error: 'Type a room and your name first.' };
+  const r = prepareRoom(pageUrl, form);
+  return r.error ? r : { link: r.link, name, handover: r.handover };
 }
 
 const ADJ = `amber azure bold brave brisk calm clever cosmic crisp dapper dusty eager fancy fierce fuzzy gentle giant glad golden happy hazy humble icy jolly keen kind lively lucky lunar mellow merry mighty misty modest nimble noble odd plucky proud quick quiet rapid rosy rusty shiny silent silky sleek snowy solid spry steady stormy sunny swift tidy tiny vivid warm wild windy witty young zesty`.split(' ');
