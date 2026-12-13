@@ -4,7 +4,7 @@ PORT ?= 8000
 
 dev:
 	@echo "Serving on http://localhost:$(PORT)/ (Ctrl-C to stop)"
-	@python3 -m http.server $(PORT) --bind 127.0.0.1
+	@python3 serve.py $(PORT)
 
 test:
 	node url.test.mjs
