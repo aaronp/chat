@@ -34,11 +34,13 @@ const show = (id) => {
 $('code-toggle').onclick = () => {
   const on = $('code-row').hidden;
   $('code-row').hidden = !on;
-  if (!on) $('room-code').value = '';
-  $('ico-open').hidden = on; $('ico-shut').hidden = !on;
+  if (on) $('room-code').focus(); else { $('room-code').value = ''; lockIcon(); }
   $('code-toggle').setAttribute('aria-label', on ? 'Remove the code' : 'Add a code');
   $('code-toggle').setAttribute('aria-pressed', String(on));
 };
+// Locked while a code is typed, open (public) without one. (SVG elements have no .hidden, so set the attribute.)
+const lockIcon = () => { const locked = !!$('room-code').value.trim(); $('ico-open').toggleAttribute('hidden', locked); $('ico-shut').toggleAttribute('hidden', !locked); };
+$('room-code').oninput = lockIcon;
 $('cog').onclick = () => { $('settings').hidden = !$('settings').hidden; $('cog').setAttribute('aria-expanded', String(!$('settings').hidden)); };
 
 const form = () => ({ phrase: $('room-phrase').value, code: $('room-code').value, name: $('room-name').value, server: $('room-server').value, db: $('room-db').value });
@@ -48,7 +50,7 @@ $('create').onclick = $('to-name').onclick = () => {
   const r = prepareRoom(chatPage, form());
   if (r.error) { $('room-error').textContent = r.error; return; }
   room = r;
-  $('opt-code').checked = false; $('opt-name').checked = false;
+  $('opt-code').checked = false;
   $('opt-code-row').hidden = !r.room.code;
   $('opt-name-text').value = '';
   $('opts').hidden = true; $('opts-toggle').setAttribute('aria-expanded', 'false');
@@ -58,12 +60,13 @@ $('create').onclick = $('to-name').onclick = () => {
 };
 $('to-room').onclick = () => show('step-room');
 $('opts-toggle').onclick = () => { $('opts').hidden = !$('opts').hidden; $('opts-toggle').setAttribute('aria-expanded', String(!$('opts').hidden)); };
-for (const id of ['opt-code', 'opt-name', 'opt-name-text']) $(id).oninput = () => renderShare();
+$('name-help-toggle').onclick = () => { $('name-help').hidden = !$('name-help').hidden; $('name-help-toggle').setAttribute('aria-expanded', String(!$('name-help').hidden)); };
+for (const id of ['opt-code', 'opt-name-text']) $(id).oninput = () => renderShare();
 
 // The code is in the share link only when "Include the code" is on, and the warning stays up for as long as it is.
 function renderShare() {
   const includeCode = $('opt-code').checked;
-  const url = shareLink(chatPage, room.room, { includeCode, name: $('opt-name').checked ? $('opt-name-text').value.trim() : '' });
+  const url = shareLink(chatPage, room.room, { includeCode, name: $('opt-name-text').value.trim() });
   $('share-link').textContent = url;
   $('copied').textContent = '';
   $('share-warning').hidden = !includeCode;
