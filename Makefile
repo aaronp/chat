@@ -1,6 +1,6 @@
 PORT ?= 8000
 
-.PHONY: dev test smoke relay-bundle qr-bundle relay-test
+.PHONY: dev test smoke relay-bundle qr-bundle relay-test publish
 
 dev:
 	@echo "Serving on http://localhost:$(PORT)/ (Ctrl-C to stop)"
@@ -30,3 +30,7 @@ qr-bundle:
 relay-test:
 	node --test transport/test/relay-contract.mjs
 	node webgl/test/relay-e2e.mjs
+
+# Needs `npm login` once.
+publish:
+	npm publish --access public
