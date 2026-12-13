@@ -163,6 +163,24 @@ async function main() {
   if (!(await ev(`document.querySelector('[role=tabpanel][aria-label="Topics"] [aria-label="Outcomes of No topic"]')?.textContent.includes('no topic yet')`))) throw new Error('the outcome should be listed under No topic');
   step('with no topic set, a bubble saves as an outcome under No topic');
 
+  // The topic is set and changed in place, on the table, without opening the panel.
+  const typeIn = async (sel, text) => { await ev(`document.querySelector(${q(sel)}).focus()`); await send('Input.insertText', { text }); await until('the topic box shows what was typed', `document.querySelector(${q(sel)})?.value === ${q(text)}`); };
+  await closePanel();
+  await until('with no topic, the table offers a topic box', `!!document.querySelector('input[aria-label="Set a topic"]')`);
+  await typeIn('input[aria-label="Set a topic"]', 'Lunch plans');
+  await enter();
+  await until('the typed topic becomes current', `!!document.querySelector('[aria-label="Clear topic: Lunch plans"]')`);
+  await click('[aria-label="Change topic: Lunch plans"]');
+  await until('Change edits the topic in place', `document.querySelector('input[aria-label="Change topic"]')?.value === 'Lunch plans' && document.querySelector('.rt-panel') === null`);
+  await ev(`document.querySelector('input[aria-label="Change topic"]').select()`);
+  await typeIn('input[aria-label="Change topic"]', 'Dinner plans');
+  await enter();
+  await until('the edited topic becomes current', `!!document.querySelector('[aria-label="Clear topic: Dinner plans"]') && document.querySelector('.rt-panel') === null`);
+  await click('[aria-label="Clear topic: Dinner plans"]');
+  await until('clearing brings the topic box back', `!!document.querySelector('input[aria-label="Set a topic"]')`);
+  step('a topic is set and changed in place on the table');
+  await click('button[aria-label="People, pinned, topics and chat history"]');
+
   await tab('Topics', 'Friday lunch');
   await click('[aria-label="Set topic Friday lunch"]');
   await until('the topic becomes current', `!!document.querySelector('[aria-label="Clear topic: Friday lunch"]')`);

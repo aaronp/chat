@@ -105,7 +105,17 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
 <div style="position: relative; width: 100vw; height: 100dvh; background: #0B0C10; color: #ECEAE3; font-family: 'Instrument Sans', system-ui, sans-serif; overflow: hidden">
 
   <canvas ref="{{stageRef}}" onPointerDown="{{onDown}}" onPointerMove="{{onMove}}" onPointerUp="{{onUp}}" onPointerCancel="{{onCancel}}" role="img" aria-label="Conversation circle: participants around a table with speech bubbles" style="position: absolute; left: 0; top: 0; width: {{stageW}}px; height: {{stageH}}px; display: block; cursor: {{cursor}}; touch-action: none; transition: width .3s cubic-bezier(.2,.8,.2,1)"></canvas>
-  <sc-if value="{{hasTopicName}}" hint-placeholder-val="{{ false }}">
+  <sc-if value="{{topicBlank}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; left: {{stageMid}}px; top: {{stageCy}}px; transform: translate(-50%, -22px); transition: left .3s cubic-bezier(.2,.8,.2,1)">
+      <input aria-label="Set a topic" maxLength="80" placeholder="Set a topic" value="{{topicEdit}}" onChange="{{onTopicEdit}}" onKeyDown="{{onTopicEditKey}}" onBlur="{{onTopicEditBlur}}" style="height: 44px; width: 280px; max-width: 80vw; box-sizing: border-box; padding: 0 18px; border-radius: 22px; background: rgba(8,8,12,0.6); backdrop-filter: blur(6px); color: #F3F1EA; font: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; text-align: center; pointer-events: auto; border: 1px dashed rgba(255,255,255,0.28)">
+    </div>
+  </sc-if>
+  <sc-if value="{{topicEditing}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; left: {{stageMid}}px; top: {{stageCy}}px; transform: translate(-50%, -22px); transition: left .3s cubic-bezier(.2,.8,.2,1)">
+      <input aria-label="Change topic" maxLength="80" autoFocus value="{{topicEdit}}" onChange="{{onTopicEdit}}" onKeyDown="{{onTopicEditKey}}" onBlur="{{onTopicEditBlur}}" style="height: 44px; width: 280px; max-width: 80vw; box-sizing: border-box; padding: 0 18px; border-radius: 22px; background: rgba(8,8,12,0.6); backdrop-filter: blur(6px); color: #F3F1EA; font: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; text-align: center; pointer-events: auto; border: 1px solid rgba(255,181,71,0.6)">
+    </div>
+  </sc-if>
+  <sc-if value="{{topicShown}}" hint-placeholder-val="{{ false }}">
     <div class="rt-topic" style="position: absolute; left: {{stageMid}}px; top: {{stageCy}}px; transform: translate(-50%, -22px); display: flex; flex-direction: column; align-items: center; pointer-events: none; transition: left .3s cubic-bezier(.2,.8,.2,1)">
       <div class="rt-topic-name" style="height: 44px; max-width: 320px; box-sizing: border-box; padding: 0 18px; display: flex; align-items: center; gap: 8px; border-radius: 22px; background: rgba(8,8,12,0.6); border: 1px solid rgba(255,255,255,0.22); backdrop-filter: blur(6px); cursor: default">
         <span aria-hidden="true" style="width: 6px; height: 6px; flex: none; border-radius: 50%; background: {{topicDot}}"></span>
@@ -1207,7 +1217,7 @@ class Component extends DCLogic {
     this.setState({
       rev: 1, speaker: me, target: null, draft: '', error: null, fatal: null, marquee: null,
       volume: 0.5, tray: false, panel: null, wheel: false, wheelPos: 0, stylePinned: false, look: DEFAULT_LOOK, seatsOpen: false, roomOpen: false,
-      drawer: false, tab: 'people', peopleQ: '', newName: '', form: null, dragging: null, chatFilter: 'all', chatRoom: null, roomDraft: null, topicDraft: '', msgDrag: null, modal: null,
+      drawer: false, tab: 'people', peopleQ: '', newName: '', form: null, dragging: null, chatFilter: 'all', chatRoom: null, roomDraft: null, topicDraft: '', topicEdit: null, msgDrag: null, modal: null,
       pollQ: '', pollOpts: pollSlots([]), attachUrl: '',
     });
   }
@@ -1774,6 +1784,21 @@ class Component extends DCLogic {
     this.setState({ topicDraft: '' });
     if (setNow) this.apply({ type: 'setTopic', topic: window.ChatEngine.topics.list(this.chat()).at(-1).id }); // a new topic's id is random, so it's only known once added
   }
+  // The topic typed on the table: an existing title is switched to, a new one is added then set. The same title, or
+  // nothing, just stops editing. Topics are kept, so changing one leaves the old one in the Topics tab.
+  commitTopic() {
+    const s = this.st();
+    if (s.topicEdit === null || s.topicEdit === undefined) return;
+    const title = s.topicEdit.trim();
+    this.setState({ topicEdit: null });
+    const T = window.ChatEngine.topics;
+    const cur = T.current(this.chat());
+    if (!title || (cur !== null && cur.title === title)) return;
+    const same = T.list(this.chat()).find((t) => t.title === title);
+    if (same) { this.apply({ type: 'setTopic', topic: same.id }); return; }
+    if (!this.apply({ type: 'addTopic', title })) return;
+    this.apply({ type: 'setTopic', topic: T.list(this.chat()).at(-1).id }); // a new topic's id is random, so it's only known once added
+  }
   saveTheme(setNow) {
     const f = this.st().form;
     if (!f.name.trim()) { this.setState({ error: 'Give the theme a name.' }); return; }
@@ -2230,7 +2255,7 @@ class Component extends DCLogic {
         inputLook: { color: '#ECEAE3', family: UI_SANS, weight: 400, italic: 'normal', strike: 'none', size: '15px' },
         stageW: FULL_W, stageMid: FULL_W / 2, composerW: composerWidth(FULL_W), stageH: STAGE_H, stageCy: STAGE_H / 2, topRight: 16, dragging: false,
         ammo: [], aiming: false, av: { color: '#FFB547', bandDisp: 'none', lineDisp: 'none', seatHlDisp: 'none', msgHlDisp: 'none', label: '' }, hasSlingHint: false, slingHint: '', hintX: 0, hintY: 0, dz: { x: 0, y: 0, d: 0 },
-        hasTopicName: false, topicName: '', topicDot: 'transparent',
+        topicShown: false, topicEditing: false, topicBlank: false, topicEdit: '', topicName: '', topicDot: 'transparent',
         previewing: false, previewName: '', msgDragging: false, tiles: [], shade: { left: '0px', width: '0px', opacity: 0 }, ghost: { x: 0, y: 0, text: '', color: '#ECEAE3' }, hasModal: false, modalConfirm: false, modalPoll: false, mOptions: [],
         recording: false, recText: 'Not minuted', recLabel: 'Start minuting', drawerOpen: false, tabs: [], tabLabel: '',
         tabPeople: false, tabPinned: false, tabTopics: false, tabThemes: false, tabChat: false,
@@ -2532,10 +2557,19 @@ class Component extends DCLogic {
       onTopicDraft: (e) => this.setState({ topicDraft: e.target.value, error: null }),
       onTopicKey: (e) => { if (e.key === 'Enter') { e.preventDefault(); this.addTopic(false); } },
       addTopic: () => this.addTopic(false), addAndSetTopic: () => this.addTopic(true),
-      hasTopicName: cur !== null,
+      topicShown: cur !== null && s.topicEdit === null,
+      topicEditing: cur !== null && s.topicEdit !== null,
+      topicBlank: cur === null && !s.dragging,
+      topicEdit: s.topicEdit ?? '',
+      onTopicEdit: (e) => this.setState({ topicEdit: e.target.value, error: null }),
+      onTopicEditKey: (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); this.commitTopic(); }
+        else if (e.key === 'Escape') { e.preventDefault(); this.setState({ topicEdit: null }); e.target.blur(); }
+      },
+      onTopicEditBlur: () => this.commitTopic(),
       topicName: curTopic === null ? '' : curTopic.title,
       topicDot: curTheme === null ? '#FFB547' : model.themes.find((x) => x.id === curTheme).tableColor,
-      changeTopic: () => this.setState({ drawer: true, tab: 'topics', roomOpen: false, seatsOpen: false }),
+      changeTopic: () => this.setState({ topicEdit: curTopic === null ? '' : curTopic.title, error: null }),
       clearTopic: () => this.apply({ type: 'setTopic', topic: null }),
       creating: form !== null, notCreating: form === null,
       startTheme: () => this.setState({ form: NEW_THEME, error: null }),
