@@ -95,6 +95,9 @@ label{display:block;margin:8px 0}
 </div>
 </form>
 </main>
-<script type="module" src="./dashboard.mjs"></script>
+<script type="module">
+// A module that fails to load (a missing file, say) would otherwise leave every button doing nothing, with no word why.
+import('./dashboard.mjs').catch((e) => { document.getElementById('room-error').textContent = 'This page failed to load: ' + (e?.message ?? e) + '. Try reloading.'; });
+</script>
 </body>
 </html>
