@@ -4,10 +4,13 @@ import { chatInfo, messages, participants, topics } from '../engine/index.mjs';
 // One line, no control characters: text from others can't move the cursor or rewrite the screen.
 export const oneLine = (s) => String(s)
   .replace(/\r\n|\r|\n/g, ' ⏎ ')
-  .replace(/[\u0000-\u001f\u007f-\u009f]/g, (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
+  .replace(/[\u0000-\u001f\u007f-\u009f]/g, (c) => `\\x${c.charCodeAt(0).toString(16).padStart(2, '0')}`)
+  .replace(/[\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u{${c.charCodeAt(0).toString(16)}}`);
 
 const paint = (on, code, s) => (on ? `\u001b[${code}m${s}\u001b[0m` : s);
 const nameOf = (state, id) => participants.get(state, id)?.name ?? id;
+// Anonymous messages show as the page does: "Anonymous", for everyone including their author.
+const whoOf = (state, m, self, color) => (m.anon ? paint(color, 1, 'Anonymous') : who(state, m.author, self, color));
 const who = (state, id, self, color) => paint(color, 1, oneLine(nameOf(state, id))) + (id === self ? ' (you)' : '');
 
 const VERBS = {
@@ -26,11 +29,12 @@ export function renderEvent(event, before, after, { self, color = false } = {}) 
   switch (event.kind) {
     case 'participant.joined': return dim(`* ${oneLine(nameOf(after, d.id))} joined`);
     case 'message.sent': {
-      let head = who(after, event.author, self, color);
+      const sent = messages.get(after, d.id);
+      let head = sent ? whoOf(after, sent, self, color) : who(after, event.author, self, color);
       if (d.target?.kind === 'participant') head += ` → ${who(after, d.target.id, self, color)}`;
       else if (d.target?.kind === 'message') {
         const m = messages.get(after, d.target.id);
-        if (m) head += ` → ${who(after, m.author, self, color)}`;
+        if (m) head += ` → ${whoOf(after, m, self, color)}`;
       }
       return `${head}: ${oneLine(bodyText(d.body))}`;
     }

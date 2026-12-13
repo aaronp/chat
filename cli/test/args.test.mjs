@@ -53,3 +53,9 @@ test('resolveTarget: empty or bad targets are errors', () => {
   assert.ok(resolveTarget('https://p/x.html#nothing', {}).error);
   assert.ok(resolveTarget('#room=r&server=http://bad', {}).error);
 });
+
+test('resolveTarget: a URL without a room is an error, a bare phrase with # is a phrase', () => {
+  assert.match(resolveTarget('https://aaronp.github.io/chat/webgl/Main.dc.html', {}).error, /no room/);
+  assert.match(resolveTarget('http://x.test/p', {}).error, /no room/);
+  assert.equal(resolveTarget('my#room', {}).phrase, 'my#room');
+});

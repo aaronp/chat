@@ -37,7 +37,10 @@ export function resolveTarget(target, { server, db } = {}) {
   const t = String(target).trim();
   const dflt = { server: server ?? DEFAULT_SERVER, db: db ?? DEFAULT_DB };
   if (!t) return { error: 'the room is empty' };
-  if (!t.includes('#')) return { phrase: t, needsCode: false, code: '', name: '', ...dflt };
+  const isUrl = /^https?:\/\//i.test(t);
+  // A URL, or something like '#room=…', is a link; anything else (even with a '#') is a phrase.
+  if (!isUrl && !/(^|#)room=/.test(t)) return { phrase: t, needsCode: false, code: '', name: '', ...dflt };
+  if (!t.includes('#')) return { error: 'that link has no room in it' };
   const hash = t.slice(t.indexOf('#'));
   const r = parseRoomLink(hash);
   if (r.kind === 'none') return { error: 'that link has no room in it' };

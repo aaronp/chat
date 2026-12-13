@@ -68,3 +68,28 @@ test('header', () => {
   assert.equal(header(w.state(), { self: 'c' }), '— Lunch · 3 here: Ana, Ben, Cy (you)');
   assert.equal(header(aAna, { self: 'a' }), '— Lunch · 1 here: Ana (you)');
 });
+
+test('anonymous authors stay anonymous, to everyone including themselves', () => {
+  const x = world();
+  x.run('createdChat', { author: 'a', title: 'T' });
+  x.run('join', { author: 'a', name: 'Ana' }); x.run('join', { author: 'b', name: 'Ben' });
+  x.run('setSetting', { author: 'a', key: 'anonymous.room', scope: { room: null }, value: true });
+  const [m, bm, am] = x.run('say', { author: 'a', text: 'psst' });
+  assert.equal(renderEvent(m, bm, am, { self: 'b' }), 'Anonymous: psst');
+  assert.equal(renderEvent(m, bm, am, { self: 'a' }), 'Anonymous: psst');
+  const [r, br, ar] = x.run('say', { author: 'b', text: 'who?', target: { kind: 'message', id: m.data.id } });
+  assert.equal(renderEvent(r, br, ar, { self: 'a' }), 'Anonymous → Anonymous: who?');
+  assert.doesNotMatch(renderEvent(m, bm, am, { self: 'a' }), /Ana/);
+});
+
+test('oneLine escapes line separators and bidi controls', () => {
+  assert.equal(oneLine('a b c‮d⁦e⁩'), 'a\\u{2028}b\\u{2029}c\\u{202e}d\\u{2066}e\\u{2069}');
+});
+
+test('escape codes in names do not reach the terminal', () => {
+  const x = world();
+  x.run('createdChat', { author: 'a', title: 'T' });
+  const [j, bj, aj] = x.run('join', { author: 'a', name: 'A\u001b[2Jb' });
+  assert.equal(renderEvent(j, bj, aj, {}), '* A\\x1b[2Jb joined');
+  assert.equal(header(aj, { self: 'a' }), '— T · 1 here: A\\x1b[2Jb (you)');
+});
