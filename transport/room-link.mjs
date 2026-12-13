@@ -26,7 +26,7 @@ export function buildRoomLink(pageUrl, { phrase, needsCode, server, db }) {
 }
 
 const ADJ = `amber azure bold brave brisk calm clever cosmic crisp dapper dusty eager fancy fierce fuzzy gentle giant glad golden happy hazy humble icy jolly keen kind lively lucky lunar mellow merry mighty misty modest nimble noble odd plucky proud quick quiet rapid rosy rusty shiny silent silky sleek snowy solid spry steady stormy sunny swift tidy tiny vivid warm wild windy witty young zesty`.split(' ');
-const ANIMAL = `alpaca badger bat bear beaver bison camel cat cobra crab crane crow deer dingo dove duck eagle eel falcon ferret finch fox frog gecko goat goose hare hawk heron horse ibis jaguar koala lemur llama lynx marmot mole moose moth newt otter owl panda parrot pony quail raven robin seal shark sloth snail stoat swan tapir toad trout turtle vole whale wolf wren yak zebra`.split(' ');
+const ANIMAL = `alpaca badger bat bear beaver bison camel cat cobra crab crane crow deer dingo dove duck eagle eel falcon ferret finch fox frog gecko goat goose hare hawk heron horse ibis jaguar koala lemur llama lynx marmot mole moose moth newt otter owl panda parrot pony quail raven robin seal shark sloth snail stoat swan tapir toad trout turtle vole whale wolf wren yak`.split(' ');
 const rand32 = () => crypto.getRandomValues(new Uint32Array(1))[0];
 // 64 divides 2^32, so r % 64 is unbiased.
 const pick = (a) => a[rand32() % a.length];
