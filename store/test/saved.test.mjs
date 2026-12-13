@@ -12,17 +12,23 @@ function fakeIndexedDB() {
   };
   const db = {
     createObjectStore(name, { keyPath }) { stores[name] = { keyPath, rows: new Map() }; },
-    transaction(name) {
+    transaction(name, mode) {
       const s = stores[name];
-      return { objectStore: () => ({
-        put: (v) => req(() => { s.rows.set(v[s.keyPath], structuredClone(v)); }),
+      const tx = {};
+      const abort = fake.abortNext && mode === 'readwrite';
+      fake.abortNext = false;
+      queueMicrotask(() => queueMicrotask(() => queueMicrotask(() => {
+        if (abort) { tx.error = new Error('aborted'); tx.onabort?.({ target: tx }); } else tx.oncomplete?.({ target: tx });
+      })));
+      return Object.assign(tx, { objectStore: () => ({
+        put: (v) => req(() => { if (!abort) s.rows.set(v[s.keyPath], structuredClone(v)); }),
         get: (k) => req(() => structuredClone(s.rows.get(k))),
         getAll: () => req(() => [...s.rows.values()].map((v) => structuredClone(v))),
         delete: (k) => req(() => { s.rows.delete(k); }),
-      }) };
+      }) });
     },
   };
-  return { stores, open() {
+  const fake = { stores, abortNext: false, open() {
     const r = {};
     queueMicrotask(() => {
       r.result = db;
@@ -31,6 +37,7 @@ function fakeIndexedDB() {
     });
     return r;
   } };
+  return fake;
 }
 
 const rec = (o = {}) => ({ key: savedKey('addr', 'c1'), title: 'Lunch plans', phrase: 'amber-otter-42', needsCode: true,
@@ -84,4 +91,24 @@ test('downloadChat names the file from title and date', () => {
   assert.equal(a.href, 'blob:x');
   assert.ok(a.clicked);
   assert.equal(revoked, 'blob:x');
+});
+
+test('an aborted transaction rejects saveChat and nothing is stored', async () => {
+  const idb = fakeIndexedDB();
+  const s = createSavedChats(idb);
+  await s.loadChat('x'); // open first
+  idb.abortNext = true;
+  await assert.rejects(s.saveChat(rec()));
+  assert.equal(await s.loadChat(rec().key), null);
+});
+
+test('downloadChat never writes a code', async () => {
+  let blob;
+  const URL_ = globalThis.URL, cou = URL_.createObjectURL, rou = URL_.revokeObjectURL;
+  URL_.createObjectURL = (b) => { blob = b; return 'blob:x'; }; URL_.revokeObjectURL = () => {};
+  try { downloadChat({ ...rec(), code: 'x' }, { createElement: () => ({ click() {} }) }); }
+  finally { URL_.createObjectURL = cou; URL_.revokeObjectURL = rou; }
+  const text = await blob.text();
+  assert.ok(!('code' in JSON.parse(text)));
+  assert.equal(JSON.parse(text).phrase, 'amber-otter-42');
 });
