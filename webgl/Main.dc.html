@@ -162,7 +162,10 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
     <div role="status" class="rt-pop" style="position: absolute; left: {{hintX}}px; top: {{hintY}}px; transform: translate(-50%, calc(-100% - 30px)); max-width: 300px; padding: 8px 12px; border-radius: 12px; background: rgba(21,22,28,0.96); border: 1px solid #2A2C36; font-size: 12px; line-height: 17px; color: #ECEAE3; text-align: center; pointer-events: none; z-index: 6">{{slingHint}}</div>
   </sc-if>
 
-  <div style="position: absolute; left: 16px; top: 16px">
+  <sc-if value="{{relayChat}}" hint-placeholder-val="{{ false }}">
+    <a href="../index.html" aria-label="Exit chat" style="position: absolute; left: 16px; top: 16px; z-index: 55; height: 44px; padding: 0 16px 0 12px; display: flex; align-items: center; gap: 6px; box-sizing: border-box; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3; font-size: 13px; font-weight: 600; text-decoration: none"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Exit chat</a>
+  </sc-if>
+  <div style="position: absolute; left: 16px; top: {{recTop}}px">
       <button type="button" class="rt-rec" aria-pressed="{{recording}}" onClick="{{toggleRecord}}" aria-label="{{recLabel}}" title="{{recLabel}}" style="height: 44px; padding: 0 14px; display: flex; align-items: center; gap: 8px; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3; font-size: 13px; font-weight: 600">
         <span class="rt-dot" aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: #FF5A4F"></span>{{recText}}
     </button>
@@ -1303,6 +1306,8 @@ class Component extends DCLogic {
     });
     if (scr.screen === 'seated') { this.takeSeat(scr.self); return; }
     if (scr.screen === 'auto-join') { r.autoJoined = true; this.entryStep(this.session.join(scr.name, r.self)); }
+    // Once only: if someone else started it meanwhile, the next screen is theirs to join.
+    if (scr.screen === 'auto-start') { r.autoJoined = true; this.entryStep(this.session.startChat(r.link.phrase, r.self, scr.name)); }
     this.setState({ entry: scr });
   }
 
@@ -2227,7 +2232,7 @@ class Component extends DCLogic {
       failed: e.reason, loading: 'Opening…', code: 'This room needs its code.', start: 'Start this chat',
       unstarted: 'Nobody has started this chat yet. If you were given a code, check it: a different code is a different room.',
       waiting: ttl ? 'Waiting for this chat to start. Messages here last ' + ttl + ', so its start may have expired.' : 'Waiting for this chat to start.',
-      full: title + ' is full', 'auto-join': 'Joining ' + title + '…', prompt: 'You’re joining ' + title,
+      full: title + ' is full', 'auto-join': 'Joining ' + title + '…', 'auto-start': 'Starting…', prompt: 'You’re joining ' + title,
     }[e.screen];
     const need = (value, what, then) => { const v = (value || '').trim(); if (!v) { this.setState({ entryError: 'Type ' + what + ' first.' }); return; } then(v); };
     const joinName = s.joinName !== undefined ? s.joinName : r ? window.ChatIdentity.loadName(localStorage) || '' : '';
@@ -2239,7 +2244,7 @@ class Component extends DCLogic {
     const onEnter = (fn) => (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); fn(); } };
     const link = r && this.model ? r.shareLink : '';
     return {
-      relayChat: !!r, notRelay: !r,
+      relayChat: !!r, notRelay: !r, recTop: r ? 68 : 16,
       hasEntry: e !== null, entryText: text, entryPrompt: e !== null && e.screen === 'prompt', entryHasLink: e !== null && (e.screen === 'failed' || e.screen === 'full'),
       entryCode: e !== null && e.screen === 'code', entryStart: e !== null && e.screen === 'start',
       entryHasError: !!s.entryError, entryError: s.entryError || '', joining: !!s.joining,

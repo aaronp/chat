@@ -11,7 +11,8 @@ export function entryScreen(state, { ready, self, empty, fromLanding, savedName,
   if (!ready) return { screen: 'loading' };
   if (self && participants.get(state, self)) return { screen: 'seated', self };
   const title = chatInfo.title(state);
-  if (title === null) return { screen: empty ? (fromLanding ? 'start' : 'unstarted') : 'waiting' };
+  // From the landing page with a name, an empty room starts by itself (titled with its phrase); without one, it asks.
+  if (title === null) return empty ? (fromLanding ? (savedName ? { screen: 'auto-start', name: savedName } : { screen: 'start' }) : { screen: 'unstarted' }) : { screen: 'waiting' };
   if (participants.list(state).length >= maxSeats) return { screen: 'full', title };
   if (savedName) return { screen: 'auto-join', name: savedName, title };
   return { screen: 'prompt', title };

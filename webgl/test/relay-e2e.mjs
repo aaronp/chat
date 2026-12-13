@@ -90,13 +90,13 @@ async function main() {
     if (c.link.includes('code=') || c.warn) throw new Error('unticking should remove code= and the warning: ' + q(c));
     step('the landing share card adds code= and the warning when "Include the code" is on, and removes both when off');
     await click('enter');
-    await A.until('A gets the start screen, its title prefilled with the phrase', `location.pathname.endsWith('/webgl/Main.dc.html') && document.querySelector(${q(TITLE)})?.value === ${q(phrase)}`, 20000);
-    await A.enter(TITLE, 'Lunch');
-    await A.seated('seated after starting');
+    await A.until('A lands on the chat page', `location.pathname.endsWith('/webgl/Main.dc.html')`, 20000);
+    await A.seated('seated with no start screen');
+    if (await A.ev(`!!document.querySelector(${q(TITLE)})`)) throw new Error('A was shown the start screen');
     await A.hasSeats('Ana');
-    step(`A starts "Lunch" in the coded room "${phrase}" from the landing page, seated as Ana`);
+    step(`A's chat in the coded room "${phrase}" starts by itself from the landing page, titled with the phrase, seated as Ana`);
 
-    await A.tab('People', 'Lunch');
+    await A.tab('People', phrase);
     const link = await A.ev(`document.querySelector('#rt-join-link').value`);
     const route = parseRoomLink(new URL(link).hash);
     if (!link.includes('private=1') || link.includes(CODE) || route.kind !== 'room' || route.link.phrase !== phrase)
@@ -111,7 +111,7 @@ async function main() {
     await B.go(link);
     await B.askedForCode();
     await B.enter(CODE_FIELD, CODE);
-    await B.until('B is asked to join Lunch', `${has('You’re joining Lunch')} && !!document.querySelector(${q(PROMPT)})`, 20000);
+    await B.until('B is asked to join the room', `${has('You’re joining ' + phrase)} && !!document.querySelector(${q(PROMPT)})`, 20000);
     await B.enter(PROMPT, 'Ben');
     await B.seated('seated as Ben');
     for (const p of [A, B]) await p.hasSeats('Ana,Ben');
@@ -145,7 +145,7 @@ async function main() {
     step('B reloads: asked for the code again, then seated with no name prompt, and A\'s message is replayed');
 
     // A's ✎ options: the code (with its warning) and a name. Typing goes through the page like a person's.
-    await A.tab('People', 'Lunch');
+    await A.tab('People', phrase);
     await A.click('button[aria-label="Link options"]');
     await A.until('A sees "Include the code"', `!!document.querySelector('#rt-share-code')`);
     await A.ev(`document.querySelector('#rt-share-code').click()`);
@@ -182,12 +182,12 @@ async function main() {
     if (await D.ev(`!!document.querySelector(${q(TITLE)}) || [...document.querySelectorAll('#dc-root button')].some((b) => b.textContent.trim() === 'Start')`)) throw new Error('D was offered Start');
     step('D types the wrong code: "Nobody has started this chat yet…", and no Start');
 
-    await A.tab('People', 'Lunch');
+    await A.tab('People', phrase);
     await A.ev(`[...document.querySelectorAll('[role=tabpanel] button')].find((b) => b.textContent === 'Save').click()`);
     await A.until('A\'s chat is saved', `[...document.querySelectorAll('[role=tabpanel] button')].some((b) => b.textContent === 'Saved')`, 15000);
     await A.go(origin + 'index.html');
-    await A.until('the landing page lists Lunch', `[...document.querySelectorAll('#saved li')].some((li) => li.textContent.startsWith('Lunch'))`, 15000);
-    step('A saves the chat, and the landing page lists "Lunch"');
+    await A.until('the landing page lists the chat', `[...document.querySelectorAll('#saved li')].some((li) => li.textContent.startsWith(${q(phrase)}))`, 15000);
+    step('A saves the chat, and the landing page lists it');
 
     for (const [name, p] of [['B', B], ['C', C], ['D', D]]) { await p.send('Page.bringToFront'); await p.shot('room-' + name); }
     console.log('screenshots: ' + shots);

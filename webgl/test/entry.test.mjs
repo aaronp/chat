@@ -24,9 +24,11 @@ test('loading until ready; waiting when ready with no chat.created; then prompt 
   assert.deepEqual(screen(a), { screen: 'prompt', title: 'Standup' });
 });
 
-test('an empty room: start for someone from the landing page, unstarted for anyone else', async () => {
+test('an empty room: starts by itself from the landing page (start screen with no name), unstarted for anyone else', async () => {
   const a = open(createMemoryHub(), 'a'); await a.ready;
   assert.deepEqual(screen(a, { empty: true, fromLanding: true }), { screen: 'start' });
+  assert.deepEqual(screen(a, { empty: true, fromLanding: true, savedName: 'Ann' }), { screen: 'auto-start', name: 'Ann' });
+  assert.deepEqual(screen(a, { empty: true, savedName: 'Ann' }), { screen: 'unstarted' });
   assert.deepEqual(screen(a, { empty: true }), { screen: 'unstarted' });
   assert.deepEqual(screen(a), { screen: 'waiting' });
 });
