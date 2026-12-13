@@ -1,5 +1,7 @@
-// Room links: webgl/Main.dc.html#room=<phrase>[&code=1][&server=<ws url>&db=<name>]
-// The phrase lives only in the fragment (never sent to a server). The code is never in a link; code=1 only says one is needed.
+// Room links: webgl/Main.dc.html#room=<phrase>[&code=<code> | &private=1][&name=<name>][&server=<ws url>&db=<name>]
+// The phrase lives only in the fragment (never sent to a server). private=1 says a code is needed; code=<code> carries it
+// (only when the sharer opts in). A link never has both. name=<name> pre-fills the joiner's name (also opt-in).
+export const CODE_WARNING = 'Anyone with this link can read and post in this room. Only send it to people you trust, and not anywhere public.';
 export const DEFAULT_SERVER = 'wss://maincloud.spacetimedb.com';
 export const DEFAULT_DB = 'aaronp-relay';
 
@@ -12,17 +14,31 @@ export function parseRoomLink(hash) {
   if (!/^wss?:\/\/./.test(server)) return { kind: 'invalid', reason: 'server must be a ws:// or wss:// address' };
   const db = p.get('db') ?? DEFAULT_DB;
   if (!db) return { kind: 'invalid', reason: 'db is empty' };
-  return { kind: 'room', link: { phrase, needsCode: p.get('code') === '1', server, db } };
+  const code = p.get('code') ?? '';
+  return { kind: 'room', link: { phrase, needsCode: p.get('private') === '1' || !!code, code, name: p.get('name') ?? '', server, db } };
 }
 
-export function buildRoomLink(pageUrl, { phrase, needsCode, server, db }) {
+export function buildRoomLink(pageUrl, { phrase, needsCode, code, name, server, db }) {
   const u = new URL(pageUrl);
   const p = new URLSearchParams({ room: phrase });
-  if (needsCode) p.set('code', '1');
+  if (code) p.set('code', code); else if (needsCode) p.set('private', '1');
+  if (name) p.set('name', name);
   if (server && server !== DEFAULT_SERVER) p.set('server', server);
   if (db && db !== DEFAULT_DB) p.set('db', db);
   u.hash = p.toString();
   return u.toString();
+}
+
+// What Share/QR show: the code only if the sharer opts in, a name only if given.
+export function shareLink(pageUrl, link, { includeCode = false, name = '' } = {}) {
+  return buildRoomLink(pageUrl, { ...link, code: includeCode ? link.code : '', name });
+}
+
+// The fragment (no '#') without code and name, for history.replaceState.
+export function stripInvite(hash) {
+  const p = new URLSearchParams(String(hash).replace(/^#/, ''));
+  p.delete('code'); p.delete('name');
+  return p.toString();
 }
 
 // The landing form's checks, kept pure so they are testable. A whitespace-only code is no code.
