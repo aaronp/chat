@@ -9,7 +9,7 @@ export function decodeEvent(payload) {
 }
 
 // A host's handle on one chat. State changes only when a payload comes back from the transport, in its order.
-// A payload that isn't JSON is kept in `dropped()` and skipped; anything else goes to `apply`, which records bad events.
+// A payload that isn't JSON, or whose author isn't the transport's sender (when it names one), is kept in `dropped()` and skipped; anything else goes to `apply`, which records bad events.
 export function createChat({ chat = null, transport, newId, now }) {
   let state = initialState();
   const events = [];
@@ -19,9 +19,10 @@ export function createChat({ chat = null, transport, newId, now }) {
   const ready = new Promise((resolve) => { onReady = resolve; });
   const lost = new Promise((resolve) => { onLost = resolve; });
   const stop = transport.subscribe({
-    onPayload(payload) {
+    onPayload(payload, sender) {
       const event = decodeEvent(payload);
-      if (event === null) { dropped.push(payload); return; }
+      if (event === null) { dropped.push({ payload, reason: 'not JSON' }); return; }
+      if (sender !== undefined && event.author !== sender) { dropped.push({ payload, reason: 'author does not match sender' }); return; }
       const before = state;
       state = apply(state, event);
       events.push(event);

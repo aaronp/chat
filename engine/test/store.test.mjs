@@ -63,6 +63,26 @@ test('a payload that is not JSON is dropped and the chat carries on', async () =
   assert.equal(participants.list(chat.state()).length, 1);
 });
 
+test('an event whose author is not the transport sender is dropped', async () => {
+  const hub = createMemoryHub();
+  const a = hub.connect({ sender: 'pa' });
+  const chat = createChat({ chat: 'c', transport: hub.connect({ sender: 'pb' }), newId: () => 'e1', now: () => 1 });
+  await a.send(encodeEvent({ kind: 'participant.joined', author: 'pa', name: 'Ada' }));
+  assert.equal(chat.events().length, 1);
+  await a.send(encodeEvent({ kind: 'participant.joined', author: 'pb', name: 'Bo' }));
+  assert.equal(chat.events().length, 1);
+  assert.equal(chat.dropped().length, 1);
+  assert.equal(chat.dropped()[0].reason, 'author does not match sender');
+});
+
+test('with no sender, authors are not checked', async () => {
+  const hub = createMemoryHub();
+  const chat = mk(hub);
+  await hub.connect().send(encodeEvent({ kind: 'participant.joined', author: 'pz', name: 'Zed' }));
+  assert.equal(chat.events().length, 1);
+  assert.equal(chat.dropped().length, 0);
+});
+
 test('JSON that is not an event is recorded as rejected, the same on every replica', async () => {
   const hub = createMemoryHub();
   const other = hub.connect();

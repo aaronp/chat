@@ -64,6 +64,18 @@ export function transportContract(name, open) {
     assert.deepEqual(l.seen, ['ready', [...odd], []]);
   });
 
+  test(`${name}: a transport that advertises a sender delivers every payload with it`, async () => {
+    const { connect, settle } = await open();
+    const a = await connect();
+    if (a.sender === undefined) return;
+    const seen = [];
+    a.subscribe({ onPayload: (p, s) => seen.push(s), onReady() {}, onLost() {} });
+    await a.send(bytes(1));
+    await a.send(bytes(2));
+    await settle();
+    assert.deepEqual(seen, [a.sender, a.sender]);
+  });
+
   test(`${name}: stop ends delivery`, async () => {
     const { connect, settle } = await open();
     const a = await connect();

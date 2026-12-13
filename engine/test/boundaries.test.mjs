@@ -35,6 +35,10 @@ test('the chat layers name no transport', () => {
   for (const [f, src] of layerFiles) assert.doesNotMatch(stripComments(src), /relay|spacetime/i, f);
 });
 
+test('engine files name no room, phrase, relay or 0x', () => {
+  for (const [f, src] of files) assert.doesNotMatch(stripComments(src), /phrase|relay|room\.mjs|0x/i, f);
+});
+
 test('typical events fit in 64 KiB', () => {
   const chat = createChat({ chat: 'c', transport: createMemoryHub().connect(), newId: () => 'id' + Math.random(), now: () => 1 });
   const go = (fn, input) => { const r = commands[fn](chat.state(), input, chat.ctx); assert.equal(r.error, undefined); chat.send(r.event); return r.event; };
