@@ -32,5 +32,16 @@ test('parsing', () => {
 });
 
 test('random phrases', () => {
-  assert.match(randomPhrase(), /^[a-z]+-[a-z]+-\d{2}$/);
+  assert.match(randomPhrase(), /^[a-z]+-[a-z]+-\d{6}$/);
+});
+
+test('200 phrases are distinct', () => {
+  assert.equal(new Set(Array.from({ length: 200 }, randomPhrase)).size, 200);
+});
+
+test('a phrase with + and a space survives, and empty db/server are invalid', () => {
+  const l = { phrase: 'a+b c', needsCode: false, server: DEFAULT_SERVER, db: DEFAULT_DB };
+  assert.deepEqual(rt(l), { kind: 'room', link: l });
+  assert.equal(parseRoomLink('#room=a&db=').kind, 'invalid');
+  assert.equal(parseRoomLink('#room=a&server=ws://').kind, 'invalid');
 });

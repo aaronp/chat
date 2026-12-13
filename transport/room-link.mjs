@@ -25,10 +25,14 @@ export function buildRoomLink(pageUrl, { phrase, needsCode, server, db }) {
   return u.toString();
 }
 
-const ADJ = ['amber', 'brisk', 'calm', 'dusty', 'eager', 'fuzzy', 'gentle', 'hazy', 'jolly', 'keen', 'lucky', 'mellow', 'nimble', 'quiet', 'rusty', 'sunny'];
-const ANIMAL = ['otter', 'badger', 'heron', 'lynx', 'marmot', 'newt', 'owl', 'panda', 'quail', 'raven', 'seal', 'tapir', 'vole', 'wren', 'yak', 'zebra'];
-const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const ADJ = `amber azure bold brave brisk calm clever cosmic crisp dapper dusty eager fancy fierce fuzzy gentle giant glad golden happy hazy humble icy jolly keen kind lively lucky lunar mellow merry mighty misty modest nimble noble odd plucky proud quick quiet rapid rosy rusty shiny silent silky sleek snowy solid spry steady stormy sunny swift tidy tiny vivid warm wild windy witty young zesty`.split(' ');
+const ANIMAL = `alpaca badger bat bear beaver bison camel cat cobra crab crane crow deer dingo dove duck eagle eel falcon ferret finch fox frog gecko goat goose hare hawk heron horse ibis jaguar koala lemur llama lynx marmot mole moose moth newt otter owl panda parrot pony quail raven robin seal shark sloth snail stoat swan tapir toad trout turtle vole whale wolf wren yak zebra`.split(' ');
+const rand32 = () => crypto.getRandomValues(new Uint32Array(1))[0];
+// 64 divides 2^32, so r % 64 is unbiased.
+const pick = (a) => a[rand32() % a.length];
 
 export function randomPhrase() {
-  return `${pick(ADJ)}-${pick(ANIMAL)}-${String(Math.floor(Math.random() * 100)).padStart(2, '0')}`;
+  let n;
+  do n = rand32(); while (n >= 4294000000); // reject the biased tail; 4294000000 is a multiple of 1e6
+  return `${pick(ADJ)}-${pick(ANIMAL)}-${String(n % 1000000).padStart(6, '0')}`;
 }
