@@ -130,8 +130,15 @@ knows who signed the payload, and nothing otherwise.
 
 - It connects without logging in and calls `client.shared(phrase, { code, identity })`. Derivation takes about 0.1 s,
   and the page shows "opening…" meanwhile.
-- `send(payload)` decodes the UTF-8 bytes and calls `room.send(text)`. It rejects with relay's error text (size, rate,
-  storage).
+- `send(payload)` decodes the bytes as UTF-8, with fatal decoding, and calls `room.send(text)`.
+  - It rejects with relay's error text (size, rate, storage), or with `payload must be UTF-8 text` for bytes that
+    aren't valid UTF-8.
+  - Delivered payloads are the content as UTF-8 bytes.
+- **Contract change** *(my call)*. The 2026-11-01 rule "payloads are opaque" narrows to "payloads are UTF-8 text, and
+  opaque otherwise".
+  - Why: the engine only ever sends UTF-8 JSON, and base64 would cost a third of the roughly 3.7 KB budget.
+  - The contract test "payload bytes survive unchanged" keeps its invalid-UTF-8 case for the memory transport only.
+  - The shared suite uses UTF-8 text, including non-Latin text and emoji.
 - `subscribe` delivers the history in ascending message ID, then `onReady`, then new messages in ID order, with no
   duplicates. It keeps the existing "pull the history, then treat watch as a signal, deliver only IDs above the last
   delivered" approach unless `SharedTopic.watch` alone meets the contract. The contract test decides.
@@ -163,8 +170,11 @@ WebGL (Demo) · Traditional (Demo)
   link, so the chat page can open the room without asking again. The code is removed from `sessionStorage` as soon as
   the chat page reads it.
 - Start versus join is decided on the chat page after replay:
-  - If the room has no `chat.created`, the person is offered **Start this chat** with a title field, prefilled with the
-    room phrase.
+  - If the room has no `chat.created` **and the person came from the landing page**, they are offered **Start this
+    chat** with a title field, prefilled with the room phrase. The `sessionStorage` handover records where they came
+    from.
+  - Someone who opened a shared link never starts a chat. A wrong code leads to an empty room, and they must not
+    create a second chat there by mistake. *(My call.)*
   - Otherwise they join.
 
   This replaces the separate Start and Join forms.
@@ -177,7 +187,9 @@ WebGL (Demo) · Traditional (Demo)
    "This room needs its code." The code is used for this page load only and is never stored.
 2. Show "opening…", connect, and replay until `onReady`. If that fails, show the reason and a link back.
 3. Then:
-   - **No `chat.created`, empty room:** offer **Start this chat** (title, then name).
+   - **No `chat.created`, empty room, came from the landing page:** offer **Start this chat** (title, then name).
+   - **No `chat.created`, empty room, opened a link:** "Nobody has started this chat yet. If you were given a code,
+     check it: a different code is a different room." Keep listening.
    - **No `chat.created`, room has events:** "Waiting for this chat to start. Messages here last <TTL>, so its start
      may have expired." Keep listening.
 4. If the state already has a participant with my key address, I'm seated and no prompt appears.
@@ -192,7 +204,10 @@ The view-only behaviour behind the prompt and the lost-connection banner stay as
 - **TTL notice**, near the room name: "Messages vanish <1 hour> after they're sent. Save to keep a copy." The duration
   comes from `roomLimits`, formatted in plain units. A retention of 0 shows "Messages are kept."
 - **Share**: Copy link and a QR code of the room link, with `code=1` when the room has a code and never the code itself.
-- **Save** stores the chat in the saved-chats store, replacing any earlier save of the same room.
+  The QR code comes from the `qrcode` package, bundled once into `vendor/qrcode.js` by a make target, the same way as
+  the relay client. *(My call.)*
+- **Save** stores the chat in the saved-chats store. It replaces any earlier save of the same chat (same room and same
+  chat ID). A different chat started later in the same room is kept alongside. *(My call.)*
 - **Download** saves a JSON file of the same record.
 
 ### Saved chats (`store/saved.mjs`, IndexedDB)
@@ -201,7 +216,8 @@ The database is `circle-chat`, with an object store `chats` keyed by `key`.
 
 ```
 type SavedChat = {
-  key: string;            // the room's topic address (from client.shared), so the same room overwrites
+  key: string;            // `<room topic address>:<chat id from chat.created>`, or `<address>:` before there is one.
+                          // One save per chat, so a later chat in the same room never overwrites an earlier one.
   title: string | null;   // from chat.created, if seen
   phrase: string;         // the room phrase, so a later resume can find the room; NEVER the code
   needsCode: boolean;
@@ -249,7 +265,7 @@ downloadChat(chat: SavedChat): void                 // a Blob of JSON, file name
   - the name prompt.
 - Saved chats against a fake IndexedDB:
   - save then load;
-  - a second save of the same room overwrites;
+  - a second save of the same chat overwrites, while a different chat in the same room is kept alongside;
   - list is newest first and has no events;
   - delete;
   - no field ever holds the code.
@@ -263,7 +279,8 @@ downloadChat(chat: SavedChat): void                 // a Blob of JSON, file name
   - the other opens the copied link, is asked for the code, types it and gives a name;
   - each sees the other;
   - a message from each reaches the other.
-- A wrong code shows the "waiting" screen, not an error.
+- A wrong code, entered by someone who opened a link, shows the "nobody has started this chat yet — check the code"
+  screen and offers no Start.
 
 ## Known limits
 
