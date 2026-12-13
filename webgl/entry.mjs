@@ -1,9 +1,11 @@
 // What the page shows on arrival, decided from the replayed chat. Pure; identity comes from webgl/identity.mjs.
 import { chatInfo, participants } from '../engine/index.mjs';
 
-// TODO(task 7): remove with the page's sessionStorage use; identity is the key address now.
-export const participantKey = (address) => `chat.participant.${address}`;
-export const nameKey = (address) => `chat.name.${address}`;
+// A room's retention in plain units, in the largest unit that divides it: 3600 -> '1 hour', 5400 -> '90 minutes'.
+export function duration(secs) {
+  for (const [n, unit] of [[86400, 'day'], [3600, 'hour'], [60, 'minute'], [1, 'second']])
+    if (secs % n === 0 || n === 1) { const k = secs / n; return `${k} ${unit}${k === 1 ? '' : 's'}`; }
+}
 
 export function entryScreen(state, { ready, self, empty, fromLanding, savedName, maxSeats }) {
   if (!ready) return { screen: 'loading' };

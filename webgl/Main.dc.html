@@ -462,10 +462,18 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
           <sc-if value="{{relayChat}}" hint-placeholder-val="{{ false }}">
             <div style="display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid #23252E">
               <h2 style="margin: 0; font-size: 16px; font-weight: 700; color: #F3F1EA">{{chatTitle}}</h2>
+              <p style="margin: 0; font-size: 13px; line-height: 18px; color: #A09EA8">{{ttlNotice}}</p>
               <label for="rt-join-link" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Join link</label>
               <div style="display: flex; gap: 8px">
                 <input id="rt-join-link" readOnly value="{{joinLink}}" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 13px">
                 <button type="button" onClick="{{copyLink}}" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 600">{{copyLabel}}</button>
+              </div>
+              <sc-if value="{{hasQr}}" hint-placeholder-val="{{ false }}">
+                <img src="{{qr}}" loading="lazy" alt="QR code of the join link" width="160" height="160" style="align-self: flex-start; border-radius: 8px; background: #FFFFFF">
+              </sc-if>
+              <div style="display: flex; gap: 8px">
+                <button type="button" onClick="{{saveChat}}" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 14px; font-weight: 500">{{chatSaveLabel}}</button>
+                <button type="button" onClick="{{downloadChat}}" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 14px; font-weight: 500">Download</button>
               </div>
             </div>
           </sc-if>
@@ -847,6 +855,20 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
     <div style="position: absolute; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 48px 16px; background: #0B0C10">
       <div role="status" style="width: 380px; max-width: 100%; display: flex; flex-direction: column; gap: 14px">
         <h1 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 700; color: #F3F1EA">{{entryText}}</h1>
+        <sc-if value="{{entryCode}}" hint-placeholder-val="{{ false }}">
+          <label for="rt-room-code" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Code</label>
+          <div style="display: flex; gap: 8px">
+            <input id="rt-room-code" type="password" autocomplete="off" autoFocus value="{{roomCode}}" onChange="{{onRoomCode}}" onKeyDown="{{onCodeKey}}" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
+            <button type="button" onClick="{{codeNow}}" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 600">Open</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{entryStart}}" hint-placeholder-val="{{ false }}">
+          <label for="rt-start-title" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Title</label>
+          <div style="display: flex; gap: 8px">
+            <input id="rt-start-title" maxLength="100" autoFocus value="{{startTitle}}" onChange="{{onStartTitle}}" onKeyDown="{{onStartKey}}" disabled="{{joining}}" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
+            <button type="button" onClick="{{startNow}}" disabled="{{joining}}" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 600">Start</button>
+          </div>
+        </sc-if>
         <sc-if value="{{entryPrompt}}" hint-placeholder-val="{{ false }}">
           <label for="rt-join-name" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Your name</label>
           <div style="display: flex; gap: 8px">
@@ -1160,8 +1182,8 @@ class Component extends DCLogic {
         for (const [id, bmp] of Object.entries(this.bitmaps)) this.stage.setImage(id, bmp);
         return;
       }
-      // A relay chat keeps the canvas and makes the stage only once this person has a seat (see `enterRelay`).
-      if (window.ChatRoute && window.ChatRoute.kind !== 'none') { this.enterRelay(); return; }
+      // A room chat keeps the canvas and makes the stage only once this person has a seat (see `enterRoom`).
+      if (window.ChatRoute && window.ChatRoute.kind !== 'none') { this.enterRoom(); return; }
       this.epoch = clock();
       const session = this.freshSession(this.stageNow());
       this.session = session;
@@ -1190,32 +1212,49 @@ class Component extends DCLogic {
     });
   }
 
-  // ── a relay chat: connect, then decide what to show from the replayed chat (entry.mjs) until this person has a seat ──
-  enterRelay() {
+  // ── a room chat: its code if needed, connect, then decide what to show from the replayed chat (entry.mjs) until this person has a seat ──
+  enterRoom() {
     if (this.relay) return; // the canvas was remounted before the stage existed
-    const route = window.ChatRoute;
-    if (route.kind === 'invalid') { this.setState({ entry: { screen: 'failed', reason: 'This chat link doesn’t work: ' + route.reason + '.' } }); return; }
-    if (!window.ChatRelay) { this.setState({ entry: { screen: 'failed', reason: 'The relay client did not load, so this chat cannot open.' } }); return; }
-    this.relay = { link: route.link, address: window.ChatRelay.addressKey(route.link), ready: false, autoJoined: false };
+    const route = window.ChatRoute, failed = (reason) => this.setState({ entry: { screen: 'failed', reason } });
+    if (route.kind === 'invalid') { failed('This chat link doesn’t work: ' + route.reason + '.'); return; }
+    if (!window.ChatRoom) { failed('The relay client did not load, so this chat cannot open.'); return; }
+    const I = window.ChatIdentity, R = window.ChatRoom;
+    // Read once and removed: after a reload there is none, so a coded room asks for its code again.
+    const handover = I.takeHandover(sessionStorage, location.hash.slice(1));
+    const isValid = (k) => { try { return /^0x[0-9a-f]{64}$/i.test(k) && !!R.privateKeySigner(k).address; } catch { return false; } };
+    const identity = R.privateKeySigner(I.loadChatKey(localStorage, { generate: R.generatePrivateKey, isValid }));
+    this.relay = { link: route.link, identity, self: identity.address.toLowerCase(), fromLanding: !!handover && handover.fromLanding, ready: false, autoJoined: false, limits: null, transport: null };
+    const code = handover ? handover.code : '';
+    if (route.link.needsCode && !code) { this.setState({ entry: { screen: 'code' } }); return; }
+    this.openRoom(code);
+  }
+
+  // The code lives only in this call and the transport: never in a link, a saved chat, storage or a log.
+  openRoom(code) {
+    const r = this.relay, R = window.ChatRoom;
+    const failed = (e) => this.setState({ entry: { screen: 'failed', reason: 'Could not open this chat: ' + e.message + '.' } });
     this.setState({ entry: { screen: 'loading' } });
-    window.ChatRelay.connectRelay(route.link).then((transport) => {
+    const connecting = R.connectRoom({ ...r.link, code: code || undefined, identity: r.identity });
+    Promise.all([connecting, R.roomLimits(r.link)]).then(([transport, limits]) => {
+      r.transport = transport; r.limits = limits;
       this.epoch = performance.now() / 1000; // stage time 0 is the session's epoch, as in the demo
-      const session = window.ChatSession.createSession({ seed: 7, epochMs: Date.now(), transport, chatId: null });
+      // A new chat ID, used only if this person starts the chat: once chat.created has folded, its ID wins.
+      const session = window.ChatSession.createSession({ seed: 7, epochMs: Date.now(), transport, chatId: window.ChatEngine.newId() });
       // Before awaiting anything: `lost` is told only to the listeners present when it happens.
       session.listen({
         changed: () => this.onRelayChange(),
         error: (reason) => this.setState({ error: reason }),
-        // Lost before the history arrived (a missing topic, say): the chat never opened, so say why and offer the dashboard.
-        lost: (reason) => this.setState(this.relay.ready ? { lost: reason } : { entry: { screen: 'failed', reason: 'Could not open this chat: ' + reason + '.' } }),
+        // Lost before the history arrived: the chat never opened, so say why and offer the landing page.
+        lost: (reason) => (r.ready ? this.setState({ lost: reason }) : failed(new Error(reason))),
       });
       this.session = session;
-      session.ready.then(() => { this.relay.ready = true; this.showEntry(); });
+      session.ready.then(() => { r.ready = true; this.showEntry(); });
       this.showEntry();
-    }, (e) => this.setState({ entry: { screen: 'failed', reason: 'Could not open this chat: ' + e.message + '.' } }));
+    }, (e) => { connecting.then((t) => t.close(), () => {}); failed(e); });
   }
 
   onRelayChange() {
-    if (!this.model) { if (!this.st().joining) this.showEntry(); return; } // a join in flight calls showEntry itself once its ID is saved
+    if (!this.model) { if (!this.st().joining) this.showEntry(); return; } // a join in flight calls showEntry itself once it has folded
     this.model = this.session.model();
     if (this.stage) this.stage.setModel(this.model);
     this.setState({ rev: (this.st().rev || 0) + 1 });
@@ -1223,31 +1262,40 @@ class Component extends DCLogic {
 
   showEntry() {
     if (this.model) return; // seated: the entry screens are over
-    const E = window.ChatEntry, r = this.relay;
-    const scr = E.entryScreen(this.session.chat.state(), {
-      ready: r.ready, maxSeats: window.ChatGL.MAX_SEATS,
-      savedId: sessionStorage.getItem(E.participantKey(r.address)), savedName: sessionStorage.getItem(E.nameKey(r.address)),
+    const r = this.relay, chat = this.session.chat;
+    const scr = window.ChatEntry.entryScreen(chat.state(), {
+      ready: r.ready, maxSeats: window.ChatGL.MAX_SEATS, self: r.self, fromLanding: r.fromLanding,
+      empty: chat.events().length === 0 && chat.dropped().length === 0,
+      // Only the landing page's name joins by itself, and only once: a refusal brings the prompt.
+      savedName: r.fromLanding && !r.autoJoined ? window.ChatIdentity.loadName(localStorage) : null,
     });
     if (scr.screen === 'seated') { this.takeSeat(scr.self); return; }
-    if (scr.screen === 'auto-join' && !r.autoJoined) { r.autoJoined = true; this.joinAs(scr.name); }
+    if (scr.screen === 'auto-join') { r.autoJoined = true; this.entryStep(this.session.join(scr.name, r.self)); }
     this.setState({ entry: scr });
   }
 
-  joinAs(name) {
-    const E = window.ChatEntry, r = this.relay;
+  // A join or start in flight: resolves to { id } or { error }, then the entry screen is decided again.
+  entryStep(pending) {
     this.setState({ joining: true, entryError: null });
-    this.session.join(name).then((out) => {
-      sessionStorage.removeItem(E.nameKey(r.address));
-      if (out.error === undefined) sessionStorage.setItem(E.participantKey(r.address), out.id);
+    pending.then((out) => {
       this.setState({ joining: false, entryError: out.error === undefined ? null : out.error });
       this.showEntry();
     });
   }
 
   takeSeat(id) {
+    const r = this.relay, R = window.ChatRoom;
     this.session.setSelf(id);
-    sessionStorage.setItem(window.ChatEntry.participantKey(this.relay.address), id);
+    r.shareLink = R.buildRoomLink(location.href.split(/[?#]/)[0], r.link); // code=1 when it has a code, never the code
+    R.toDataURL(r.shareLink).then((qr) => this.setState({ qr }), () => {});
     try { this.startStage(id); } catch (e) { this.setState({ fatal: e.message }); }
+  }
+
+  // The chat as a SavedChat: the events folded so far, keyed by room and chat ID. Never the code.
+  savedChat() {
+    const r = this.relay, R = window.ChatRoom, C = window.ChatEngine.chatInfo, state = this.chat();
+    const { phrase, needsCode, server, db } = r.link;
+    return { key: R.savedKey(r.transport.address, C.id(state)), title: C.title(state), phrase, needsCode, server, db, savedAt: Date.now(), self: r.self, events: this.session.chat.events() };
   }
 
   detach() { if (this.stage) { this.stage.dispose(); this.stage = null; } }
@@ -2111,30 +2159,50 @@ class Component extends DCLogic {
     return (anon ? who + ' anonymously' : who) + '…';
   }
 
-  // A relay chat's entry screens, lost banner and join link. All false in the demo.
+  // A room chat's entry screens, lost banner, TTL notice, share link and QR code, Save and Download. All false in the demo.
   relayVals(s) {
     const r = this.relay, e = this.model ? null : s.entry || null;
     const title = e && e.title !== undefined ? e.title : '';
+    const secs = r && r.limits ? r.limits.retentionSecs : 0, ttl = secs ? window.ChatEntry.duration(secs) : '';
     const text = e === null ? '' : {
-      failed: e.reason, loading: 'Connecting…', waiting: 'Waiting for this chat to start…', full: title + ' is full',
-      'auto-join': 'Joining ' + title + '…', prompt: 'You’re joining ' + title,
+      failed: e.reason, loading: 'Opening…', code: 'This room needs its code.', start: 'Start this chat',
+      unstarted: 'Nobody has started this chat yet. If you were given a code, check it: a different code is a different room.',
+      waiting: ttl ? 'Waiting for this chat to start. Messages here last ' + ttl + ', so its start may have expired.' : 'Waiting for this chat to start.',
+      full: title + ' is full', 'auto-join': 'Joining ' + title + '…', prompt: 'You’re joining ' + title,
     }[e.screen];
-    const join = () => { const name = (this.st().joinName || '').trim(); if (!name) { this.setState({ entryError: 'Type your name first.' }); return; } this.joinAs(name); };
-    const link = r && this.model ? window.ChatRelay.buildLink(location.href.split(/[?#]/)[0], r.link) : '';
+    const need = (value, what, then) => { const v = (value || '').trim(); if (!v) { this.setState({ entryError: 'Type ' + what + ' first.' }); return; } then(v); };
+    const joinName = s.joinName !== undefined ? s.joinName : r ? window.ChatIdentity.loadName(localStorage) || '' : '';
+    const join = () => need(joinName, 'your name', (name) => this.entryStep(this.session.join(name, r.self)));
+    const startTitle = s.startTitle !== undefined ? s.startTitle : r ? r.link.phrase : '';
+    const start = () => need(startTitle, 'a title', (t) => this.entryStep(this.session.startChat(t, r.self, joinName.trim())));
+    // The typed code leaves the page state as it is used.
+    const openCode = () => need(s.roomCode, 'the code', (code) => { this.setState({ roomCode: '', entryError: null }); this.openRoom(code); });
+    const onEnter = (fn) => (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); fn(); } };
+    const link = r && this.model ? r.shareLink : '';
     return {
       relayChat: !!r, notRelay: !r,
       hasEntry: e !== null, entryText: text, entryPrompt: e !== null && e.screen === 'prompt', entryHasLink: e !== null && (e.screen === 'failed' || e.screen === 'full'),
+      entryCode: e !== null && e.screen === 'code', entryStart: e !== null && e.screen === 'start',
       entryHasError: !!s.entryError, entryError: s.entryError || '', joining: !!s.joining,
-      joinName: s.joinName || '', onJoinName: (ev) => this.setState({ joinName: ev.target.value }),
-      onJoinKey: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); join(); } }, joinNow: join,
+      joinName, onJoinName: (ev) => this.setState({ joinName: ev.target.value }), onJoinKey: onEnter(join), joinNow: join,
+      startTitle, onStartTitle: (ev) => this.setState({ startTitle: ev.target.value }), onStartKey: onEnter(start), startNow: start,
+      roomCode: s.roomCode || '', onRoomCode: (ev) => this.setState({ roomCode: ev.target.value }), onCodeKey: onEnter(openCode), codeNow: openCode,
       hasLost: !!s.lost, lost: s.lost ? 'Connection lost: ' + s.lost + '.' : '', reload: () => location.reload(),
       joinLink: link, chatTitle: r && this.model ? window.ChatEngine.chatInfo.title(this.chat()) || '' : '',
+      ttlNotice: !r || !r.limits ? '' : secs ? 'Messages vanish ' + ttl + ' after they\'re sent. Save to keep a copy.' : 'Messages are kept.',
+      hasQr: !!s.qr && !!link, qr: s.qr || '',
       copyLabel: s.copied ? 'Copied' : 'Copy',
       // Clipboard access can fail outside a secure context; the link stays selected to copy by hand.
       copyLink: () => {
         document.getElementById('rt-join-link').select();
         if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => this.setState({ copied: true }), () => {});
       },
+      chatSaveLabel: s.saved ? 'Saved' : 'Save',
+      saveChat: () => {
+        r.store = r.store || window.ChatRoom.createSavedChats(indexedDB);
+        r.store.saveChat(this.savedChat()).then(() => this.setState({ saved: true }), (err) => this.setState({ error: 'Could not save: ' + err.message }));
+      },
+      downloadChat: () => window.ChatRoom.downloadChat(this.savedChat(), document),
     };
   }
 

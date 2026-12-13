@@ -1,6 +1,7 @@
 // The browser harness for the page tests: a static server for the repo, headless Chromium (software GL) driven over CDP,
 // and every page error collected. `start()` once, then `open()` a page per person: each is its own tab, so its own
-// sessionStorage. CHROME overrides the browser; SMOKE_SHOTS sets where screenshots go (default: a new temp folder).
+// sessionStorage, and `open(label, { isolated: true })` its own localStorage and IndexedDB too. CHROME overrides the
+// browser; SMOKE_SHOTS sets where screenshots go (default: a new temp folder).
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -136,10 +137,20 @@ export async function start({ timeoutMs }) {
   }
   if (first === undefined) throw new Error('the browser did not offer a page to debug');
 
-  // The first page is the tab the browser opened with; each later one is a new tab.
-  const open = async (label) => {
-    const target = first ?? await (await fetch(`${debug}/json/new?about:blank`, { method: 'PUT' })).json();
-    first = null;
+  // The first page is the tab the browser opened with; each later one is a new tab. An `isolated` page gets its own
+  // browser context (its own localStorage and IndexedDB), as if it were another browser.
+  let browserSend = null;
+  const open = async (label, { isolated = false } = {}) => {
+    let target;
+    if (isolated) {
+      browserSend ??= await connect(await (await fetch(`${debug}/json/version`)).json(), origin, 'browser');
+      const { browserContextId } = await browserSend('Target.createBrowserContext');
+      const { targetId } = await browserSend('Target.createTarget', { url: 'about:blank', browserContextId });
+      target = { webSocketDebuggerUrl: `${debug.replace('http', 'ws')}/devtools/page/${targetId}` };
+    } else {
+      target = first ?? await (await fetch(`${debug}/json/new?about:blank`, { method: 'PUT' })).json();
+      first = null;
+    }
     const send = await connect(target, origin, label);
     await send('Runtime.enable'); await send('Page.enable'); await send('Log.enable');
     return pageOf(send, shots);

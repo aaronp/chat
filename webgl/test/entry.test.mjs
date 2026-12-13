@@ -4,7 +4,7 @@ import { commands } from '../../engine/index.mjs';
 import { createMemoryHub } from '../../transport/memory.mjs';
 import { createSession } from '../session.mjs';
 import { MAX_SEATS } from '../stage-model.mjs';
-import { entryScreen } from '../entry.mjs';
+import { duration, entryScreen } from '../entry.mjs';
 import '../chatgl.mjs';
 
 const EPOCH = 1_750_000_000_000;
@@ -74,4 +74,8 @@ test('a seated person sees seated even before chat.created', () => {
   const s = open(createMemoryHub(), 'a');
   s.chat.send(commands.join(s.chat.state(), { author: '0xada', name: 'Ada' }, { ...s.chat.ctx, chat: 'room1' }).event);
   assert.deepEqual(screen(s, { self: '0xada', empty: true }), { screen: 'seated', self: '0xada' });
+});
+
+test('duration: retention in the largest unit that divides it', () => {
+  assert.deepEqual([86400, 172800, 3600, 5400, 60, 90, 1].map(duration), ['1 day', '2 days', '1 hour', '90 minutes', '1 minute', '90 seconds', '1 second']);
 });

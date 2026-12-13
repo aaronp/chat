@@ -122,7 +122,7 @@ close(): void
 
 The contract is a test suite, `transportContract` in `transport/test/contract.mjs`. `make test` runs it against the
 in-memory transport (`transport/memory.mjs`, which also has a held mode for latency and concurrent sends);
-`make relay-test` runs it against the relay one (`transport/relay.mjs`) with a local server.
+`make relay-test` runs it against the room one (`transport/room.mjs`) with a local server.
 
 ## Adding a metadata key
 
