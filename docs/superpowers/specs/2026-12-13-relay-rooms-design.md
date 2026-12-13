@@ -58,7 +58,8 @@ These are not changed by this work.
 - A room is defined by `phrase + code`. Relay normalises the phrase (trimmed, NFC, lowercase) but keeps the code's
   case. A different code is a different room, and an empty room looks the same as a wrong code. Nothing can report
   "wrong code".
-- Each post's payload is at most 4096 bytes after encryption and signing. That leaves about 3.7 KB of event JSON,
+- Each post's payload is at most 4096 bytes after encryption and signing. That leaves about 3.4 KB for each event's bytes once relay's
+  signed envelope (about 300 bytes) is counted,
   far below the engine's own 64 KiB `MAX_EVENT_BYTES`. A larger event is refused with relay's
   `payload too large (n > 4096 bytes)`, which the page shows.
 - Relay deletes each message `retentionSecs` after it is sent; the shared default is 3600. A room's start
@@ -130,15 +131,12 @@ knows who signed the payload, and nothing otherwise.
 
 - It connects without logging in and calls `client.shared(phrase, { code, identity })`. Derivation takes about 0.1 s,
   and the page shows "opening…" meanwhile.
-- `send(payload)` decodes the bytes as UTF-8, with fatal decoding, and calls `room.send(text)`.
-  - It rejects with relay's error text (size, rate, storage), or with `payload must be UTF-8 text` for bytes that
-    aren't valid UTF-8.
-  - Delivered payloads are the content as UTF-8 bytes.
-- **Contract change** *(my call)*. The 2026-11-01 rule "payloads are opaque" narrows to "payloads are UTF-8 text, and
-  opaque otherwise".
-  - Why: the engine only ever sends UTF-8 JSON, and base64 would cost a third of the roughly 3.7 KB budget.
-  - The contract test "payload bytes survive unchanged" keeps its invalid-UTF-8 case for the memory transport only.
-  - The shared suite uses UTF-8 text, including non-Latin text and emoji.
+- It builds on relay client **2.0** signed envelopes (relay `docs/superpowers/specs/2026-12-13-signed-envelopes-design.md`).
+- `send(payload)` calls `room.send(payload, { contentType: 'application/json' })`. It rejects with relay's error text
+  (size, rate, storage).
+- Delivered payloads are each message's `bytes`, and the sender passed up is its verified `publicKey`.
+- Payloads stay opaque bytes, as the 2026-11-01 contract says. The whole shared contract suite, including the
+  invalid-UTF-8 case, runs against this transport.
 - `subscribe` delivers the history in ascending message ID, then `onReady`, then new messages in ID order, with no
   duplicates. It keeps the existing "pull the history, then treat watch as a signal, deliver only IDs above the last
   delivered" approach unless `SharedTopic.watch` alone meets the contract. The contract test decides.
