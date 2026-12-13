@@ -71,6 +71,8 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
 .rt-topic-name{animation:rt-up .4s cubic-bezier(.2,.8,.2,1);pointer-events:auto}
 .rt-topic-actions{opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .16s ease,transform .16s ease}
 .rt-topic:hover .rt-topic-actions,.rt-topic:focus-within .rt-topic-actions{opacity:1;transform:none;pointer-events:auto}
+.rt-topic-blank{opacity:0;transition:opacity .16s ease}
+.rt-topic-blank:hover,.rt-topic-blank:focus-within{opacity:1}
 .rt-topic:hover .rt-topic-name{border-color:rgba(255,181,71,0.6) !important}
 .rt-panel{animation:rt-in .28s cubic-bezier(.2,.8,.2,1)}
 @keyframes rt-in{from{transform:translateX(60px);opacity:0}to{transform:none;opacity:1}}
@@ -105,7 +107,17 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
 <div style="position: relative; width: 100vw; height: 100dvh; background: #0B0C10; color: #ECEAE3; font-family: 'Instrument Sans', system-ui, sans-serif; overflow: hidden">
 
   <canvas ref="{{stageRef}}" onPointerDown="{{onDown}}" onPointerMove="{{onMove}}" onPointerUp="{{onUp}}" onPointerCancel="{{onCancel}}" role="img" aria-label="Conversation circle: participants around a table with speech bubbles" style="position: absolute; left: 0; top: 0; width: {{stageW}}px; height: {{stageH}}px; display: block; cursor: {{cursor}}; touch-action: none; transition: width .3s cubic-bezier(.2,.8,.2,1)"></canvas>
-  <sc-if value="{{hasTopicName}}" hint-placeholder-val="{{ false }}">
+  <sc-if value="{{topicBlank}}" hint-placeholder-val="{{ false }}">
+    <div class="rt-topic-blank" style="position: absolute; left: {{stageMid}}px; top: {{stageCy}}px; transform: translate(-50%, -22px); transition: left .3s cubic-bezier(.2,.8,.2,1), opacity .16s ease">
+      <input aria-label="Set a topic" maxLength="80" placeholder="Set a topic" value="{{topicEdit}}" onChange="{{onTopicEdit}}" onKeyDown="{{onTopicEditKey}}" onBlur="{{onTopicEditBlur}}" style="height: 44px; width: 280px; max-width: 80vw; box-sizing: border-box; padding: 0 18px; border-radius: 22px; background: rgba(8,8,12,0.6); backdrop-filter: blur(6px); color: #F3F1EA; font: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; text-align: center; pointer-events: auto; border: 1px dashed rgba(255,255,255,0.28)">
+    </div>
+  </sc-if>
+  <sc-if value="{{topicEditing}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; left: {{stageMid}}px; top: {{stageCy}}px; transform: translate(-50%, -22px); transition: left .3s cubic-bezier(.2,.8,.2,1)">
+      <input aria-label="Change topic" maxLength="80" autoFocus value="{{topicEdit}}" onChange="{{onTopicEdit}}" onKeyDown="{{onTopicEditKey}}" onBlur="{{onTopicEditBlur}}" style="height: 44px; width: 280px; max-width: 80vw; box-sizing: border-box; padding: 0 18px; border-radius: 22px; background: rgba(8,8,12,0.6); backdrop-filter: blur(6px); color: #F3F1EA; font: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; text-align: center; pointer-events: auto; border: 1px solid rgba(255,181,71,0.6)">
+    </div>
+  </sc-if>
+  <sc-if value="{{topicShown}}" hint-placeholder-val="{{ false }}">
     <div class="rt-topic" style="position: absolute; left: {{stageMid}}px; top: {{stageCy}}px; transform: translate(-50%, -22px); display: flex; flex-direction: column; align-items: center; pointer-events: none; transition: left .3s cubic-bezier(.2,.8,.2,1)">
       <div class="rt-topic-name" style="height: 44px; max-width: 320px; box-sizing: border-box; padding: 0 18px; display: flex; align-items: center; gap: 8px; border-radius: 22px; background: rgba(8,8,12,0.6); border: 1px solid rgba(255,255,255,0.22); backdrop-filter: blur(6px); cursor: default">
         <span aria-hidden="true" style="width: 6px; height: 6px; flex: none; border-radius: 50%; background: {{topicDot}}"></span>
@@ -150,7 +162,54 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
     <div role="status" class="rt-pop" style="position: absolute; left: {{hintX}}px; top: {{hintY}}px; transform: translate(-50%, calc(-100% - 30px)); max-width: 300px; padding: 8px 12px; border-radius: 12px; background: rgba(21,22,28,0.96); border: 1px solid #2A2C36; font-size: 12px; line-height: 17px; color: #ECEAE3; text-align: center; pointer-events: none; z-index: 6">{{slingHint}}</div>
   </sc-if>
 
-  <div style="position: absolute; left: 16px; top: 16px">
+  <sc-if value="{{relayChat}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; left: 16px; top: 16px; z-index: 55; display: flex; gap: 8px">
+      <a href="../index.html" aria-label="Exit chat" title="Exit chat" style="width: 44px; height: 44px; display: grid; place-items: center; box-sizing: border-box; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.56v16.16a1 1 0 0 1-1.24.97L5 20V5.56a2 2 0 0 1 1.52-1.94l4-1A2 2 0 0 1 13 4.56Z"/></svg></a>
+      <sc-if value="{{canShare}}" hint-placeholder-val="{{ false }}">
+        <button type="button" aria-label="Share" title="Share" aria-expanded="{{shareMenu}}" onClick="{{toggleShareMenu}}" style="width: 44px; height: 44px; display: grid; place-items: center; box-sizing: border-box; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/></svg></button>
+      </sc-if>
+    </div>
+    <sc-if value="{{shareMenu}}" hint-placeholder-val="{{ false }}">
+      <div class="rt-pop" role="menu" aria-label="Share" style="position: absolute; left: 68px; top: 68px; z-index: 55; padding: 6px; display: flex; flex-direction: column; border-radius: 14px; background: #15161C; border: 1px solid #2A2C36; box-shadow: 0 18px 50px rgba(0,0,0,0.5)">
+        <button type="button" role="menuitem" onClick="{{copyLink}}" style="height: 40px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border: 0; border-radius: 10px; background: transparent; color: #ECEAE3; font: inherit; font-size: 14px; text-align: left"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>{{copyMenuLabel}}</button>
+        <button type="button" role="menuitem" onClick="{{openShareQr}}" style="height: 40px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border: 0; border-radius: 10px; background: transparent; color: #ECEAE3; font: inherit; font-size: 14px; text-align: left"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M21 14v.01"/><path d="M14 21h.01"/><path d="M17 21h4v-4"/></svg>QR code</button>
+      </div>
+    </sc-if>
+    <sc-if value="{{shareModal}}" hint-placeholder-val="{{ false }}">
+      <div style="position: absolute; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(5,5,8,0.62); backdrop-filter: blur(3px)" onKeyDown="{{shareKey}}">
+        <div class="rt-pop" role="dialog" aria-modal="true" aria-labelledby="rt-share-title" style="width: 400px; max-width: calc(100% - 32px); box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 22px; border-radius: 20px; background: #17181E; border: 1px solid #2A2C36; box-shadow: 0 30px 80px rgba(0,0,0,0.6)">
+          <h2 id="rt-share-title" style="margin: 0; font-size: 18px; font-weight: 700; color: #F3F1EA">Share Invite Link</h2>
+          <sc-if value="{{hasQr}}" hint-placeholder-val="{{ false }}">
+            <img src="{{qr}}" loading="lazy" alt="QR code of the invite link" width="220" height="220" style="border-radius: 10px; background: #FFFFFF">
+          </sc-if>
+          <div style="display: flex; gap: 8px">
+            <button type="button" autoFocus onClick="{{copyLink}}" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 600">{{copyMenuLabel}}</button>
+            <button type="button" class="rt-aa" onClick="{{toggleShareOpts}}" aria-expanded="{{shareOptsOpen}}" aria-label="Link options" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 16px">✎</button>
+          </div>
+          <sc-if value="{{shareOptsOpen}}" hint-placeholder-val="{{ false }}">
+            <div style="align-self: stretch; display: flex; flex-direction: column; gap: 8px">
+              <sc-if value="{{canShareCode}}" hint-placeholder-val="{{ false }}">
+                <label style="display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; color: #ECEAE3"><input type="checkbox" checked="{{shareCode}}" onChange="{{onShareCode}}" style="width: 18px; height: 18px">Include the code</label>
+              </sc-if>
+              <div style="display: flex; align-items: center; gap: 8px">
+                <label for="rt-modal-share-name" style="font-size: 14px; color: #ECEAE3; white-space: nowrap">Participant's name:</label>
+                <input id="rt-modal-share-name" maxLength="16" placeholder="Optional" value="{{shareName}}" onChange="{{onShareName}}" style="flex: 1; min-width: 0; height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 10px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
+                <button type="button" aria-label="About the participant's name" aria-expanded="{{shareHelp}}" title="Only for a link you give to one person" onClick="{{toggleShareHelp}}" style="width: 24px; height: 24px; flex: none; padding: 0; border-radius: 50%; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 13px; font-weight: 700">?</button>
+              </div>
+              <sc-if value="{{shareHelp}}" hint-placeholder-val="{{ false }}">
+                <p style="margin: 0; font-size: 13px; line-height: 18px; color: #A09EA8">If you're giving this link to one person, put their name here: opening the link joins them as that name, with no prompt. Leave it empty for a link anyone can use.</p>
+              </sc-if>
+            </div>
+          </sc-if>
+          <sc-if value="{{shareCode}}" hint-placeholder-val="{{ false }}">
+            <p role="note" style="margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(255,90,79,0.14); color: #FFB2A5; font-size: 13px; line-height: 18px">{{codeWarning}}</p>
+          </sc-if>
+          <button type="button" onClick="{{closeShareModal}}" style="height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid #2A2C36; background: transparent; color: #CFCDC5; font-size: 14px">Done</button>
+        </div>
+      </div>
+    </sc-if>
+  </sc-if>
+  <div style="position: absolute; left: 16px; top: {{recTop}}px">
       <button type="button" class="rt-rec" aria-pressed="{{recording}}" onClick="{{toggleRecord}}" aria-label="{{recLabel}}" title="{{recLabel}}" style="height: 44px; padding: 0 14px; display: flex; align-items: center; gap: 8px; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3; font-size: 13px; font-weight: 600">
         <span class="rt-dot" aria-hidden="true" style="width: 10px; height: 10px; border-radius: 50%; background: #FF5A4F"></span>{{recText}}
     </button>
@@ -462,10 +521,31 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
           <sc-if value="{{relayChat}}" hint-placeholder-val="{{ false }}">
             <div style="display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid #23252E">
               <h2 style="margin: 0; font-size: 16px; font-weight: 700; color: #F3F1EA">{{chatTitle}}</h2>
+              <p style="margin: 0; font-size: 13px; line-height: 18px; color: #A09EA8">{{ttlNotice}}</p>
               <label for="rt-join-link" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Join link</label>
               <div style="display: flex; gap: 8px">
                 <input id="rt-join-link" readOnly value="{{joinLink}}" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 13px">
                 <button type="button" onClick="{{copyLink}}" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 600">{{copyLabel}}</button>
+                <button type="button" class="rt-aa" onClick="{{toggleShareOpts}}" aria-expanded="{{shareOptsOpen}}" aria-label="Link options" style="width: 44px; height: 44px; flex: none; border-radius: 12px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 16px">✎</button>
+              </div>
+              <sc-if value="{{shareCode}}" hint-placeholder-val="{{ false }}">
+                <p role="note" style="margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(255,90,79,0.14); color: #FFB2A5; font-size: 13px; line-height: 18px">{{codeWarning}}</p>
+              </sc-if>
+              <sc-if value="{{shareOptsOpen}}" hint-placeholder-val="{{ false }}">
+                <div style="display: flex; flex-direction: column; gap: 8px">
+                  <sc-if value="{{canShareCode}}" hint-placeholder-val="{{ false }}">
+                    <label style="display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; color: #ECEAE3"><input id="rt-share-code" type="checkbox" checked="{{shareCode}}" onChange="{{onShareCode}}" style="width: 18px; height: 18px">Include the code</label>
+                  </sc-if>
+                  <label for="rt-share-name" style="font-size: 13px; color: #A09EA8">Join as</label>
+                  <input id="rt-share-name" maxLength="16" placeholder="Their name (optional)" value="{{shareName}}" onChange="{{onShareName}}" style="height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
+                </div>
+              </sc-if>
+              <sc-if value="{{hasQr}}" hint-placeholder-val="{{ false }}">
+                <img src="{{qr}}" loading="lazy" alt="QR code of the join link" width="160" height="160" style="align-self: flex-start; border-radius: 8px; background: #FFFFFF">
+              </sc-if>
+              <div style="display: flex; gap: 8px">
+                <button type="button" onClick="{{saveChat}}" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 14px; font-weight: 500">{{chatSaveLabel}}</button>
+                <button type="button" onClick="{{downloadChat}}" style="height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 14px; font-weight: 500">Download</button>
               </div>
             </div>
           </sc-if>
@@ -847,6 +927,20 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
     <div style="position: absolute; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 48px 16px; background: #0B0C10">
       <div role="status" style="width: 380px; max-width: 100%; display: flex; flex-direction: column; gap: 14px">
         <h1 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 700; color: #F3F1EA">{{entryText}}</h1>
+        <sc-if value="{{entryCode}}" hint-placeholder-val="{{ false }}">
+          <label for="rt-room-code" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Code</label>
+          <div style="display: flex; gap: 8px">
+            <input id="rt-room-code" type="password" autocomplete="off" autoFocus value="{{roomCode}}" onChange="{{onRoomCode}}" onKeyDown="{{onCodeKey}}" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
+            <button type="button" onClick="{{codeNow}}" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 600">Open</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{entryStart}}" hint-placeholder-val="{{ false }}">
+          <label for="rt-start-title" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Title</label>
+          <div style="display: flex; gap: 8px">
+            <input id="rt-start-title" maxLength="100" autoFocus value="{{startTitle}}" onChange="{{onStartTitle}}" onKeyDown="{{onStartKey}}" disabled="{{joining}}" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: 12px; border: 1px solid #2A2C36; background: #0B0C10; color: #ECEAE3; font: inherit; font-size: 14px">
+            <button type="button" onClick="{{startNow}}" disabled="{{joining}}" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #FFB547; color: #1A1206; font-size: 14px; font-weight: 600">Start</button>
+          </div>
+        </sc-if>
         <sc-if value="{{entryPrompt}}" hint-placeholder-val="{{ false }}">
           <label for="rt-join-name" style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: #A09EA8">Your name</label>
           <div style="display: flex; gap: 8px">
@@ -1160,8 +1254,8 @@ class Component extends DCLogic {
         for (const [id, bmp] of Object.entries(this.bitmaps)) this.stage.setImage(id, bmp);
         return;
       }
-      // A relay chat keeps the canvas and makes the stage only once this person has a seat (see `enterRelay`).
-      if (window.ChatRoute && window.ChatRoute.kind !== 'none') { this.enterRelay(); return; }
+      // A room chat keeps the canvas and makes the stage only once this person has a seat (see `enterRoom`).
+      if (window.ChatRoute && window.ChatRoute.kind !== 'none') { this.enterRoom(); return; }
       this.epoch = clock();
       const session = this.freshSession(this.stageNow());
       this.session = session;
@@ -1185,37 +1279,61 @@ class Component extends DCLogic {
     this.setState({
       rev: 1, speaker: me, target: null, draft: '', error: null, fatal: null, marquee: null,
       volume: 0.5, tray: false, panel: null, wheel: false, wheelPos: 0, stylePinned: false, look: DEFAULT_LOOK, seatsOpen: false, roomOpen: false,
-      drawer: false, tab: 'people', peopleQ: '', newName: '', form: null, dragging: null, chatFilter: 'all', chatRoom: null, roomDraft: null, topicDraft: '', msgDrag: null, modal: null,
+      drawer: false, tab: 'people', peopleQ: '', newName: '', form: null, dragging: null, chatFilter: 'all', chatRoom: null, roomDraft: null, topicDraft: '', topicEdit: null, msgDrag: null, modal: null,
       pollQ: '', pollOpts: pollSlots([]), attachUrl: '',
     });
   }
 
-  // ── a relay chat: connect, then decide what to show from the replayed chat (entry.mjs) until this person has a seat ──
-  enterRelay() {
+  // ── a room chat: its code if needed, connect, then decide what to show from the replayed chat (entry.mjs) until this person has a seat ──
+  enterRoom() {
     if (this.relay) return; // the canvas was remounted before the stage existed
-    const route = window.ChatRoute;
-    if (route.kind === 'invalid') { this.setState({ entry: { screen: 'failed', reason: 'This chat link doesn’t work: ' + route.reason + '.' } }); return; }
-    if (!window.ChatRelay) { this.setState({ entry: { screen: 'failed', reason: 'The relay client did not load, so this chat cannot open.' } }); return; }
-    this.relay = { link: route.link, address: window.ChatRelay.addressKey(route.link), ready: false, autoJoined: false };
+    const route = window.ChatRoute, failed = (reason) => { sessionStorage.removeItem('chat.handover'); this.setState({ entry: { screen: 'failed', reason } }); }; // bail-outs before takeHandover must not leave the code behind
+    if (route.kind === 'invalid') { failed('This chat link doesn’t work: ' + route.reason + '.'); return; }
+    if (!window.ChatRoom) { failed('The relay client did not load, so this chat cannot open.'); return; }
+    const I = window.ChatIdentity, R = window.ChatRoom;
+    // Read once and removed: after a reload there is none, so a coded room asks for its code again.
+    const handover = I.takeHandover(sessionStorage, location.hash.slice(1));
+    const isValid = (k) => { try { return /^0x[0-9a-f]{64}$/i.test(k) && !!R.privateKeySigner(k).address; } catch { return false; } };
+    const identity = R.privateKeySigner(I.loadChatKey(localStorage, { generate: R.generatePrivateKey, isValid }));
+    // An invite link's code and name are read once, then taken out of the address bar and the route.
+    const { code: linkCode, name: linkName } = route.link;
+    if (linkCode || linkName) history.replaceState(null, '', location.pathname + location.search + '#' + R.stripInvite(location.hash));
+    route.link = { ...route.link, code: '', name: '' };
+    // A link's name is for this room only (never saved to chat.name), trimmed and cut to the engine's 16 characters.
+    const name = linkName.trim().slice(0, 16).replace(/[\uD800-\uDBFF]$/, '');
+    this.relay = { link: route.link, identity, self: identity.address.toLowerCase(), fromLanding: !!handover && handover.fromLanding, linkName: name, ready: false, autoJoined: false, limits: null, transport: null };
+    const code = handover && handover.code ? handover.code : linkCode;
+    if (route.link.needsCode && !code) { this.setState({ entry: { screen: 'code' } }); return; }
+    this.openRoom(code);
+  }
+
+  // The code lives only in this call, the transport and r.code: never in storage, a saved chat or a log, and in a link only when Share opts in.
+  openRoom(code) {
+    const r = this.relay, R = window.ChatRoom;
+    r.code = code || ''; // kept only here, for Share's "Include the code"
+    const failed = (e) => this.setState({ entry: { screen: 'failed', reason: 'Could not open this chat: ' + e.message + '.' } });
     this.setState({ entry: { screen: 'loading' } });
-    window.ChatRelay.connectRelay(route.link).then((transport) => {
+    const connecting = R.connectRoom({ ...r.link, code: code || undefined, identity: r.identity });
+    Promise.all([connecting, R.roomLimits(r.link).catch(() => null)]).then(([transport, limits]) => {
+      r.transport = transport; r.limits = limits;
       this.epoch = performance.now() / 1000; // stage time 0 is the session's epoch, as in the demo
-      const session = window.ChatSession.createSession({ seed: 7, epochMs: Date.now(), transport, chatId: null });
+      // A new chat ID, used only if this person starts the chat: once chat.created has folded, its ID wins.
+      const session = window.ChatSession.createSession({ seed: 7, epochMs: Date.now(), transport, chatId: window.ChatEngine.newId() });
       // Before awaiting anything: `lost` is told only to the listeners present when it happens.
       session.listen({
         changed: () => this.onRelayChange(),
         error: (reason) => this.setState({ error: reason }),
-        // Lost before the history arrived (a missing topic, say): the chat never opened, so say why and offer the dashboard.
-        lost: (reason) => this.setState(this.relay.ready ? { lost: reason } : { entry: { screen: 'failed', reason: 'Could not open this chat: ' + reason + '.' } }),
+        // Lost before the history arrived: the chat never opened, so say why and offer the landing page.
+        lost: (reason) => (r.ready ? this.setState({ lost: reason }) : failed(new Error(reason))),
       });
       this.session = session;
-      session.ready.then(() => { this.relay.ready = true; this.showEntry(); });
+      session.ready.then(() => { r.ready = true; this.showEntry(); });
       this.showEntry();
-    }, (e) => this.setState({ entry: { screen: 'failed', reason: 'Could not open this chat: ' + e.message + '.' } }));
+    }, (e) => { connecting.then((t) => t.close(), () => {}); failed(e); });
   }
 
   onRelayChange() {
-    if (!this.model) { if (!this.st().joining) this.showEntry(); return; } // a join in flight calls showEntry itself once its ID is saved
+    if (!this.model) { if (!this.st().joining) this.showEntry(); return; } // a join in flight calls showEntry itself once it has folded
     this.model = this.session.model();
     if (this.stage) this.stage.setModel(this.model);
     this.setState({ rev: (this.st().rev || 0) + 1 });
@@ -1223,31 +1341,50 @@ class Component extends DCLogic {
 
   showEntry() {
     if (this.model) return; // seated: the entry screens are over
-    const E = window.ChatEntry, r = this.relay;
-    const scr = E.entryScreen(this.session.chat.state(), {
-      ready: r.ready, maxSeats: window.ChatGL.MAX_SEATS,
-      savedId: sessionStorage.getItem(E.participantKey(r.address)), savedName: sessionStorage.getItem(E.nameKey(r.address)),
+    const r = this.relay, chat = this.session.chat;
+    const scr = window.ChatEntry.entryScreen(chat.state(), {
+      ready: r.ready, maxSeats: window.ChatGL.MAX_SEATS, self: r.self, fromLanding: r.fromLanding,
+      empty: chat.events().length === 0 && chat.dropped().length === 0,
+      // Only a link's name or the landing page's name joins by itself, and only once: a refusal brings the prompt.
+      savedName: r.autoJoined ? null : r.linkName || (r.fromLanding ? window.ChatIdentity.loadName(localStorage) : null),
     });
     if (scr.screen === 'seated') { this.takeSeat(scr.self); return; }
-    if (scr.screen === 'auto-join' && !r.autoJoined) { r.autoJoined = true; this.joinAs(scr.name); }
+    if (scr.screen === 'auto-join') { r.autoJoined = true; this.entryStep(this.session.join(scr.name, r.self)); }
+    // Once only: if someone else started it meanwhile, the next screen is theirs to join.
+    if (scr.screen === 'auto-start') { r.autoJoined = true; this.entryStep(this.session.startChat(r.link.phrase, r.self, scr.name)); }
     this.setState({ entry: scr });
   }
 
-  joinAs(name) {
-    const E = window.ChatEntry, r = this.relay;
+  // A join or start in flight: resolves to { id } or { error }, then the entry screen is decided again.
+  entryStep(pending) {
     this.setState({ joining: true, entryError: null });
-    this.session.join(name).then((out) => {
-      sessionStorage.removeItem(E.nameKey(r.address));
-      if (out.error === undefined) sessionStorage.setItem(E.participantKey(r.address), out.id);
+    pending.then((out) => {
       this.setState({ joining: false, entryError: out.error === undefined ? null : out.error });
       this.showEntry();
     });
   }
 
   takeSeat(id) {
+    const r = this.relay, R = window.ChatRoom;
     this.session.setSelf(id);
-    sessionStorage.setItem(window.ChatEntry.participantKey(this.relay.address), id);
+    this.share({ includeCode: false, name: '' });
     try { this.startStage(id); } catch (e) { this.setState({ fatal: e.message }); }
+  }
+
+  // The share link and its QR code from the ✎ options: private=1 when it has a code, the code itself only if opted in.
+  share(opts) {
+    const r = this.relay, R = window.ChatRoom;
+    r.shareOpts = { ...r.shareOpts, ...opts };
+    const link = r.shareLink = R.shareLink(location.href.split(/[?#]/)[0], { ...r.link, code: r.code }, { includeCode: r.shareOpts.includeCode, name: r.shareOpts.name.trim() });
+    this.setState({ shareCode: r.shareOpts.includeCode, shareName: r.shareOpts.name, qr: null, copied: false });
+    R.toDataURL(link).then((qr) => { if (r.shareLink === link) this.setState({ qr }); }, () => {});
+  }
+
+  // The chat as a SavedChat: the events folded so far, keyed by room and chat ID. Never the code.
+  savedChat() {
+    const r = this.relay, R = window.ChatRoom, C = window.ChatEngine.chatInfo, state = this.chat();
+    const { phrase, needsCode, server, db } = r.link;
+    return { key: R.savedKey(r.transport.address, C.id(state)), title: C.title(state), phrase, needsCode, server, db, savedAt: Date.now(), self: r.self, events: this.session.chat.events() };
   }
 
   detach() { if (this.stage) { this.stage.dispose(); this.stage = null; } }
@@ -1722,9 +1859,28 @@ class Component extends DCLogic {
   addTopic(setNow) {
     const title = (this.st().topicDraft || '').trim();
     if (!title) { this.setState({ error: 'Type a topic first.' }); return; }
-    if (!this.apply({ type: 'addTopic', title })) return;
+    if (!this.apply(setNow ? this.addAndSet(title) : { type: 'addTopic', title })) return;
     this.setState({ topicDraft: '' });
-    if (setNow) this.apply({ type: 'setTopic', topic: window.ChatEngine.topics.list(this.chat()).at(-1).id }); // a new topic's id is random, so it's only known once added
+  }
+  // The topic typed on the table: an existing title is switched to, a new one is added then set. The same title, or
+  // nothing, just stops editing. Topics are kept, so changing one leaves the old one in the Topics tab.
+  commitTopic() {
+    const s = this.st();
+    if (s.topicEdit === null || s.topicEdit === undefined) return;
+    const title = s.topicEdit.trim();
+    this.setState({ topicEdit: null });
+    const T = window.ChatEngine.topics;
+    const cur = T.current(this.chat());
+    if (!title || (cur !== null && cur.title === title)) return;
+    const same = T.list(this.chat()).find((t) => t.title === title);
+    if (same) { this.apply({ type: 'setTopic', topic: same.id }); return; }
+    this.apply(this.addAndSet(title));
+  }
+  // Adds a topic and makes it current in one dispatch. The id is chosen here: on a relay the chat folds the new topic in
+  // only once it comes back, so it can't be looked up straight after adding.
+  addAndSet(title) {
+    const id = window.ChatEngine.newId();
+    return [{ type: 'addTopic', title, id }, { type: 'setTopic', topic: id }];
   }
   saveTheme(setNow) {
     const f = this.st().form;
@@ -2111,30 +2267,58 @@ class Component extends DCLogic {
     return (anon ? who + ' anonymously' : who) + '…';
   }
 
-  // A relay chat's entry screens, lost banner and join link. All false in the demo.
+  // A room chat's entry screens, lost banner, TTL notice, share link and QR code, Save and Download. All false in the demo.
   relayVals(s) {
     const r = this.relay, e = this.model ? null : s.entry || null;
     const title = e && e.title !== undefined ? e.title : '';
+    const secs = r && r.limits ? r.limits.retentionSecs : 0, ttl = secs ? window.ChatEntry.duration(secs) : '';
     const text = e === null ? '' : {
-      failed: e.reason, loading: 'Connecting…', waiting: 'Waiting for this chat to start…', full: title + ' is full',
-      'auto-join': 'Joining ' + title + '…', prompt: 'You’re joining ' + title,
+      failed: e.reason, loading: 'Opening…', code: 'This room needs its code.', start: 'Start this chat',
+      unstarted: 'Nobody has started this chat yet. If you were given a code, check it: a different code is a different room.',
+      waiting: ttl ? 'Waiting for this chat to start. Messages here last ' + ttl + ', so its start may have expired.' : 'Waiting for this chat to start.',
+      full: title + ' is full', 'auto-join': 'Joining ' + title + '…', 'auto-start': 'Starting…', prompt: 'You’re joining ' + title,
     }[e.screen];
-    const join = () => { const name = (this.st().joinName || '').trim(); if (!name) { this.setState({ entryError: 'Type your name first.' }); return; } this.joinAs(name); };
-    const link = r && this.model ? window.ChatRelay.buildLink(location.href.split(/[?#]/)[0], r.link) : '';
+    const need = (value, what, then) => { const v = (value || '').trim(); if (!v) { this.setState({ entryError: 'Type ' + what + ' first.' }); return; } then(v); };
+    const joinName = s.joinName !== undefined ? s.joinName : r ? window.ChatIdentity.loadName(localStorage) || '' : '';
+    const join = () => need(joinName, 'your name', (name) => this.entryStep(this.session.join(name, r.self)));
+    const startTitle = s.startTitle !== undefined ? s.startTitle : r ? r.link.phrase : '';
+    const start = () => need(startTitle, 'a title', (t) => this.entryStep(this.session.startChat(t, r.self, joinName.trim())));
+    // The typed code leaves the page state as it is used.
+    const openCode = () => need(s.roomCode, 'the code', (code) => { this.setState({ roomCode: '', entryError: null }); this.openRoom(code); });
+    const onEnter = (fn) => (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); fn(); } };
+    const link = r && this.model ? r.shareLink : '';
     return {
-      relayChat: !!r, notRelay: !r,
+      relayChat: !!r, notRelay: !r, recTop: r ? 68 : 16,
       hasEntry: e !== null, entryText: text, entryPrompt: e !== null && e.screen === 'prompt', entryHasLink: e !== null && (e.screen === 'failed' || e.screen === 'full'),
+      entryCode: e !== null && e.screen === 'code', entryStart: e !== null && e.screen === 'start',
       entryHasError: !!s.entryError, entryError: s.entryError || '', joining: !!s.joining,
-      joinName: s.joinName || '', onJoinName: (ev) => this.setState({ joinName: ev.target.value }),
-      onJoinKey: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); join(); } }, joinNow: join,
+      joinName, onJoinName: (ev) => this.setState({ joinName: ev.target.value }), onJoinKey: onEnter(join), joinNow: join,
+      startTitle, onStartTitle: (ev) => this.setState({ startTitle: ev.target.value }), onStartKey: onEnter(start), startNow: start,
+      roomCode: s.roomCode || '', onRoomCode: (ev) => this.setState({ roomCode: ev.target.value }), onCodeKey: onEnter(openCode), codeNow: openCode,
       hasLost: !!s.lost, lost: s.lost ? 'Connection lost: ' + s.lost + '.' : '', reload: () => location.reload(),
       joinLink: link, chatTitle: r && this.model ? window.ChatEngine.chatInfo.title(this.chat()) || '' : '',
-      copyLabel: s.copied ? 'Copied' : 'Copy',
+      ttlNotice: !r || !r.limits ? '' : secs ? 'Messages vanish ' + ttl + ' after they\'re sent. Save to keep a copy.' : 'Messages are kept.',
+      hasQr: !!s.qr && !!link, qr: s.qr || '',
+      copyLabel: s.copied ? 'Copied' : 'Copy', copyMenuLabel: s.copied ? 'Copied' : 'Copy link',
+      canShare: !!link, shareMenu: !!s.shareMenu && !!link, toggleShareMenu: () => this.setState({ shareMenu: !s.shareMenu, copied: false }),
+      shareModal: !!s.shareModal && !!link, openShareQr: () => this.setState({ shareMenu: false, shareModal: true, copied: false }),
+      closeShareModal: () => this.setState({ shareModal: false }),
+      shareKey: (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); this.setState({ shareModal: false }); } },
+      shareHelp: !!s.shareHelp, toggleShareHelp: () => this.setState({ shareHelp: !s.shareHelp }),
+      shareOptsOpen: !!s.shareOptsOpen, toggleShareOpts: () => this.setState({ shareOptsOpen: !s.shareOptsOpen }),
+      canShareCode: !!r && !!r.code, shareCode: !!s.shareCode, codeWarning: r ? window.ChatRoom.CODE_WARNING : '',
+      onShareCode: (ev) => this.share({ includeCode: ev.target.checked }), shareName: s.shareName || '', onShareName: (ev) => this.share({ name: ev.target.value }),
       // Clipboard access can fail outside a secure context; the link stays selected to copy by hand.
       copyLink: () => {
-        document.getElementById('rt-join-link').select();
+        document.getElementById('rt-join-link')?.select(); // in the People tab, when it is open
         if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => this.setState({ copied: true }), () => {});
       },
+      chatSaveLabel: s.saved ? 'Saved' : 'Save',
+      saveChat: () => {
+        r.store = r.store || window.ChatRoom.createSavedChats(indexedDB);
+        r.store.saveChat(this.savedChat()).then(() => this.setState({ saved: true }), (err) => this.setState({ error: 'Could not save: ' + err.message }));
+      },
+      downloadChat: () => window.ChatRoom.downloadChat(this.savedChat(), document),
     };
   }
 
@@ -2162,7 +2346,7 @@ class Component extends DCLogic {
         inputLook: { color: '#ECEAE3', family: UI_SANS, weight: 400, italic: 'normal', strike: 'none', size: '15px' },
         stageW: FULL_W, stageMid: FULL_W / 2, composerW: composerWidth(FULL_W), stageH: STAGE_H, stageCy: STAGE_H / 2, topRight: 16, dragging: false,
         ammo: [], aiming: false, av: { color: '#FFB547', bandDisp: 'none', lineDisp: 'none', seatHlDisp: 'none', msgHlDisp: 'none', label: '' }, hasSlingHint: false, slingHint: '', hintX: 0, hintY: 0, dz: { x: 0, y: 0, d: 0 },
-        hasTopicName: false, topicName: '', topicDot: 'transparent',
+        topicShown: false, topicEditing: false, topicBlank: false, topicEdit: '', topicName: '', topicDot: 'transparent',
         previewing: false, previewName: '', msgDragging: false, tiles: [], shade: { left: '0px', width: '0px', opacity: 0 }, ghost: { x: 0, y: 0, text: '', color: '#ECEAE3' }, hasModal: false, modalConfirm: false, modalPoll: false, mOptions: [],
         recording: false, recText: 'Not minuted', recLabel: 'Start minuting', drawerOpen: false, tabs: [], tabLabel: '',
         tabPeople: false, tabPinned: false, tabTopics: false, tabThemes: false, tabChat: false,
@@ -2464,10 +2648,19 @@ class Component extends DCLogic {
       onTopicDraft: (e) => this.setState({ topicDraft: e.target.value, error: null }),
       onTopicKey: (e) => { if (e.key === 'Enter') { e.preventDefault(); this.addTopic(false); } },
       addTopic: () => this.addTopic(false), addAndSetTopic: () => this.addTopic(true),
-      hasTopicName: cur !== null,
+      topicShown: cur !== null && s.topicEdit === null,
+      topicEditing: cur !== null && s.topicEdit !== null,
+      topicBlank: cur === null && !s.dragging,
+      topicEdit: s.topicEdit ?? '',
+      onTopicEdit: (e) => this.setState({ topicEdit: e.target.value, error: null }),
+      onTopicEditKey: (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); this.commitTopic(); }
+        else if (e.key === 'Escape') { e.preventDefault(); this.setState({ topicEdit: null }); e.target.blur(); }
+      },
+      onTopicEditBlur: () => this.commitTopic(),
       topicName: curTopic === null ? '' : curTopic.title,
       topicDot: curTheme === null ? '#FFB547' : model.themes.find((x) => x.id === curTheme).tableColor,
-      changeTopic: () => this.setState({ drawer: true, tab: 'topics', roomOpen: false, seatsOpen: false }),
+      changeTopic: () => this.setState({ topicEdit: curTopic === null ? '' : curTopic.title, error: null }),
       clearTopic: () => this.apply({ type: 'setTopic', topic: null }),
       creating: form !== null, notCreating: form === null,
       startTheme: () => this.setState({ form: NEW_THEME, error: null }),

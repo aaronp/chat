@@ -5,7 +5,16 @@ import { transportContract } from './contract.mjs';
 
 transportContract('memory', async () => {
   const hub = createMemoryHub();
-  return { connect: () => hub.connect(), settle: async () => {} };
+  return { connect: () => hub.connect({ sender: 'pa' }), settle: async () => {} };
+});
+
+test('subscribers get the sender of a sender-bound connection, else undefined', async () => {
+  const hub = createMemoryHub();
+  const seen = [];
+  hub.connect().subscribe({ onPayload: (p, s) => seen.push([p[0], s]), onReady() {}, onLost() {} });
+  await hub.connect({ sender: 'pa' }).send(Uint8Array.of(1));
+  await hub.connect().send(Uint8Array.of(2));
+  assert.deepEqual(seen, [[1, 'pa'], [2, undefined]]);
 });
 
 test('held payloads arrive only after release, in send order', async () => {

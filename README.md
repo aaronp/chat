@@ -9,7 +9,8 @@ rather than copy wholesale.
 
 ## Contents
 
-- `index.html` — the dashboard: starts and joins relay chats, and links to the WebGL and traditional demos.
+- `index.html` — the landing page: type a room, optionally add a code and your name, get a share link and QR code,
+  and enter the chat; saved chats and server settings sit behind the cog.
 - `webgl/` — the WebGL UI, with its own README. It runs on `engine/`.
 - `engine/` — the chat engine: events in, state out, no browser code. See its README.
 - `Main.dc.html` — the traditional UI's artboard (a Design Component: an `<x-dc>`
@@ -32,15 +33,36 @@ current entry.
 
 ## Running on relay
 
-The chat can run on a relay server (`transport/relay.mjs`; the client is bundled in `vendor/relay-client.js`, rebuilt by
-`make relay-bundle`). Locally, with `relay/` checked out:
+The chat runs in relay rooms (`transport/room.mjs`). The relay client is bundled in `vendor/relay-client.js` and the QR
+code library in `vendor/qrcode.js`. Locally, with the parent relay repo at `..`:
 
-    spacetime start --listen-addr 127.0.0.1:3010 --data-dir "$(mktemp -d)"   # a fresh local SpacetimeDB
-    make relay-setup       # publishes the module to the local server only, auth off
-    make relay-test        # the transport contract, then two browsers meeting over it
+    cd .. && make dev      # the local relay: ws://127.0.0.1:3025, db aaronp-relay
+    make relay-bundle      # rebuilds vendor/relay-client.js from the parent checkout
+    make qr-bundle         # rebuilds vendor/qrcode.js
+    make relay-test        # the transport contract, then two browsers meeting in a room
 
-Start the server on a fresh `--data-dir` each time: the local server slows down a lot as groups and topics pile up, and
-a run against a crowded one can hang. `relay-test` needs a browser and a local port, like `make smoke`.
+Rooms need no setup. The bundles are checked in, so rebuild them only after a client change. `relay-test` needs a
+browser and a local port, like `make smoke`. The relay allows 60 posts a minute across the whole deployment: if a run
+hits "shared topics are busy", wait a minute before running it again.
+
+## Rooms
+
+- **Links.** A room is `webgl/Main.dc.html#room=<phrase>[&code=<code> | &private=1][&name=<name>][&server=…&db=…]`.
+  The phrase lives in the fragment, so a static host never sees it. The landing page makes a phrase for you or takes
+  one you type.
+- **Codes.** A room can have a code. A different code is a different room. By default a link doesn't carry the code:
+  `private=1` only says that one is needed, and the chat page asks for it. The landing page hands the code to the chat
+  page through `sessionStorage`, and the chat page removes it as it reads it. After a reload, the page asks again.
+- **Invites.** The share card's ✎ options can put the code (with a warning: anyone with the link can read and post)
+  and a "Join as" name into the link and its QR code. Both are off by default. Opening such a link joins at once, as
+  that name; the name is for that room only and isn't saved. The chat page then removes `code` and `name` from the
+  address bar. Otherwise the code never goes into `localStorage`, a saved chat, a download or a log.
+- **TTL.** The relay deletes messages after its retention time. The chat shows that time ("Messages vanish 1 hour
+  after they're sent"). A room whose start has expired shows "waiting".
+- **Saving.** Save, in the People tab, keeps a copy of the chat's events on this device (IndexedDB), and the landing
+  page lists it. Download saves the same record as a JSON file.
+- **Identity.** Your key is made once per browser and kept in `localStorage`, so two tabs of one browser are one
+  person. To try two people on one machine, use two browser profiles or a private window.
 
 ## Publishing
 

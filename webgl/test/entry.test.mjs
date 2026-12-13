@@ -4,14 +4,15 @@ import { commands } from '../../engine/index.mjs';
 import { createMemoryHub } from '../../transport/memory.mjs';
 import { createSession } from '../session.mjs';
 import { MAX_SEATS } from '../stage-model.mjs';
-import { entryScreen } from '../entry.mjs';
+import { duration, entryScreen } from '../entry.mjs';
 import '../chatgl.mjs';
 
 const EPOCH = 1_750_000_000_000;
 const counter = (p) => { let n = 0; return () => `${p}${++n}`; };
 const open = (hub, p) => createSession({ seed: 7, epochMs: EPOCH, newId: counter(p), transport: hub.connect(), chatId: null });
+const J = (s, name, id = `0x${name}`) => s.join(name, id);
 const start = (s, title = 'Standup') => s.chat.send(commands.createdChat(s.chat.state(), { author: 'starter', title }, { ...s.chat.ctx, chat: 'room1' }).event);
-const screen = (s, o = {}) => entryScreen(s.chat.state(), { ready: true, savedId: null, savedName: null, maxSeats: MAX_SEATS, ...o });
+const screen = (s, o = {}) => entryScreen(s.chat.state(), { ready: true, self: null, empty: false, fromLanding: false, savedName: null, maxSeats: MAX_SEATS, ...o });
 
 test('loading until ready; waiting when ready with no chat.created; then prompt once it arrives', async () => {
   const hub = createMemoryHub({ held: true });
@@ -23,6 +24,15 @@ test('loading until ready; waiting when ready with no chat.created; then prompt 
   assert.deepEqual(screen(a), { screen: 'prompt', title: 'Standup' });
 });
 
+test('an empty room: starts by itself from the landing page (start screen with no name), unstarted for anyone else', async () => {
+  const a = open(createMemoryHub(), 'a'); await a.ready;
+  assert.deepEqual(screen(a, { empty: true, fromLanding: true }), { screen: 'start' });
+  assert.deepEqual(screen(a, { empty: true, fromLanding: true, savedName: 'Ann' }), { screen: 'auto-start', name: 'Ann' });
+  assert.deepEqual(screen(a, { empty: true, savedName: 'Ann' }), { screen: 'unstarted' });
+  assert.deepEqual(screen(a, { empty: true }), { screen: 'unstarted' });
+  assert.deepEqual(screen(a), { screen: 'waiting' });
+});
+
 test('a new person gets the prompt with the title', async () => {
   const hub = createMemoryHub(); start(open(hub, 'a'));
   assert.deepEqual(screen(open(hub, 'b')), { screen: 'prompt', title: 'Standup' });
@@ -30,34 +40,44 @@ test('a new person gets the prompt with the title', async () => {
 
 test('a returning person with a saved ID is seated with no new event', async () => {
   const hub = createMemoryHub(); const a = open(hub, 'a'); start(a);
-  const { id } = await a.join('Ada');
+  const { id } = await J(a, 'Ada');
   const b = open(hub, 'b');
-  assert.deepEqual(screen(b, { savedId: id }), { screen: 'seated', self: id });
+  assert.deepEqual(screen(b, { self: id }), { screen: 'seated', self: id });
   assert.equal(b.chat.events().length, 2); assert.equal(b.self(), null);
 });
 
 test("a saved ID that isn't in the chat gets the prompt", () => {
   const hub = createMemoryHub(); const a = open(hub, 'a'); start(a);
-  assert.deepEqual(screen(a, { savedId: 'ghost' }), { screen: 'prompt', title: 'Standup' });
+  assert.deepEqual(screen(a, { self: 'ghost' }), { screen: 'prompt', title: 'Standup' });
 });
 
 test('a full table at MAX_SEATS shows full', async () => {
   const hub = createMemoryHub(); const a = open(hub, 'a'); start(a);
-  for (let i = 0; i < MAX_SEATS; i++) await open(hub, `p${i}`).join(`P${i}`);
+  for (let i = 0; i < MAX_SEATS; i++) await J(open(hub, `p${i}`), `P${i}`);
   assert.deepEqual(screen(a), { screen: 'full', title: 'Standup' });
 });
 
 test('a saved name from Start a chat joins without a prompt, unless the table is full', async () => {
   const hub = createMemoryHub(); const a = open(hub, 'a'); start(a);
   assert.deepEqual(screen(a, { savedName: 'Ada' }), { screen: 'auto-join', name: 'Ada', title: 'Standup' });
-  for (let i = 0; i < MAX_SEATS; i++) await open(hub, `p${i}`).join(`P${i}`);
+  for (let i = 0; i < MAX_SEATS; i++) await J(open(hub, `p${i}`), `P${i}`);
   assert.equal(screen(a, { savedName: 'Ada' }).screen, 'full');
 });
 
 test('a taken name: join resolves { error: "there is already someone called Ada" }, self stays null', async () => {
   const hub = createMemoryHub(); const a = open(hub, 'a'); start(a);
-  await a.join('Ada');
+  await J(a, 'Ada');
   const b = open(hub, 'b');
-  assert.deepEqual(await b.join('Ada'), { error: 'there is already someone called Ada' });
+  assert.deepEqual(await J(b, 'Ada', '0xAda2'), { error: 'there is already someone called Ada' });
   assert.equal(b.self(), null);
+});
+
+test('a seated person sees seated even before chat.created', () => {
+  const s = open(createMemoryHub(), 'a');
+  s.chat.send(commands.join(s.chat.state(), { author: '0xada', name: 'Ada' }, { ...s.chat.ctx, chat: 'room1' }).event);
+  assert.deepEqual(screen(s, { self: '0xada', empty: true }), { screen: 'seated', self: '0xada' });
+});
+
+test('duration: retention in the largest unit that divides it', () => {
+  assert.deepEqual([86400, 172800, 3600, 5400, 60, 90, 1].map(duration), ['1 day', '2 days', '1 hour', '90 minutes', '1 minute', '90 seconds', '1 second']);
 });

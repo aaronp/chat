@@ -22,36 +22,33 @@ rather than copy wholesale.
 Serve the folder (e.g. `python3 -m http.server`) and open `Main.dc.html`;
 some browsers block the scripts over file://.
 
-## Demo and relay chat
+## Demo and room chat
 
-With no query, the page runs the single-browser demo with its fake seats, and you can speak as any of
-them. With a join link (`?server=…&db=…&group=…&topic=…`, made by the dashboard at `../index.html`) it
-runs on that relay chat: it connects, replays the chat, and asks your name (or reuses the one Start a
-chat saved, or the seat this tab already has). You act only as yourself, so switching participant and
-"Add someone" are gone; the People tab has the join link instead. Your seat is kept in `sessionStorage`,
-so a reload keeps it and a second tab is a second person. `boot.mjs` loads `../transport/relay.mjs`
-only for a join link. A link with a part missing, or to a topic that doesn't exist, says why and links
-back to the dashboard.
+With no room in the fragment, the page runs the single-browser demo with its fake seats, and you can speak as any of
+them. With a room link (`#room=…`, made by the landing page at `../index.html`), it runs in that relay room. If the
+link says `private=1` and the landing page didn't hand the code over, it asks for the code first. An invite link's
+`code=` and `name=` join at once (the name for this room only), and the page then strips them from the address bar. Then it connects,
+replays the room and decides what to show (`entry.mjs`): Start (only when you came from the landing page and the room
+is empty), "Nobody has started this chat yet", "waiting", full, or a name prompt. You're back in your seat with no
+prompt when the room has a participant with your key's address. You act only as yourself, so switching participant
+and "Add someone" are gone. The People tab has the TTL notice, the share link and its QR code (✎: include the code, join as), Save and Download.
+`boot.mjs` loads `../transport/room.mjs` only for a room link. A broken link, or a room that can't be opened, says why
+and links back to the landing page.
 
 **Safari isn't supported yet.** In Safari 18.6, drawing the first bubble in a relay chat often loses the WebGL
 context (the demo usually survives), and after a few losses Safari turns WebGL off for every page until it is quit
 and reopened. The stage now waits out a lost context and warms its shaders up on the first frame, which made losses
 rarer but didn't end them. Use Chrome or Firefox for now; an HTML chat view is the planned answer.
 
-Known limits of a relay chat:
+Known limits of a room chat:
 
-- **Anyone can act as anyone.** Relay's auth is off, so nothing ties an event's author to its sender.
-- **Seats don't empty.** There is no leaving or presence: closing a tab leaves the seat taken, and
-  rejoining from a new tab takes a new one.
+- **Seats don't empty.** There is no leaving or presence: closing a tab leaves the seat taken. The same browser gets
+  the same seat back, because the seat belongs to its key.
 - **A dropped connection needs a reload.** The page says the connection was lost and offers Reload,
   which replays everything.
-- **Reloading mid-join can leave a ghost seat.** The join may still land, taking a seat and the name
-  with nobody holding its ID.
-- **"Duplicate tab" copies sessionStorage**, so the duplicate acts as the same participant.
-- **Listing a group's chats gets slower with size.** It reads each topic's first event.
-- **Topics keep their full history.** Each joiner replays all of it.
-- **A public link needs a public server.** Testing is local; running on maincloud would mean turning
-  its auth off, which isn't done here.
+- **Messages expire.** After the relay's retention time a room's start may be gone, and a newcomer sees "waiting".
+  Save keeps a copy on the device.
+- **Budgets are shared.** The rate and storage limits cover every room on the deployment.
 
 ## Tests
 

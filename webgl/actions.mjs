@@ -43,6 +43,7 @@ export const ActionSchemas = {
   addTopic: Type.Object({
     type: Type.Literal('addTopic'), at: Schemas.At,
     title: Type.String({ minLength: 1, maxLength: 80, description: 'What the conversation is about; shown at the centre of the table and heading the chat history. Hosts may create one straight from a message, so it can be a sentence.', examples: ['Friday lunch'] }),
+    id: Type.Optional(Type.String({ minLength: 1, description: 'The new topic\'s id, so a caller can set it in the same dispatch (a transport may fold the event in only once it comes back).' })),
   }, { description: 'Add a topic to the room\'s list (ids "t1", "t2"… in creation order). It does not become current until setTopic. A topic is only a name — the look is a separate theme.' }),
   addTheme: Type.Object({ type: Type.Literal('addTheme'), at: Schemas.At, theme: Schemas.ThemeDesign }, { description: 'Add a named theme to the room\'s list (ids "th1", "th2"…). It does not show until setTheme.' }),
   updateTheme: Type.Object({
@@ -307,7 +308,7 @@ const TRANSLATE = {
     roomOf(stage, a.room);
     return [run('updateRoom', { author: host, room: a.room, name: a.name, private: a.private })];
   },
-  addTopic: (a, { host, run }) => [run('addTopic', { author: host, title: a.title })],
+  addTopic: (a, { host, run }) => [run('addTopic', { author: host, title: a.title, id: a.id })],
   setTopic: (a, { host, run }) => [run('setTopic', { author: host, topic: a.topic })],
   addOutcome(a, { stage, state, host, run }) {
     if (a.topic !== null && topics.get(state, a.topic) === null) throw new Error(`no topic "${a.topic}"`);

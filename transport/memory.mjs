@@ -11,26 +11,27 @@ export function createMemoryHub({ held = false } = {}) {
     delivering = true;
     try {
       while (pending.length && limit-- > 0) {
-        const payload = pending.shift();
-        history.push(payload);
-        for (const s of [...subscribers]) if (subscribers.has(s)) s.onPayload(payload);
+        const item = pending.shift();
+        history.push(item);
+        for (const s of [...subscribers]) if (subscribers.has(s)) s.onPayload(item.payload, item.sender);
       }
     } finally { delivering = false; }
   }
 
   return {
     release: (n = Infinity) => drain(n),
-    connect() {
+    connect({ sender } = {}) {
       const mine = new Set();
       return {
+        sender,
         send(payload) {
-          pending.push(payload.slice());
+          pending.push({ payload: payload.slice(), sender });
           if (!held) drain(Infinity);
           return Promise.resolve();
         },
         subscribe({ onPayload, onReady }) {
           const s = { onPayload };
-          for (const payload of history.slice()) onPayload(payload);
+          for (const h of history.slice()) onPayload(h.payload, h.sender);
           subscribers.add(s);
           mine.add(s);
           onReady?.();

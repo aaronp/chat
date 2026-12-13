@@ -69,18 +69,36 @@ export function createSession({ seed, epochMs: rawEpochMs, seats = [], newId = r
 
   function setSelf(id) { self = id; }
 
-  // Resolves once the join has folded in, which on a slow transport is long after the send.
-  function join(name) {
-    const id = newId();
-    const r = commands.join(chat.state(), { author: id, name }, chat.ctx);
-    if (r.error !== undefined) return Promise.resolve({ error: r.error });
+  // Sends an event and resolves once it has folded in (the event) or been refused or failed ({ error }).
+  function sentAndFolded(event) {
     return new Promise((resolve) => {
-      pendingJoins.set(r.event.id, (outcome) => { if (outcome.error === undefined) setSelf(id); resolve(outcome.error === undefined ? { id } : outcome); });
-      send(r.event).catch((err) => { pendingJoins.delete(r.event.id); resolve({ error: err.message }); });
+      pendingJoins.set(event.id, resolve);
+      send(event).catch((err) => { pendingJoins.delete(event.id); resolve({ error: err.message }); });
     });
+  }
+
+  // Resolves once the join has folded in, which on a slow transport is long after the send. The id is the key address.
+  async function join(name, id) {
+    id = id.toLowerCase();
+    const r = commands.join(chat.state(), { author: id, name }, chat.ctx);
+    if (r.error !== undefined) return { error: r.error };
+    const outcome = await sentAndFolded(r.event);
+    if (outcome.error !== undefined) return outcome;
+    setSelf(id);
+    return { id };
+  }
+
+  // chat.created, then (once it has folded, so a refusal stops us) the starter's own join; both authored by id.
+  async function startChat(title, id, name) {
+    id = id.toLowerCase();
+    const r = commands.createdChat(chat.state(), { author: id, title }, chat.ctx);
+    if (r.error !== undefined) return { error: r.error };
+    const created = await sentAndFolded(r.event);
+    if (created.error !== undefined) return created;
+    return join(name, id);
   }
 
   function listen(fns) { listeners.add(fns); return () => listeners.delete(fns); }
 
-  return { self: () => self, setSelf, join, listen, ready: chat.ready, dispatch, model: () => stage, chat, participantIds: () => participants.list(chat.state()).map((p) => p.id) };
+  return { self: () => self, setSelf, join, startChat, listen, ready: chat.ready, dispatch, model: () => stage, chat, participantIds: () => participants.list(chat.state()).map((p) => p.id) };
 }
