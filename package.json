@@ -1,10 +1,14 @@
 {
   "name": "@pritzlaff/chat-cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Create and join relay chats from a terminal",
   "type": "module",
-  "bin": { "chat": "cli/chat.mjs" },
-  "engines": { "node": ">=22" },
+  "bin": {
+    "chat": "cli/chat.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "files": [
     "cli/*.mjs",
     "engine/*.mjs",
