@@ -1,15 +1,217 @@
 #!/usr/bin/env node
-// Entry point for the `chat` command. The interactive client arrives in the next task; for now: usage.
-import { parseArgs } from './args.mjs';
+// Entry point for the `chat` command: the web page's room entry, then a scrolling log with a prompt underneath.
+import { realpathSync } from 'node:fs';
+import { clearLine, createInterface, cursorTo, moveCursor } from 'node:readline';
+import { Writable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
+import { apply, initialState, newId, topics } from '../engine/index.mjs';
+import { connectRoom, privateKeySigner } from '../transport/room.mjs';
+import { setLogLevel } from '../vendor/relay-client.js';
+import { CODE_WARNING, DEFAULT_DB, DEFAULT_SERVER, randomPhrase, shareLink } from '../transport/room-link.mjs';
+import { entryScreen } from '../webgl/entry.mjs';
+import { createSession } from '../webgl/session.mjs';
+import { MAX_SEATS } from '../webgl/stage-model.mjs';
+import { parseArgs, resolveTarget } from './args.mjs';
+import { CONFIG_DIR, loadKey, loadName, saveName } from './identity.mjs';
+import { parseInput } from './input.mjs';
+import { header, renderEvent } from './render.mjs';
 
+const VERSION = '0.1.0';
+const PAGE = 'https://aaronp.github.io/chat/webgl/Main.dc.html';
 const USAGE = `usage:
   chat new [room] [--code <c>] [--name <n>]
   chat join <link|room> [--code <c>] [--name <n>]
   chat say <link|room> <text|-> [--code <c>] [--name <n>]
 options on every command: --server <ws url>  --db <name>  --page <url>`;
+const HELP = `/who            who is here
+/topic <title>  set the topic (/topic alone clears it)
+/link           the share link (--code to include the code, --name <n> to join as n)
+/help           this list
+/quit           leave (or Ctrl-D, Ctrl-C)
+anything else is said to the table; start a line with // to say a leading /`;
+// The page's wording for the entry screens the terminal can't get past.
+const STUCK = {
+  unstarted: () => 'Nobody has started this chat yet. If you were given a code, check it: a different code is a different room.',
+  waiting: () => 'Waiting for this chat to start.',
+  full: (s) => `${s.title} is full`,
+};
+const NEEDS_NAME = 'this chat needs your name (--name)';
 
-const a = parseArgs(process.argv.slice(2));
-if (a.error) { console.error(`chat: ${a.error}\n${USAGE}`); process.exit(2); }
-if (a.cmd === 'help') console.log(USAGE);
-else if (a.cmd === 'version') console.log('0.1.0');
-else { console.error('chat: not wired up yet'); process.exit(1); }
+// The code prompt: readline does the line editing, but its output goes nowhere, so the code is never echoed.
+function askHidden(stdin, stdout, question) {
+  // Raw mode (no terminal echo) is on before the question shows, so nothing typed early is echoed either.
+  const rl = createInterface({ input: stdin, output: new Writable({ write: (_c, _e, cb) => cb() }), terminal: true });
+  stdout.write(question);
+  return new Promise((resolve) => {
+    let answer = null;
+    rl.on('SIGINT', () => rl.close());
+    rl.question('', (a) => { answer = a; rl.close(); });
+    rl.on('close', () => { stdout.write('\n'); resolve(answer); });
+  });
+}
+
+export async function run(argv, { stdin = process.stdin, stdout = process.stdout, stderr = process.stderr, env = process.env, connect = connectRoom, configDir = CONFIG_DIR } = {}) {
+  const a = parseArgs(argv);
+  if (a.error) { stderr.write(`chat: ${a.error}\n${USAGE}\n`); return 2; }
+  if (a.cmd === 'help') { stdout.write(USAGE + '\n'); return 0; }
+  if (a.cmd === 'version') { stdout.write(VERSION + '\n'); return 0; }
+
+  const tty = !!stdin.isTTY && !!stdout.isTTY;
+  const color = !!stdout.isTTY && !env.NO_COLOR;
+  const red = (s) => (color ? `\u001b[31m${s}\u001b[0m` : s);
+  let rl = null, prompting = false;
+  // Prints above the prompt and redraws what was being typed.
+  const log = (line, to = stdout) => {
+    if (prompting) { clearLine(stdout, 0); cursorTo(stdout, 0); }
+    to.write(line + '\n');
+    if (prompting) rl.prompt(true);
+  };
+  const logError = (msg) => log(red(`chat: ${msg}`), stderr);
+  const fail = (msg, code = 1) => { logError(msg); return code; };
+
+  const link = a.target === undefined
+    ? { phrase: randomPhrase(), needsCode: false, code: '', name: '', server: a.server ?? DEFAULT_SERVER, db: a.db ?? DEFAULT_DB }
+    : resolveTarget(a.target, a);
+  if (link.error) return fail(link.error, 2);
+  let code = a.code ?? link.code;
+  const room = { phrase: link.phrase, needsCode: link.needsCode || !!code, server: link.server, db: link.db };
+  // A link's name is for this room only, cut to the engine's 16 characters as the page does. Neither it nor --name is saved.
+  const given = (a.name ?? link.name.slice(0, 16).replace(/[\uD800-\uDBFF]$/, '')).trim();
+  const identity = privateKeySigner(loadKey(configDir));
+  const self = identity.address.toLowerCase();
+  const page = a.page ?? PAGE;
+
+  if (room.needsCode && !code) {
+    if (!tty) return fail('this room needs its code (--code)', 2);
+    code = await askHidden(stdin, stdout, 'This room needs its code. Code: ');
+    if (code === null) return 0;
+    if (!code.trim()) return fail('this room needs its code (--code)', 2);
+  }
+  if (a.cmd === 'new') stdout.write(`Share: ${shareLink(page, { ...room, code })}\n`);
+
+  let transport;
+  try { transport = await connect({ ...room, code: code || undefined, identity }); } catch (e) { return fail(`could not open this chat: ${e.message}`); }
+  // Every send, so `say` can await its own and quitting can wait for what is still going out.
+  const inflight = new Set();
+  const settle = () => Promise.allSettled([...inflight]);
+  const session = createSession({
+    seed: 7, epochMs: Date.now(), chatId: newId(),
+    transport: { ...transport, send(p) { const s = transport.send(p); inflight.add(s); s.then(() => inflight.delete(s), () => inflight.delete(s)); return s; } },
+  });
+  const t0 = performance.now();
+  const at = () => (performance.now() - t0) / 1000;
+  const errors = []; let showErrors = false;
+  let lostReason = null, onLost;
+  const lost = new Promise((resolve) => { onLost = resolve; }).then((r) => { lostReason = `connection lost: ${r}`; return { error: lostReason }; });
+  session.listen({ error: (reason) => { errors.push(reason); if (showErrors) logError(reason); }, lost: (r) => onLost(r) });
+  const done = async (code) => { await settle(); session.chat.close(); rl?.close(); return code; };
+
+  if ((await Promise.race([session.ready.then(() => ({})), lost])).error) return done(fail(lostReason));
+
+  // The page's entry flow (Main.dc.html showEntry/entryStep). The given or saved name joins by itself, once; a refusal
+  // brings the prompt, which a terminal answers and a pipe can't.
+  if (tty) { rl = createInterface({ input: stdin, output: stdout, terminal: true }); rl.on('SIGINT', () => rl.close()); }
+  const ask = (q) => new Promise((resolve) => {
+    const closed = () => resolve(null);
+    rl.once('close', closed);
+    rl.question(q, (ans) => { rl.off('close', closed); resolve(ans); });
+  });
+  let tried = false, lastError = null;
+  for (;;) {
+    const chat = session.chat;
+    const scr = entryScreen(chat.state(), {
+      ready: true, self, maxSeats: MAX_SEATS, fromLanding: a.cmd === 'new',
+      empty: chat.events().length === 0 && chat.dropped().length === 0,
+      savedName: tried ? null : given || loadName(configDir),
+    });
+    if (scr.screen === 'seated') break;
+    let pending, typed = null;
+    if (scr.screen === 'auto-join') { tried = true; pending = session.join(scr.name, self); }
+    else if (scr.screen === 'auto-start') { tried = true; pending = session.startChat(room.phrase, self, scr.name); }
+    else if (scr.screen === 'start' || scr.screen === 'prompt') {
+      if (!tty) return done(fail(lastError ?? NEEDS_NAME));
+      if (lastError) logError(lastError);
+      if (scr.screen === 'prompt') stdout.write(`You’re joining ${scr.title}\n`);
+      typed = await ask('Your name: ');
+      if (typed === null) return done(0);
+      typed = typed.trim();
+      if (!typed) { lastError = null; continue; }
+      pending = scr.screen === 'start' ? session.startChat(room.phrase, self, typed) : session.join(typed, self);
+    } else return done(fail(STUCK[scr.screen](scr)));
+    const out = await Promise.race([pending, lost]);
+    if (lostReason) return done(fail(lostReason));
+    lastError = out.error ?? null;
+    if (lastError === null && typed) saveName(configDir, typed); // only a typed name is kept
+  }
+  session.setSelf(self);
+  const say = (text) => session.dispatch({ type: 'say', seat: self, text, effect: 'auto', target: null, look: null, volume: 0.5 }, at());
+
+  if (a.cmd === 'say') {
+    const lines = a.text === '-' ? (rl ??= createInterface({ input: stdin })) : [a.text];
+    for await (const line of lines) {
+      if (!line.trim()) continue;
+      errors.length = 0;
+      const r = say(line);
+      if (r.error !== undefined) return done(fail(r.error));
+      await settle();
+      if (errors.length) return done(fail(errors[0]));
+      if (lostReason) return done(fail(lostReason));
+    }
+    return done(0);
+  }
+
+  // Seated: the header, what was said before, then each event as it folds in.
+  let state = initialState();
+  stdout.write(header(session.chat.state(), { self }) + '\n');
+  for (const event of session.chat.events()) {
+    const after = apply(state, event);
+    const line = renderEvent(event, state, after, { self, color });
+    if (line !== null) stdout.write(line + '\n');
+    state = after;
+  }
+  session.chat.subscribe((event, before, after) => {
+    const line = renderEvent(event, before, after, { self, color });
+    if (line !== null) log(line);
+  });
+  showErrors = true;
+  rl ??= createInterface({ input: stdin });
+  let exit = 0;
+  lost.then(() => { logError(lostReason); exit = 1; rl.close(); });
+  if (tty) { rl.setPrompt('> '); prompting = true; rl.prompt(); }
+
+  for await (const line of rl) {
+    if (tty) { moveCursor(stdout, 0, -1); clearLine(stdout, 0); } // the line comes back as a message
+    const x = parseInput(line);
+    let r = {};
+    if (x.error === 'empty') { /* nothing */ } else if (x.error !== undefined) r = x;
+    else if (x.say !== undefined) r = say(x.say);
+    else if (x.cmd === 'quit') break;
+    else if (x.cmd === 'help') log(HELP);
+    else if (x.cmd === 'who') log(header(session.chat.state(), { self }));
+    else if (x.cmd === 'link') {
+      if (x.code && !code) r = { error: 'this room has no code' };
+      else {
+        if (x.code) log(CODE_WARNING);
+        log(shareLink(page, { ...room, code }, { includeCode: x.code, name: x.name }));
+      }
+    } else if (x.cmd === 'topic') r = session.dispatch(topicAction(session.chat.state(), x.title), at());
+    if (r.error !== undefined) logError(r.error);
+    if (tty) rl.prompt();
+  }
+  if (prompting) { clearLine(stdout, 0); cursorTo(stdout, 0); prompting = false; } // leave no stray prompt behind
+  return done(exit);
+}
+
+// As the page's commitTopic: an existing title is switched to, a new one added and set in one dispatch; none clears it.
+function topicAction(state, title) {
+  if (title === null) return { type: 'setTopic', topic: null };
+  const same = topics.list(state).find((t) => t.title === title);
+  if (same) return { type: 'setTopic', topic: same.id };
+  const id = newId();
+  return [{ type: 'addTopic', title, id }, { type: 'setTopic', topic: id }];
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  setLogLevel('warn'); // the relay client's connection chatter would land in the log
+  run(process.argv.slice(2)).then((code) => process.stdout.write('', () => process.exit(code)));
+}
