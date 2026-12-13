@@ -511,3 +511,24 @@ test('startChat sends chat.created then joins as the starter', async () => {
   assert.equal(chatInfo.title(s.chat.state()), 'Lunch');
   assert.deepEqual(s.participantIds(), ['0xaaa']); assert.equal(s.self(), '0xaaa');
 });
+
+test('startChat in an already-started room resolves the engine reason and seats no one', async () => {
+  const hub = createMemoryHub();
+  const open = (id) => createSession({ seed: 7, epochMs: EPOCH, transport: hub.connect({ sender: id }), chatId: 'room1' });
+  const a = open('0xaaa'), b = open('0xbbb');
+  await a.startChat('Lunch', '0xaaa', 'Ada');
+  const r = await b.startChat('Dinner', '0xbbb', 'Bo');
+  assert.match(r.error, /already/);
+  assert.equal(b.self(), null); assert.deepEqual(b.participantIds(), ['0xaaa']);
+  assert.equal(chatInfo.title(b.chat.state()), 'Lunch');
+});
+
+test('join and startChat lowercase the id', async () => {
+  const hub = createMemoryHub();
+  const open = (id) => createSession({ seed: 7, epochMs: EPOCH, transport: hub.connect({ sender: id }), chatId: 'room1' });
+  const a = open('0xabc'), b = open('0xdef');
+  assert.deepEqual(await a.startChat('Lunch', '0xABC', 'Ada'), { id: '0xabc' });
+  assert.deepEqual(await b.join('Bo', '0xDEF'), { id: '0xdef' });
+  const j = b.chat.events().filter((e) => e.kind === 'participant.joined');
+  assert.deepEqual(j.map((e) => [e.author, e.data.id]), [['0xabc', '0xabc'], ['0xdef', '0xdef']]);
+});

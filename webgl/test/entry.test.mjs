@@ -69,3 +69,9 @@ test('a taken name: join resolves { error: "there is already someone called Ada"
   assert.deepEqual(await J(b, 'Ada', '0xAda2'), { error: 'there is already someone called Ada' });
   assert.equal(b.self(), null);
 });
+
+test('a seated person sees seated even before chat.created', () => {
+  const s = open(createMemoryHub(), 'a');
+  s.chat.send(commands.join(s.chat.state(), { author: '0xada', name: 'Ada' }, { ...s.chat.ctx, chat: 'room1' }).event);
+  assert.deepEqual(screen(s, { self: '0xada', empty: true }), { screen: 'seated', self: '0xada' });
+});

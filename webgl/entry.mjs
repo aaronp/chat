@@ -7,9 +7,9 @@ export const nameKey = (address) => `chat.name.${address}`;
 
 export function entryScreen(state, { ready, self, empty, fromLanding, savedName, maxSeats }) {
   if (!ready) return { screen: 'loading' };
+  if (self && participants.get(state, self)) return { screen: 'seated', self };
   const title = chatInfo.title(state);
   if (title === null) return { screen: empty ? (fromLanding ? 'start' : 'unstarted') : 'waiting' };
-  if (self && participants.get(state, self)) return { screen: 'seated', self };
   if (participants.list(state).length >= maxSeats) return { screen: 'full', title };
   if (savedName) return { screen: 'auto-join', name: savedName, title };
   return { screen: 'prompt', title };
