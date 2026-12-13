@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Entry point for the `chat` command: the web page's room entry, then a scrolling log with a prompt underneath.
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { clearLine, createInterface, cursorTo, moveCursor } from 'node:readline';
 import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
@@ -15,9 +15,8 @@ import { parseArgs, resolveTarget } from './args.mjs';
 import { CONFIG_DIR, loadKey, loadName, saveName } from './identity.mjs';
 import { parseInput } from './input.mjs';
 import { header, oneLine, renderEvent } from './render.mjs';
-import pkg from '../package.json' with { type: 'json' };
 
-const VERSION = pkg.version;
+const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const PAGE = 'https://aaronp.github.io/chat/webgl/Main.dc.html';
 const USAGE = `usage:
   chat new [room] [--code <c>] [--name <n>]
