@@ -1215,7 +1215,7 @@ class Component extends DCLogic {
   // ── a room chat: its code if needed, connect, then decide what to show from the replayed chat (entry.mjs) until this person has a seat ──
   enterRoom() {
     if (this.relay) return; // the canvas was remounted before the stage existed
-    const route = window.ChatRoute, failed = (reason) => this.setState({ entry: { screen: 'failed', reason } });
+    const route = window.ChatRoute, failed = (reason) => { sessionStorage.removeItem('chat.handover'); this.setState({ entry: { screen: 'failed', reason } }); }; // bail-outs before takeHandover must not leave the code behind
     if (route.kind === 'invalid') { failed('This chat link doesn’t work: ' + route.reason + '.'); return; }
     if (!window.ChatRoom) { failed('The relay client did not load, so this chat cannot open.'); return; }
     const I = window.ChatIdentity, R = window.ChatRoom;
@@ -1235,7 +1235,7 @@ class Component extends DCLogic {
     const failed = (e) => this.setState({ entry: { screen: 'failed', reason: 'Could not open this chat: ' + e.message + '.' } });
     this.setState({ entry: { screen: 'loading' } });
     const connecting = R.connectRoom({ ...r.link, code: code || undefined, identity: r.identity });
-    Promise.all([connecting, R.roomLimits(r.link)]).then(([transport, limits]) => {
+    Promise.all([connecting, R.roomLimits(r.link).catch(() => null)]).then(([transport, limits]) => {
       r.transport = transport; r.limits = limits;
       this.epoch = performance.now() / 1000; // stage time 0 is the session's epoch, as in the demo
       // A new chat ID, used only if this person starts the chat: once chat.created has folded, its ID wins.

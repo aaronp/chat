@@ -45,3 +45,23 @@ test('a phrase with + and a space survives, and empty db/server are invalid', ()
   assert.equal(parseRoomLink('#room=a&db=').kind, 'invalid');
   assert.equal(parseRoomLink('#room=a&server=ws://').kind, 'invalid');
 });
+
+import { prepareLanding } from '../room-link.mjs';
+const F = { phrase: ' amber-fox ', code: '', name: ' Ann ', server: DEFAULT_SERVER, db: DEFAULT_DB };
+test('landing: whitespace code is no code; trimmed; handover carries the room', () => {
+  const r = prepareLanding(PAGE, { ...F, code: '   ' });
+  assert.ok(!r.link.includes('code=1'));
+  assert.equal(r.handover.code, '');
+  assert.equal(r.name, 'Ann');
+  const c = prepareLanding(PAGE, { ...F, code: ' s3 ' });
+  assert.ok(c.link.includes('code=1'));
+  assert.equal(c.handover.code, 's3');
+  assert.equal(c.handover.room, new URL(c.link).hash.slice(1));
+});
+test('landing: empty room or name, or a bad server, is an error with no handover', () => {
+  for (const bad of [{ name: '  ' }, { phrase: ' ' }, { server: 'http://x' }]) {
+    const r = prepareLanding(PAGE, { ...F, ...bad });
+    assert.ok(r.error, JSON.stringify(bad));
+    assert.equal(r.handover, undefined);
+  }
+});

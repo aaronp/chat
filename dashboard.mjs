@@ -1,5 +1,5 @@
 // Landing page wiring: index.html. The code goes to the chat page only through sessionStorage, never a link or storage on disk.
-import { DEFAULT_SERVER, DEFAULT_DB, buildRoomLink, randomPhrase } from './transport/room-link.mjs';
+import { DEFAULT_SERVER, DEFAULT_DB, prepareLanding, randomPhrase } from './transport/room-link.mjs';
 import { createSavedChats, downloadChat } from './store/saved.mjs';
 import { loadName, saveName } from './webgl/identity.mjs';
 
@@ -14,13 +14,12 @@ $('room-gen').onclick = () => { $('room-phrase').value = randomPhrase(); };
 
 $('room').onsubmit = (ev) => {
   ev.preventDefault();
-  const phrase = $('room-phrase').value.trim(), code = $('room-code').value, name = $('room-name').value.trim();
-  if (!phrase) return;
-  saveName(localStorage, name);
-  const link = buildRoomLink(chatPage, { phrase, needsCode: !!code, server: $('room-server').value.trim(), db: $('room-db').value.trim() });
-  // room = the link's fragment without '#', which is what the chat page compares.
-  sessionStorage.setItem('chat.handover', JSON.stringify({ room: new URL(link).hash.slice(1), code, fromLanding: true }));
-  location.href = link;
+  const r = prepareLanding(chatPage, { phrase: $('room-phrase').value, code: $('room-code').value, name: $('room-name').value, server: $('room-server').value, db: $('room-db').value });
+  $('room-error').textContent = r.error ?? '';
+  if (r.error) return;
+  saveName(localStorage, r.name);
+  sessionStorage.setItem('chat.handover', JSON.stringify(r.handover));
+  location.href = r.link;
 };
 
 // An IndexedDB failure shows here and leaves the rest of the page working.

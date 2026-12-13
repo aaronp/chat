@@ -22,7 +22,7 @@ relay-bundle:
 # Bundles the qrcode package's browser build to vendor/qrcode.js (ESM, exports toDataURL). Installs it in a fresh
 # temp dir, so the chat gets no package.json.
 qr-bundle:
-	d=$$(mktemp -d "$${TMPDIR:-/tmp}/qrcode.XXXXXX") && cd $$d && echo 'export { toDataURL } from "qrcode";' > entry.mjs && bun add qrcode && \
+	d=$$(mktemp -d "$${TMPDIR:-/tmp}/qrcode.XXXXXX") && cd $$d && echo 'export { toDataURL } from "qrcode";' > entry.mjs && bun add qrcode@1.5.4 && \
 		bun build entry.mjs --target browser --format esm --minify --outfile $(CURDIR)/vendor/qrcode.js
 
 # Needs the parent's local server (`cd .. && make dev`: ws://127.0.0.1:3025, aaronp-relay), and a browser and a
