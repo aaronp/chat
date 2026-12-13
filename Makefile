@@ -1,6 +1,6 @@
 PORT ?= 8000
 
-.PHONY: dev test smoke relay-bundle qr-bundle relay-test publish
+.PHONY: dev test smoke relay-bundle qr-bundle relay-test publish version bump-major bump-minor bump-patch
 
 dev:
 	@echo "Serving on http://localhost:$(PORT)/ (Ctrl-C to stop)"
@@ -34,3 +34,10 @@ relay-test:
 # Needs `npm login` once.
 publish:
 	npm publish --access public
+
+# The chat CLI's version (package.json); `bump-*` raise it without a git tag, then `make publish`.
+version:
+	@node -p "require('./package.json').version"
+
+bump-major bump-minor bump-patch:
+	@npm version $(@:bump-%=%) --no-git-tag-version
