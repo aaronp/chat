@@ -29,7 +29,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 #stepper button span{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;border:2px solid #332D3B;font-weight:700}
 #stepper button[aria-current=step]{color:#F3EFE9}
 #stepper button[aria-current=step] span{background:#F4A259;border-color:#F4A259;color:#121016}
-@media (max-width:640px){#room{grid-template-columns:1fr;gap:16px}#stepper{display:flex;gap:24px}#stepper>li{height:auto}#stepper>li::before{display:none}}
+@media (max-width:640px){#step-name .row{flex-direction:column;align-items:stretch}#step-name #enter{padding:14px 24px}#room{grid-template-columns:1fr;gap:16px}#stepper{display:flex;gap:24px}#stepper>li{height:auto}#stepper>li::before{display:none}}
 .room-grid{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center}
 .inline{display:flex;gap:12px;align-items:center;white-space:nowrap;margin:0}
 #code-row{grid-column:1}
