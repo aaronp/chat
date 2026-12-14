@@ -14,7 +14,8 @@ let redirecting = false;
 const redirect = import('./view-route.mjs').then((v) => {
   let hasWebGL = false;
   try { hasWebGL = !!document.createElement('canvas').getContext('webgl2'); } catch {}
-  const to = v.chooseView({ search: location.search, hash: location.hash, userAgent: navigator.userAgent, hasWebGL }) === 'html';
+  // Only when the address names this page: on any other path the replace would reload it forever.
+  const to = v.chooseView({ search: location.search, hash: location.hash, userAgent: navigator.userAgent, hasWebGL }) === 'html' && v.htmlUrl(location.href) !== location.href;
   if (to) { redirecting = true; location.replace(v.htmlUrl(location.href)); }
   return { to, v };
 });
