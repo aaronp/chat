@@ -22,7 +22,7 @@ nested breakout rooms included.
 - A minimal interface: message list, composer bar (whose **+** adds a poll, link and so on), breakout banner,
   breadcrumb, and a People sheet.
 - Safari and iPhone users opening a room link get this page automatically. Anyone can force either page.
-- Fix the "both" bubble-expiry setting, which doesn't work today.
+- Bubble expiry becomes a two-way choice, timer or next speaker. "Both" is removed (decided with the user).
 
 ## Non-goals
 - No new chat behaviour. Rules stay in `engine/`, `webgl/session.mjs`, `webgl/actions.mjs` and
@@ -34,7 +34,7 @@ nested breakout rooms included.
   or the message-style wheel and looks. The HTML page sends plain text (`effect: 'auto'`, the default look). Messages
   sent with an effect or look by WebGL users show as their text.
 - The landing page, link format, CLI and WebGL page stay unchanged, apart from the glue moved out of the WebGL page
-  (below), its redirect, the "Disappearing messages" wording and the "both" fix.
+  (below), its redirect, the "Disappearing messages" wording and the two-choice expiry.
 
 ## Anti-goals
 - Breaking or degrading the WebGL page.
@@ -118,16 +118,16 @@ The WebGL page is refactored to use it, with no behaviour change. Its existing t
   page ("Table view", which adds `?view=webgl`) when WebGL works, and the WebGL page gets a matching "List view" link.
 - Links, the landing page and the CLI keep pointing at `webgl/Main.dc.html`. The redirect does the rest.
 
-### Fix: "both" expiry
-The room setting `messages.expiry` has `timer`, `next-speaker` and `both`. With `both`, a bubble should fade on its
-timer or when the next person at that table speaks, whichever comes first (`livesOf`, `stage-model.mjs:133-137`). The
-user reports `both` not working. The cause is not yet known: find it (rule, setting dispatch or UI) before fixing, and
-pin it with a failing test first. This is the first task, since both pages use the rule.
+### Expiry: two choices (decided with the user)
+"Both" (fade on the timer or at the next speaker, whichever comes first) looked broken because it usually behaves like
+"timer". It's removed as a choice: `actions.mjs` and the WebGL settings offer `timer` and `next-speaker`. The engine's
+`messages.expiry` type and the `livesOf` rule keep `both`, so rooms that already recorded it replay the same on every
+client.
 
 ### Tests
 - `room-host.mjs`: unit tests with the in-memory transport, covering each phase, the code prompt, the handover,
   invite stripping and share links. Where they fit, these move from the WebGL tests.
-- HTML page: a browser test on `webgl/test/browser.mjs`, run as `make html-smoke`. One person starts a room, a second
+- HTML page: a browser test on `webgl/test/browser.mjs` against the local relay, run as `make html-smoke`. One person starts a room, a second
   joins by link at 390px, they exchange messages, start a breakout, maximise it, check the breadcrumb, and leave.
   Then a relay variant under `make relay-test`.
 - Redirect: a test of the decision function (`?view=`, a Safari user agent, no WebGL, no room → no redirect).
