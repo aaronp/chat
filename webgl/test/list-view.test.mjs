@@ -1,0 +1,84 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createSession } from '../session.mjs';
+import { livesOf } from '../stage-model.mjs';
+import { listView } from '../list-view.mjs';
+import '../chatgl.mjs';
+
+const world = () => {
+  let n = 0;
+  const s = createSession({ seed: 7, epochMs: 1_750_000_000_000, seats: ['Ada', 'Bo', 'Cam'], newId: () => `x${++n}` });
+  const seat = (name) => s.model().seats.find((x) => x.name === name).id;
+  const say = (who, text) => ({ type: 'say', seat: seat(who), text, effect: 'auto', target: null, look: null, volume: 0.5 });
+  const ok = (a, at) => assert.deepEqual(s.dispatch(a, at), {});
+  const msg = (text) => s.model().messages.find((m) => m.text === text);
+  const view = (level, now, self = null) => listView(s.model(), { level, self, now });
+  const texts = (v) => v.items.map((i) => i.text);
+  return { s, seat, say, ok, msg, view, texts };
+};
+
+test('kept while off, fading after', () => {
+  const { s, say, ok, msg, view, texts } = world();
+  ok({ type: 'record', on: true }, 1); ok(say('Ada', 'a'), 2); ok(say('Ada', 'b'), 3);
+  ok({ type: 'record', on: false }, 4); ok(say('Ada', 'c'), 5);
+  let v = view(null, 60);
+  assert.deepEqual(texts(v), ['a', 'b']);
+  assert.ok(v.items.every((i) => !i.live && i.kept));
+  const lives = livesOf(s.model()), die = (x) => lives.get(msg(x).id).dieAt;
+  const now = Math.max(die('a'), die('b')) + 0.01; // a and b have faded, c has not
+  assert.ok(die('c') > now);
+  v = view(null, now);
+  assert.deepEqual(texts(v), ['a', 'b', 'c']);
+  assert.deepEqual(v.items.map((i) => i.live), [false, false, true]);
+  assert.equal(v.items[2].kept, false);
+});
+
+test('disappearing on: a dead bubble leaves the list', () => {
+  const { s, say, ok, msg, view } = world();
+  ok(say('Ada', 'a'), 1);
+  const die = livesOf(s.model()).get(msg('a').id).dieAt;
+  assert.equal(view(null, die - 0.1).items.length, 1);
+  assert.deepEqual(view(null, die + 0.1).items, []);
+});
+
+test('breakout messages carry the room name, and breakout is set while one runs', () => {
+  const { s, seat, say, ok, view } = world();
+  assert.equal(view(null, 1).breakout, null);
+  ok({ type: 'breakout', level: null, members: [seat('Ada'), seat('Bo')], room: { name: 'Side', private: false } }, 1);
+  ok(say('Ada', 'in side'), 2);
+  const v = view(null, 2.1, seat('Ada'));
+  assert.equal(v.items[0].roomName, 'Side');
+  assert.equal(v.items[0].mine, true);
+  const room = s.model().rooms[0];
+  assert.deepEqual({ ...v.breakout }, { room: room.id, name: 'Side', private: false, members: room.members });
+});
+
+test("a maximised room's members see its level; crumbs are Everyone > name", () => {
+  const { s, seat, say, ok, view, texts } = world();
+  ok({ type: 'breakout', level: null, members: [seat('Ada'), seat('Bo')], room: { name: 'Side', private: false } }, 1);
+  const id = s.model().rooms[0].id;
+  ok({ type: 'maximise', room: id }, 2); ok(say('Ada', 'inside'), 3);
+  assert.deepEqual(texts(view(id, 3.1)), ['inside']);
+  assert.deepEqual(view(id, 3.1).crumbs, [{ name: 'Everyone', room: null }, { name: 'Side', room: id }]);
+  assert.deepEqual(view(null, 3.1).crumbs, [{ name: 'Everyone', room: null }]);
+  assert.deepEqual(view(null, 3.1).items, []);
+});
+
+test('private room messages are never kept', () => {
+  const { s, seat, say, ok, view } = world();
+  ok({ type: 'record', on: true }, 1);
+  ok({ type: 'breakout', level: null, members: [seat('Ada'), seat('Bo')], room: { name: 'Hush', private: true } }, 2);
+  ok(say('Ada', 'secret'), 3);
+  const id = s.model().rooms[0].id;
+  assert.equal(s.model().history.length, 0);
+  assert.deepEqual(view(null, 100).items, []);
+  assert.equal(view(null, 3.1).items[0].kept, false);
+  assert.ok(id);
+});
+
+test('an anonymous message is Someone with no colour', () => {
+  const { s, say, ok, view } = world();
+  ok({ type: 'anon', seat: null, on: true }, 1); ok(say('Ada', 'who'), 2);
+  const i = view(null, 2.1).items[0];
+  assert.equal(i.name, 'Someone'); assert.equal(i.color, null);
+});
