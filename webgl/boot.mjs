@@ -8,11 +8,13 @@ const mount = () => {
   document.head.append(script);
 };
 
-Promise.all([import('../engine/index.mjs'), import('./session.mjs'), import('./chatgl.mjs'), import('../transport/room-link.mjs'), import('./entry.mjs')])
-  .then(async ([engine, session, , links, entry]) => {
+Promise.all([import('../engine/index.mjs'), import('./session.mjs'), import('./chatgl.mjs'), import('../transport/room-link.mjs'), import('./entry.mjs'), import('./room-host.mjs')])
+  .then(async ([engine, session, , links, entry, host]) => {
     globalThis.ChatEngine = engine;
     globalThis.ChatSession = Object.freeze({ createSession: session.createSession });
     globalThis.ChatEntry = entry;
+    // Loaded for every link, not with ChatRoom, so a bad room link's message also comes from the host.
+    globalThis.ChatRoomHost = host.createRoomHost;
     globalThis.ChatRoute = links.parseRoomLink(location.hash);
     if (globalThis.ChatRoute.kind !== 'room') return;
     const [room, identity, saved, qr] = await Promise.all([import('../transport/room.mjs'), import('./identity.mjs'), import('../store/saved.mjs'), import('../vendor/qrcode.js')]);
