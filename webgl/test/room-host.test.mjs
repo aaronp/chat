@@ -19,12 +19,12 @@ const storage = () => {
 };
 
 // One host on `hash`. `transport(hub)` can wrap the hub's transport, e.g. to hold `onReady` or capture `onLost`.
-function host(hash, { hub = createMemoryHub(), local = storage(), session = storage(), transport = (t) => t } = {}) {
-  const loc = { hash: '#' + hash, pathname: '/webgl/Main.dc.html', search: '', href: PAGE + '#' + hash };
+function host(hash, { hub = createMemoryHub(), local = storage(), session = storage(), transport = (t) => t, page = PAGE } = {}) {
+  const loc = { hash: '#' + hash, pathname: new URL(page).pathname, search: '', href: page + '#' + hash };
   const replaced = [], codes = [];
   const h = createRoomHost({
     route: parseRoomLink(loc.hash), storage: { local, session }, location: loc,
-    replaceHash: (x) => { replaced.push(x); loc.hash = '#' + x; loc.href = PAGE + '#' + x; },
+    replaceHash: (x) => { replaced.push(x); loc.hash = '#' + x; loc.href = page + '#' + x; },
     room: {
       connectRoom: async ({ code }) => { codes.push(code); return { ...transport(hub.connect()), address: 'room-addr' }; },
       roomLimits: async () => ({ retentionSecs: 3600 }),
@@ -135,6 +135,13 @@ test('share link has private=1 and no code unless includeCode', async () => {
   assert.match(sh.link, /code=sekrit/); assert.match(sh.link, /name=Bo(&|$)/);
   assert.equal(sh.name, ' Bo ');
   assert.equal(sh.qr, null);
+});
+
+test('a share link made on the HTML page points at the WebGL page (its redirect does the rest)', async () => {
+  const { h } = host('room=red-fox', { page: 'https://chat.example/html/Main.dc.html' });
+  h.open(); await until(h, 'entry');
+  h.start('Ann'); await until(h, 'seated');
+  assert.match(h.state().share.link, /^https:\/\/chat\.example\/webgl\/Main\.dc\.html#/);
 });
 
 test('savedChat never contains the code', async () => {

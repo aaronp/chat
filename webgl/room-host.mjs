@@ -3,6 +3,7 @@
 // from `state()` and calls the methods. Everything the browser owns (storage, the address bar, the relay client) is
 // injected, so tests run it on the in-memory transport.
 import { chatInfo } from '../engine/index.mjs';
+import { webglUrl } from './view-route.mjs';
 
 export function createRoomHost({ route, storage, location, replaceHash, room: R, identity: I, entry, createSession, newChatId, maxSeats }) {
   const listeners = new Set();
@@ -121,10 +122,11 @@ export function createRoomHost({ route, storage, location, replaceHash, room: R,
     step(host.session.startChat(t, me, (name || '').trim()));
   };
 
-  // The share link and its QR code: private=1 when it has a code, the code itself only if opted in.
+  // The share link and its QR code: private=1 when it has a code, the code itself only if opted in. Always the WebGL
+  // page's address, from either page: its redirect sends Safari and iOS on to the HTML one.
   host.setShare = (opts) => {
     shareOpts = { ...shareOpts, ...opts };
-    const url = R.shareLink(location.href.split(/[?#]/)[0], { ...link, code }, { includeCode: shareOpts.includeCode, name: shareOpts.name.trim() });
+    const url = R.shareLink(webglUrl(location.href.split(/[?#]/)[0]), { ...link, code }, { includeCode: shareOpts.includeCode, name: shareOpts.name.trim() });
     set({ share: { link: url, qr: null, includeCode: shareOpts.includeCode, name: shareOpts.name } });
     R.toDataURL(url).then((qr) => { if (st.share.link === url) set({ share: { ...st.share, qr } }); }, () => {});
   };
