@@ -17,18 +17,24 @@ nested breakout rooms included.
   ("Everyone › Planning › Venues").
 - Arrival works as it does today: the code prompt for `private=1`, invite `code=`/`name=`, the landing-page handover,
   and the `entry.mjs` screens (start, auto-start, unstarted, waiting, full, name prompt, seated).
-- Safari and iPhone users get this page automatically. Anyone can force either page.
+- Messages fade as bubbles do on the stage, unless **disappearing messages** is off: then what's said is kept in
+  the list. Turning it back on applies only to messages said from then on.
+- A minimal interface: message list, composer bar (whose **+** adds a poll, link and so on), breakout banner,
+  breadcrumb, and a People sheet.
+- Safari and iPhone users opening a room link get this page automatically. Anyone can force either page.
+- Fix the "both" bubble-expiry setting, which doesn't work today.
 
 ## Non-goals
 - No new chat behaviour. Rules stay in `engine/`, `webgl/session.mjs`, `webgl/actions.mjs` and
   `webgl/stage-model.mjs`. The HTML page dispatches the same actions the WebGL page does.
 - No demo mode. Without `#room=…` the page links to the landing page.
+- No Pinned, Topics, Themes or Chat-history panels in the HTML view. Their actions stay available on the WebGL page.
 - No WebGL-only stage effects as controls: seat dragging (`moveSeat`), holding bubbles (`hold`), throwing things
   (`launch`), emotes, captions, `clear`, themes (`addTheme`/`updateTheme`/`setTheme`), recording (`record`/`recordMsg`),
   or the message-style wheel and looks. The HTML page sends plain text (`effect: 'auto'`, the default look). Messages
   sent with an effect or look by WebGL users show as their text.
 - The landing page, link format, CLI and WebGL page stay unchanged, apart from the glue moved out of the WebGL page
-  (below) and its redirect.
+  (below), its redirect, the "Disappearing messages" wording and the "both" fix.
 
 ## Anti-goals
 - Breaking or degrading the WebGL page.
@@ -75,30 +81,48 @@ The WebGL page is refactored to use it, with no behaviour change. Its existing t
 - **Header:** the breadcrumb when you're inside a maximised table (`levelPath`). Tapping an earlier crumb does what
   the WebGL crumb does: it `leave`s that room. Next to it are the chat title and current topic, and a People button
   (phones) that opens the People panel as a sheet.
-- **Messages:** your current level's messages (`levelView` for your level, filtered by the engine's visibility),
-  oldest first, auto-scrolled. Your own are on the right. Each one shows the author's name and colour (the seat
-  colour), the time, and a chip with the room name when it was said in the running breakout. Polls show their options
-  and counts, with vote and close. Reactions, rating, pin and reply are in a per-message menu (long-press or a ⋯
-  button).
-  - Messages don't fade or expire in the list. The stage's bubble lifetimes are a display effect. Relay retention
-    still deletes old messages, and the TTL notice says so.
+- **Messages** (decided with the user): the list is the stage's messages at your level, so it holds exactly what
+  the WebGL stage shows there (`levelView(model, myLevel).messages`). Each one leaves the list when its bubble dies
+  (`livesOf`), with a short fade. Kept messages (below) stay after that.
+  - Oldest first, auto-scrolled. Your own are on the right. Each one shows the author's name and seat colour, the
+    time, and a chip with the room name when it was said in the running breakout. Polls show options and counts, with
+    vote and close.
+  - Reply, react, rate and pin are in a per-message menu (long-press or ⋯). They follow the existing rules in
+    `actions.mjs`: offered only while the message is live on stage, and any refusal is shown as text.
+- **Disappearing messages** (decided with the user): this is the existing minuting setting (`webgl.minuted`, the
+  `record` action), renamed for people. Disappearing messages **on** = not minuted (the default today). **Off** =
+  minuted. The key and the action keep their names, for existing rooms and the CLI.
+  - The HTML view has a toggle (header ⋯ or the People sheet), and the WebGL page's labels change from
+    "Minuted / Not minuted / Start minuting" to "Disappearing messages off / on" wording.
+  - Messages said while it's off are filed in `stage.history` at send time, as today. The HTML list shows those history
+    entries for your level after their bubbles die, read-only and in order with the live ones. Turning it back on
+    stops filing new messages; already kept ones stay.
+  - Private rooms are never filed, as today, so their messages always disappear.
 - **Breakout banner** (when a breakout runs at your level): name (editable), Public/Private, members, Maximise, and
   End breakout ("Back to everyone" at the main table), as the WebGL `rt-pop` group does.
-- **Composer:** text field plus Send, pinned to the bottom. Topic and outcome commands are reached from a ⋯ menu that
-  covers what the WebGL drawer offers for topics, outcomes and polls.
+- **Composer:** **+**, a text field and Send, pinned to the bottom. **+** opens the composer extras the WebGL
+  composer has that aren't stage effects: a poll (options as in `startPoll`) and attaching a link (`attachLink`).
+  Messages are sent with `effect: 'auto'` and the default look.
 - **People panel:** everyone at your level, with tick boxes. "Start breakout with…" or "Change members" dispatches
   `breakout`, so a list stands in for the canvas marquee. It also holds the TTL notice, share link and QR (✎ include
-  code / join as), Save and Download, and room settings (`settings`, `roomSettings`, `anon`) as the drawer has them.
+  code / join as), Save, Download, and the Disappearing messages toggle.
 - **Arrival screens:** from `room-host` state, one centred card per screen, matching the WebGL wording.
 - **Lost connection:** the same message and Reload.
 
 ### Which page opens
-- `webgl/boot.mjs` checks before it loads the renderer. With `?view=html`, or without `?view=webgl` when the browser
+- `webgl/boot.mjs` checks before it loads the renderer, and only for room links (the no-room demo stays on the WebGL
+  page, which mostly works in Safari). With `?view=html`, or without `?view=webgl` when the browser
   is WebKit Safari or WebGL isn't available, it `location.replace`s to `../html/Main.dc.html`, keeping the query and
   fragment (the code handover in `sessionStorage` survives, since the origin is the same).
 - Phone-width Chrome or Firefox keeps the WebGL page unless `?view=html` is given. The HTML page links to the WebGL
   page ("Table view", which adds `?view=webgl`) when WebGL works, and the WebGL page gets a matching "List view" link.
 - Links, the landing page and the CLI keep pointing at `webgl/Main.dc.html`. The redirect does the rest.
+
+### Fix: "both" expiry
+The room setting `messages.expiry` has `timer`, `next-speaker` and `both`. With `both`, a bubble should fade on its
+timer or when the next person at that table speaks, whichever comes first (`livesOf`, `stage-model.mjs:133-137`). The
+user reports `both` not working. The cause is not yet known: find it (rule, setting dispatch or UI) before fixing, and
+pin it with a failing test first. This is the first task, since both pages use the rule.
 
 ### Tests
 - `room-host.mjs`: unit tests with the in-memory transport, covering each phase, the code prompt, the handover,
@@ -106,7 +130,9 @@ The WebGL page is refactored to use it, with no behaviour change. Its existing t
 - HTML page: a browser test on `webgl/test/browser.mjs`, run as `make html-smoke`. One person starts a room, a second
   joins by link at 390px, they exchange messages, start a breakout, maximise it, check the breadcrumb, and leave.
   Then a relay variant under `make relay-test`.
-- Redirect: a test of the decision function (`?view=`, a Safari user agent, no WebGL).
+- Redirect: a test of the decision function (`?view=`, a Safari user agent, no WebGL, no room → no redirect).
+- Kept messages: a session test where disappearing is turned off, two messages are said, it's turned back on, and a
+  third is said. After all the bubbles die, the HTML list projection holds the first two and not the third.
 
 ## Left to the builder
 - Visual details: colours and type follow the WebGL page's dark palette and `UI_SANS`, and the ⋯ menu layouts.
