@@ -2414,7 +2414,7 @@ class Component extends DCLogic {
       roomOpen: !!s.roomOpen,
       toggleRoom: () => this.setState({ roomOpen: !s.roomOpen, seatsOpen: false, wheel: false }),
       stacking: [['push', 'Push aside'], ['orbit', 'Orbit'], ['replace', 'Replace']].map(([id, label]) => ({ label, pressed: setting('messages.stacking') === id, pick: () => this.apply({ type: 'settings', settings: { stacking: id } }) })),
-      expiry: [['timer', 'Timer'], ['next-speaker', 'Next speaker'], ['both', 'Both']].map(([id, label]) => ({ label, pressed: setting('messages.expiry') === id, pick: () => this.apply({ type: 'settings', settings: { expiry: id } }) })),
+      expiry: [['timer', 'Timer'], ['next-speaker', 'Next speaker']].map(([id, label]) => ({ label, pressed: setting('messages.expiry') === id, pick: () => this.apply({ type: 'settings', settings: { expiry: id } }) })),
       anonAll: this.anonRoom(),
       toggleAnonAll: () => this.apply({ type: 'anon', seat: null, on: !this.anonRoom() }),
       clearStage: () => { if (this.apply({ type: 'clear' })) this.setState({ target: null, roomOpen: false }); },

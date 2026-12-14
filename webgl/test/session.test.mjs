@@ -161,10 +161,15 @@ test('seats given at start-up are already seated: the ring does not slide in', (
 
 test('settings are read through the engine, snapshotted on each message, and the same keys any view would read', () => {
   const { s, say, msg } = world();
-  s.dispatch({ type: 'settings', settings: { ttlScale: 2, expiry: 'both', stacking: 'orbit', replyKeepsAlive: false } }, 0);
+  s.dispatch({ type: 'settings', settings: { ttlScale: 2, expiry: 'next-speaker', stacking: 'orbit', replyKeepsAlive: false } }, 0);
   s.dispatch(say('Ada', 'x'), 1);
-  assert.deepEqual({ ...msg('x').settings }, { stacking: 'orbit', expiry: 'both', ttlScale: 2, replyKeepsAlive: false });
+  assert.deepEqual({ ...msg('x').settings }, { stacking: 'orbit', expiry: 'next-speaker', ttlScale: 2, replyKeepsAlive: false });
   assert.deepEqual(s.chat.events().filter((e) => e.kind === 'setting.set').map((e) => e.data.key).sort(), ['messages.duration', 'messages.expiry', 'messages.replyKeepsAlive', 'messages.stacking']);
+});
+
+test('settings refuses expiry both', () => {
+  const { s } = world();
+  assert.match(s.dispatch({ type: 'settings', settings: { expiry: 'both' } }, 0).error, /expiry/);
 });
 
 test('translate refuses what today\'s reducer refuses, including limits the engine does not have', () => {

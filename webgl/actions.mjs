@@ -31,7 +31,7 @@ Schemas.Look = Type.Nullable(Type.Object({
 }, { description: 'How the words look, layered on top of the delivery effect. null = the effect\'s default look. Applies to text messages and a link\'s comment; polls and emoji-only messages must use null.' }));
 Schemas.Settings = Type.Object({
   stacking: Type.Enum(['push', 'orbit', 'replace'], { description: "What a speaker's still-visible bubbles do when they speak again. push: older bubbles slide sideways and back, shrinking and dimming. orbit: older bubbles rotate around the speaker. replace: the older bubble dissolves as the new one lands.", examples: ['push'] }),
-  expiry: Type.Enum(['timer', 'next-speaker', 'both'], { description: 'When a bubble starts to fade. timer: after a reading time based on its length × ttlScale. next-speaker: as soon as someone else speaks (minimum 1.5 s on screen). both: whichever comes first.', examples: ['timer'] }),
+  expiry: Type.Enum(['timer', 'next-speaker'], { description: 'When a bubble starts to fade. timer: after a reading time based on its length × ttlScale. next-speaker: as soon as someone else speaks (minimum 1.5 s on screen).', examples: ['timer'] }),
   ttlScale: Type.Number({ min: 0.25, max: 4, description: 'Multiplier on reading time for timer expiry. At 1: text 4.5–12 s, emoji 4.5 s, links 18 s, polls 24 s.', examples: [1, 0.5] }),
   replyKeepsAlive: Type.Boolean({ description: 'If true, a bubble stays until at least 2.5 s after the latest reply directed at it, so reply threads never point at an empty spot.', examples: [true] }),
 }, { description: 'Room-wide behaviour. Expiry settings are snapshotted onto each message when it is sent; stacking applies live.' });

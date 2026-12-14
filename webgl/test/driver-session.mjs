@@ -11,6 +11,7 @@ export function createDriver({ seed = 7, epochMs = 0, seats = ['Ada', 'Bo', 'Cam
     model: () => session.model(),
     state: () => session.chat.state(),
     q: { livesOf, levelView, seatLevel, roomTimeline, levelPath, currentTopic: (state) => topics.current(state)?.id ?? null, currentTheme, isAnon, scoreAt },
+    chat: session.chat,
     do: (action, atSeconds) => session.dispatch(action, atSeconds),
   };
 }
