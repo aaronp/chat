@@ -2539,7 +2539,7 @@ class Component extends DCLogic {
       roomPrivate: room.private, roomPublic: !room.private,
       roomPrivacyLabel: room.private ? 'Private' : 'Public',
       roomPrivacyHint: room.private
-        ? 'Private: this room’s chat is never kept in the history. Click to make it public.'
+        ? 'Private: this room’s chat always disappears. Click to make it public.'
         : 'Public: while disappearing messages are off, this room’s chat is kept in the history as its own column. Click to make it private.',
       roomNameValue: s.roomDraft === null ? room.name : s.roomDraft,
       roomMembersLabel: this.roomMembersLabel(s.speaker),
