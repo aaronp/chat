@@ -206,6 +206,20 @@ async function main() {
     if (await C.ev(`!!document.querySelector(${q(PROMPT)})`)) throw new Error('C was asked for a name again');
     step('C reloads: asked for the code, then seated again with no name prompt');
 
+    // The HTML view in the same room: the link with ?view=html (before the #) hands E to html/Main.dc.html.
+    const E = await person('E');
+    await E.go(link.replace('#', '?view=html#'));
+    await E.until('E lands on the HTML page', `location.pathname.endsWith('/html/Main.dc.html')`, 20000);
+    await E.enter('#dc-root #room-code', CODE);
+    await E.enter('#dc-root #join-name', 'Eve');
+    await E.until('E is seated on the HTML page', `!!document.querySelector('#dc-root #msg')`, 30000);
+    const listed = (text) => `[...document.querySelectorAll('#dc-root .msg')].some((li) => li.querySelector('.msg-text')?.textContent === ${q(text)})`;
+    await E.enter('#dc-root #msg', 'from html');
+    await A.bubble('from html'); // promptly: a short message's bubble fades after ~4.5s
+    await A.say('to html');
+    await E.until('E\'s list shows "to html"', listed('to html'), 15000);
+    step('E opens the link with ?view=html and lands on the HTML page; E\'s "from html" shows on A\'s table and A\'s "to html" in E\'s list');
+
     const D = await person('D');
     await D.go(link);
     await D.askedForCode();
