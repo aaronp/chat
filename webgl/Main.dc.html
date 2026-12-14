@@ -788,8 +788,8 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
         <sc-if value="{{tabChat}}" hint-placeholder-val="{{ false }}">
           <sc-if value="{{showRecordPrompt}}" hint-placeholder-val="{{ false }}">
             <div style="display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 16px; background: #17181E; border: 1px dashed #3A3D4A">
-                <p style="margin: 0; font-size: 15px; font-weight: 600">Nothing minuted yet</p>
-                <p style="margin: 0; font-size: 13px; line-height: 19px; color: #A09EA8">Chat here is ephemeral. Turn on minuting to keep what’s said in the chat history, with the topic at the time.</p>
+                <p style="margin: 0; font-size: 15px; font-weight: 600">Nothing kept yet</p>
+                <p style="margin: 0; font-size: 13px; line-height: 19px; color: #A09EA8">Chat here is ephemeral. Turn off disappearing messages to keep what’s said in the chat history, with the topic at the time.</p>
                 <button type="button" class="rt-rec" aria-pressed="{{recording}}" onClick="{{toggleRecord}}" style="align-self: flex-start; height: 40px; padding: 0 14px; display: flex; align-items: center; gap: 8px; border-radius: 20px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 13px; font-weight: 600"><span class="rt-dot" aria-hidden="true" style="width: 9px; height: 9px; border-radius: 50%; background: #FF5A4F"></span>{{recText}}</button>
               </div>
           </sc-if>
@@ -860,7 +860,7 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
               <sc-for list="{{rows}}" as="row" hint-placeholder-count="4">
                 <div style="display: flex; flex-direction: column">
                     <sc-if value="{{row.isGap}}" hint-placeholder-val="{{ false }}">
-                      <p style="margin: 0; padding: 12px 0; text-align: center; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.08em; color: #75737D">— NOT MINUTED —</p>
+                      <p style="margin: 0; padding: 12px 0; text-align: center; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.08em; color: #75737D">— DISAPPEARING —</p>
                     </sc-if>
                     <sc-if value="{{row.isSpacer}}" hint-placeholder-val="{{ false }}">
                       <div style="height: 12px"></div>
@@ -2049,13 +2049,13 @@ class Component extends DCLogic {
     if (target === 'pinned') {
       if (this.isPinned(id)) { this.setState({ error: 'That bubble is already pinned.' }); return; }
       if (onRecord) { if (this.apply({ type: 'pin', msg: id })) this.setState({ drawer: true, tab: 'pinned' }); return; }
-      this.setState({ modal: { kind: 'confirm', act: 'pin', msg: id, title: 'Pin while not minuted?', body: 'This chat isn’t being minuted. Pinning keeps “' + msgTitle(m, 60) + '” in the pinned list (under the topic it was said in) after it fades, where everyone can see it.', ok: 'Pin it' } });
+      this.setState({ modal: { kind: 'confirm', act: 'pin', msg: id, title: 'Pin while messages disappear?', body: 'Disappearing messages are on. Pinning keeps “' + msgTitle(m, 60) + '” in the pinned list (under the topic it was said in) after it fades, where everyone can see it.', ok: 'Pin it' } });
       return;
     }
     if (target === 'chat') {
       if (this.model.history.some((h) => h.id === id)) { this.setState({ error: 'That’s already in the chat history.' }); return; }
       if (onRecord) { if (this.apply({ type: 'recordMsg', msg: id })) this.setState({ drawer: true, tab: 'chat' }); return; }
-      this.setState({ modal: { kind: 'confirm', act: 'chat', msg: id, title: 'Add to the chat history?', body: 'This chat isn’t being minuted. This adds just “' + msgTitle(m, 60) + '” to the chat history, filed at the time it was said. Minuting stays off.', ok: 'Add to chat' } });
+      this.setState({ modal: { kind: 'confirm', act: 'chat', msg: id, title: 'Add to the chat history?', body: 'Disappearing messages are on. This adds just “' + msgTitle(m, 60) + '” to the chat history, filed at the time it was said. Disappearing messages stay on.', ok: 'Add to chat' } });
       return;
     }
     if (target === 'poll') {
@@ -2240,7 +2240,7 @@ class Component extends DCLogic {
         rvPeople: this.model.seats.map((st) => ({ name: st.name, color: st.color, opacity: 1, note: '' })),
         rvSubs: top.map((x) => ({ name: x.name, color: this.roomColor(x.id), open: this.pickColumn(window.ChatGL.levelKey(x.id)) })), rvHasSubs: top.length > 0,
         rvCrumbs: [{ name: 'All columns', go: back }], rvExit: back,
-        rvNoChat: !this.model.history.some((h) => h.room === null), rvNoChatText: 'Nothing said at the main table has been minuted yet.',
+        rvNoChat: !this.model.history.some((h) => h.room === null), rvNoChatText: 'Nothing said at the main table has been kept yet.',
       };
     }
     const room = window.ChatGL.levelRoom(column);
@@ -2260,7 +2260,7 @@ class Component extends DCLogic {
       rvCrumbs: [{ name: 'All columns', go: back }, ...trail.map((p) => ({ name: tl.find((x) => x.id === p).name, go: this.pickColumn(window.ChatGL.levelKey(p)) }))],
       rvExit: back,
       rvNoChat: !this.model.history.some((h) => h.room === room),
-      rvNoChatText: r.private ? 'Private room — its chat is never recorded. Only when it ran and who was in it are kept.' : 'Nothing said in this room was minuted.',
+      rvNoChatText: r.private ? 'Private room — its chat is never recorded. Only when it ran and who was in it are kept.' : 'Nothing said in this room was kept.',
     };
   }
 
@@ -2374,7 +2374,7 @@ class Component extends DCLogic {
         ammo: [], aiming: false, av: { color: '#FFB547', bandDisp: 'none', lineDisp: 'none', seatHlDisp: 'none', msgHlDisp: 'none', label: '' }, hasSlingHint: false, slingHint: '', hintX: 0, hintY: 0, dz: { x: 0, y: 0, d: 0 },
         topicShown: false, topicEditing: false, topicBlank: false, topicEdit: '', topicName: '', topicDot: 'transparent',
         previewing: false, previewName: '', msgDragging: false, tiles: [], shade: { left: '0px', width: '0px', opacity: 0 }, ghost: { x: 0, y: 0, text: '', color: '#ECEAE3' }, hasModal: false, modalConfirm: false, modalPoll: false, mOptions: [],
-        recording: false, recText: 'Not minuted', recLabel: 'Start minuting', drawerOpen: false, tabs: [], tabLabel: '',
+        recording: false, recText: 'Disappearing messages on', recLabel: 'Turn off disappearing messages: what’s said is kept in the chat history', drawerOpen: false, tabs: [], tabLabel: '',
         tabPeople: false, tabPinned: false, tabTopics: false, tabThemes: false, tabChat: false,
         meName: '', meLabel: '', meColor: '#2A2C36', meInitial: '', placeholder: '', draft: '', pollQ: '', attachUrl: '',
         ...this.relayVals(s),
@@ -2540,7 +2540,7 @@ class Component extends DCLogic {
       roomPrivacyLabel: room.private ? 'Private' : 'Public',
       roomPrivacyHint: room.private
         ? 'Private: this room’s chat is never kept in the history. Click to make it public.'
-        : 'Public: while minuted, this room’s chat appears in the chat history as its own column. Click to make it private.',
+        : 'Public: while disappearing messages are off, this room’s chat is kept in the chat history as its own column. Click to make it private.',
       roomNameValue: s.roomDraft === null ? room.name : s.roomDraft,
       roomMembersLabel: this.roomMembersLabel(s.speaker),
       onRoomName: (e) => this.setState({ roomDraft: e.target.value }),
@@ -2649,8 +2649,8 @@ class Component extends DCLogic {
       onDropTopic: (e) => this.dropTopic(e),
       endDrag: () => this.setState({ dragging: null }),
       recording: model.record.on,
-      recText: model.record.on ? 'Minuted' : 'Not minuted',
-      recLabel: model.record.on ? 'Minuted: what’s said is kept in the chat history. Click to stop minuting' : 'Not minuted: click to start keeping a chat history of what’s said',
+      recText: model.record.on ? 'Disappearing messages off' : 'Disappearing messages on',
+      recLabel: model.record.on ? 'Turn on disappearing messages: new messages fade and aren’t kept' : 'Turn off disappearing messages: what’s said is kept in the chat history',
       toggleRecord: () => this.apply({ type: 'record', on: !this.model.record.on }),
       tabs: tabDefs.map(([id, label, count]) => ({ label, count, hasCount: count > 0, selected: s.tab === id, pick: () => this.setState({ tab: id }) })),
       tabLabel: tabName[1],
@@ -2711,7 +2711,7 @@ class Component extends DCLogic {
 
       hasHistory: model.history.length > 0, noHistory: model.history.length === 0,
       showColumns: column === null,
-      // nothing to read and no rooms: just the prompt to start minuting
+      // nothing to read and no rooms: just the prompt to turn off disappearing messages
       showColumnView: column !== null && !(model.rooms.length === 0 && model.history.length === 0),
       showRecordPrompt: model.history.length === 0 && (column === null || model.rooms.length === 0),
       canExit: model.rooms.length > 0, // with no rooms there is only the one column, so nothing to go back to
