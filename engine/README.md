@@ -23,6 +23,7 @@ metadata keys are never unknown, they are stored as given. Command input shapes 
 |---|---|
 | `chat.created` | `{ title }`; the envelope's `chat` becomes the chat's ID |
 | `participant.joined` | `{ id, name }` |
+| `participant.left` | `{ id }` (only they may author it; joining again brings them back, keeping their name) |
 | `room.started` | `{ id, parent, name, private, members }` |
 | `room.membersChanged` | `{ room, members }` |
 | `room.ended` / `room.maximised` / `room.closed` | `{ room }` |

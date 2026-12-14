@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSession } from '../session.mjs';
+import { createMemoryHub } from '../../transport/memory.mjs';
 import { livesOf } from '../stage-model.mjs';
 import { listView } from '../list-view.mjs';
 import '../chatgl.mjs';
@@ -12,7 +13,7 @@ const world = () => {
   const say = (who, text) => ({ type: 'say', seat: seat(who), text, effect: 'auto', target: null, look: null, volume: 0.5 });
   const ok = (a, at) => assert.deepEqual(s.dispatch(a, at), {});
   const msg = (text) => s.model().messages.find((m) => m.text === text);
-  const view = (level, now, self = null) => listView(s.model(), { level, self, now });
+  const view = (level, now, self = null) => { const v = listView(s.model(), { level, self, now }); return { ...v, items: v.items.filter((i) => i.kind !== 'note') }; };
   const texts = (v) => v.items.map((i) => i.text);
   return { s, seat, say, ok, msg, view, texts };
 };
@@ -92,4 +93,20 @@ test("only a peer's http(s) link becomes a link: javascript: and other schemes n
   assert.equal(links.bad, null);
   assert.equal(links.data, null);
   assert.deepEqual(links.good, { url: 'HTTPS://x.test/a', domain: 'x.test', title: 'T' });
+});
+
+test('joins, exits, rejoins and the disappearing switch are notes that never fade', async () => {
+  const hub = createMemoryHub();
+  let n = 0;
+  const peer = () => createSession({ seed: 7, epochMs: Date.now() - 1000, newId: () => `n${++n}`, transport: hub.connect() });
+  const a = peer(), b = peer();
+  const ida = (await a.join('Ada', '0xAda')).id; await b.join('Bo', '0xBo');
+  assert.equal((await b.leaveChat()).error, undefined);
+  await b.join('Bo', '0xBo');
+  assert.deepEqual(a.dispatch({ type: 'record', on: true }, 5), {});
+  assert.deepEqual(a.dispatch({ type: 'record', on: false }, 6), {});
+  const notes = listView(a.model(), { level: null, self: ida, now: 1e6 }).items.filter((i) => i.kind === 'note');
+  assert.deepEqual(notes.map((i) => i.text), ['Ada joined', 'Bo joined', 'Bo left', 'Bo rejoined', 'Ada turned disappearing messages off', 'Ada turned disappearing messages on']);
+  assert.ok(notes.every((i) => i.kept && !i.live));
+  assert.equal(a.model().seats.length, 2, 'rejoining keeps the one seat');
 });

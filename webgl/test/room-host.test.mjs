@@ -89,6 +89,23 @@ test('handOver passes the code to the next page once, as the landing page does',
   for (const v of [...local.values(), ...session.values()]) assert.ok(!v.includes('sekrit'), v);
 });
 
+test('after Exit chat, opening the room again says they rejoined', async () => {
+  const local = storage(), session = storage(), hub = createMemoryHub();
+  local.setItem('chat.name', 'Ann');
+  handover(session, 'room=red-fox', '');
+  const a = host('room=red-fox', { hub, local, session });
+  a.h.open();
+  await until(a.h, 'seated');
+  assert.equal((await a.h.session.leaveChat()).error, undefined);
+  const me = a.h.state().self;
+  assert.equal(a.h.session.chat.state().participants.byId[me].left, true);
+  const b = host('room=red-fox', { hub, local });
+  b.h.open();
+  await until(b.h, 'seated');
+  for (let i = 0; i < 20 && b.h.session.chat.state().participants.byId[me].left; i++) await tick();
+  assert.equal(b.h.session.chat.state().participants.byId[me].left, undefined);
+});
+
 test('invite code and name are stripped from the hash', async () => {
   const hub = createMemoryHub();
   const a = host('room=red-fox', { hub, local: storage() }); a.h.open(); await until(a.h, 'entry');

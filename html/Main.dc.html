@@ -69,6 +69,9 @@ nav.crumbs .sep{color:#5E6070}
 .msg[data-mine="true"] .msg-row{flex-direction:row-reverse}
 .bubble{padding:9px 13px;border-radius:16px;background:#1A1B22;border:1px solid #2A2C36;font-size:16px;line-height:22px;color:#ECEAE3;overflow-wrap:anywhere}
 .msg-text{white-space:pre-wrap}
+.note-line{align-self:center;max-width:90%;text-align:center}
+.note-line .msg-head{display:none}
+.note-line .bubble{background:none;border:0;padding:2px 0;font-size:12px;color:#8A8894}
 .msg[data-mine="true"] .bubble{background:#2A2418;border-color:#4A3A1E}
 .msg[data-live="false"] .bubble{opacity:.72}
 .bubble a{display:block;font-size:14px}
@@ -287,7 +290,7 @@ nav.crumbs .sep{color:#5E6070}
             <p class="note">{{recNote}}</p>
             <button type="button" class="rec" aria-pressed="{{recording}}" title="{{recLabel}}" onClick="{{toggleRecord}}"><span class="dot" aria-hidden="true"></span>{{recText}}</button>
           </section>
-          <a href="../index.html" class="pill" style="align-self: flex-start">Exit chat</a>
+          <a href="../index.html" class="pill" style="align-self: flex-start" onClick="{{exitChat}}">Exit chat</a>
         </aside>
       </sc-if>
     </div>
@@ -539,10 +542,10 @@ class Component extends DCLogic {
       const menuOpen = it.live && s.menu === it.id;
       const act = (a) => () => { if (this.apply(a)) this.setState({ menu: null }); };
       return {
-        cls: 'msg' + (it.live && !it.kept && lives.get(it.id).dieAt - L.FADE <= now ? ' fading' : ''),
+        cls: it.kind === 'note' ? 'note-line' : 'msg' + (it.live && !it.kept && lives.get(it.id).dieAt - L.FADE <= now ? ' fading' : ''),
         mine: it.mine, live: it.live, name: it.name, color: it.color || NO_SEAT_COLOR, time: clock(model.epochMs + it.at * 1000),
         hasRoom: it.roomName !== null && it.room !== level, roomName: it.roomName || '', pinned,
-        text: it.kind === 'poll' ? it.poll.question : it.link && !it.text ? it.link.title : it.text,
+        text: it.kind === 'note' ? it.text + ' · ' + clock(model.epochMs + it.at * 1000) : it.kind === 'poll' ? it.poll.question : it.link && !it.text ? it.link.title : it.text,
         hasLink: !!it.link, url: it.link ? it.link.url : '', domain: it.link ? it.link.domain : '',
         isPoll: it.kind === 'poll', closed, canClose: it.kind === 'poll' && it.live && !closed, closePoll: act({ type: 'closePoll', msg: it.id }),
         options: it.kind === 'poll' ? it.poll.options.map((label, i) => ({ label, count: counts ? counts.counts[i] : 0, canVote: it.live && !closed, readOnly: !it.live || closed, vote: () => this.apply({ type: 'vote', seat: me, msg: it.id, option: i }) })) : [],
@@ -577,6 +580,7 @@ class Component extends DCLogic {
       peopleShown: wide ? !s.sideClosed : !!s.peopleOpen, peopleCls: wide ? 'people side' : 'people sheet',
       openPeople: () => this.setState({ peopleOpen: true, sideClosed: false }), closePeople: () => this.setState(wide ? { sideClosed: true } : { peopleOpen: false }),
       canShare: !!(hs.share && hs.share.link),
+      exitChat: (e) => { e.preventDefault(); const to = e.currentTarget.href; this.host.leave().then(() => location.assign(to)); },
       openShare: () => {
         this.setState({ peopleOpen: true, sideClosed: false });
         setTimeout(() => { const el = document.getElementById('join-link'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); el.select(); } });

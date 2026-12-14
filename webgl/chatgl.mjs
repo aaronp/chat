@@ -10,7 +10,7 @@
 import { check } from '../engine/schema.mjs';
 import { ThemeDesign } from './themes.mjs';
 import {
-  currentTheme, EMOTE_DUR, FADE, FREEZE_S, isAnon, levelKey, levelOfSeat, levelPath, levelRoom, levelView, livesOf,
+  currentTheme, EMOTE_DUR, FADE, noteText, FREEZE_S, isAnon, levelKey, levelOfSeat, levelPath, levelRoom, levelView, livesOf,
   MAX_SEATS, openRooms, own, projectLevel, roomOf, roomTimeline, said, scoreAt, seatLevel, seatOf, stageTime, themeOf,
 } from './stage-model.mjs';
 
@@ -1879,7 +1879,7 @@ void main(){
 
   root.ChatGL = Object.freeze({
     VERSION, FADE, LOOK_FONTS, LOOK_COLORS, MOODS, TABLES, REACTIVE_TABLES, BALL_PALETTES, MAX_SEATS, ZOOM_S,
-    currentTheme, levelKey, levelRoom, levelView, seatLevel, roomTimeline, levelPath, scoreAt, activeHold, seatGeometry, createBallSim, kicksOf, isAnon, said, stageTime, livesOf, own, layout, hitTest, toRoom, seatsIn,
+    currentTheme, noteText, levelKey, levelRoom, levelView, seatLevel, roomTimeline, levelPath, scoreAt, activeHold, seatGeometry, createBallSim, kicksOf, isAnon, said, stageTime, livesOf, own, layout, hitTest, toRoom, seatsIn,
     createStage,
   });
 })(globalThis);

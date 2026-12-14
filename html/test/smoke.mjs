@@ -12,6 +12,7 @@ const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebK
 const q = JSON.stringify;
 const step = (name) => console.log('ok - ' + name);
 // The list item whose text is exactly `text`, as an expression (null when there's none).
+const note = (start) => `[...document.querySelectorAll('#dc-root .note-line')].some((li) => li.querySelector('.msg-text')?.textContent.startsWith(${q(start)}))`;
 const item = (text) => `[...document.querySelectorAll('#dc-root .msg')].find((li) => li.querySelector('.msg-text')?.textContent === ${q(text)}) ?? null`;
 const button = (label) => `[...document.querySelectorAll('#dc-root button')].find((b) => b.textContent.trim() === ${q(label)} || b.getAttribute('aria-label') === ${q(label)})`;
 
@@ -124,6 +125,8 @@ async function main() {
     await sleep(9000); // past a short message's reading time
     await A.until('"kept" is still there, no longer live', `(${item('kept')})?.dataset.live === 'false'`, 10000);
     step('"hi" leaves after its lifetime; with disappearing messages off, "kept" stays after its own');
+    await A.until('the list notes who joined and the switch', `${note('Bo joined')} && ${note('Ada turned disappearing messages off')}`);
+    step('the list notes "Bo joined" and "Ada turned disappearing messages off"');
 
     if (await A.ev(`!!(${item('kept')}).querySelector('[aria-label="Message actions"]')`)) throw new Error('a faded message should have no actions');
     await A.say('react to me');
@@ -159,6 +162,10 @@ async function main() {
     await A.tap('Share');
     await A.until('Share opens the panel at the join link', `document.activeElement?.id === 'join-link' && !!document.querySelector('#dc-root aside.people.side')`);
     step('the wide panel collapses, and Share beside the title opens it at the join link');
+    await B.people();
+    await B.ev(`[...document.querySelectorAll('#dc-root a')].find((a) => a.textContent.trim() === 'Exit chat').click()`);
+    await A.until('Ada sees that Bo left', note('Bo left'), 15000);
+    step('Bo taps Exit chat: Ada\'s list notes "Bo left"');
     checkErrors();
 
     // The room client fails to load (blocked here): the page shows the host's card instead of failing to render.

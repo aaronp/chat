@@ -8,7 +8,7 @@ import { webglUrl } from './view-route.mjs';
 export function createRoomHost({ route, storage, location, replaceHash, room: R, identity: I, entry, createSession, newChatId, maxSeats }) {
   const listeners = new Set();
   const st = { phase: 'loading', entry: null, reason: null, joining: false, entryError: null, error: null, self: null, limits: null, share: null };
-  let link = null, signer = null, me = null, fromLanding = false, linkName = '', ready = false, autoJoined = false, transport = null;
+  let link = null, signer = null, me = null, fromLanding = false, linkName = '', ready = false, autoJoined = false, rejoined = false, transport = null;
   let code = ''; // the code, kept only here (for Share's "Include the code"): never in storage, a saved chat or a log
   let shareOpts = { includeCode: false, name: '' };
   const host = { session: null };
@@ -96,6 +96,9 @@ export function createRoomHost({ route, storage, location, replaceHash, room: R,
 
   function seat(scr) {
     host.session.setSelf(scr.self);
+    // Back after Exit chat: say so, once (the seat, colour and name were kept).
+    const p = host.session.chat.state().participants.byId[scr.self];
+    if (p && p.left && !rejoined) { rejoined = true; host.session.join(p.name, scr.self); }
     Object.assign(st, { self: scr.self, entry: scr, phase: st.phase === 'lost' ? 'lost' : 'seated' });
     host.setShare({ includeCode: false, name: '' });
   }
@@ -136,6 +139,13 @@ export function createRoomHost({ route, storage, location, replaceHash, room: R,
     const state = host.session.chat.state();
     const { phrase, needsCode, server, db } = link;
     return { key: R.savedKey(transport.address, chatInfo.id(state)), title: chatInfo.title(state), phrase, needsCode, server, db, savedAt: Date.now(), self: me, events: host.session.chat.events() };
+  };
+
+  // Exit chat: say this person left, waiting at most `ms` for the relay before the page goes; never fails.
+  host.leave = (ms = 1500) => {
+    const s = host.session;
+    if (!s || !st.self) return Promise.resolve();
+    return Promise.race([s.leaveChat().catch(() => {}), new Promise((r) => setTimeout(r, ms))]);
   };
 
   // Switching page (WebGL → list) in this tab: the next page takes the code once, so it isn't asked again.

@@ -164,7 +164,7 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
 
   <sc-if value="{{relayChat}}" hint-placeholder-val="{{ false }}">
     <div style="position: absolute; left: 16px; top: 16px; z-index: 55; display: flex; gap: 8px">
-      <a href="../index.html" aria-label="Exit chat" title="Exit chat" style="width: 44px; height: 44px; display: grid; place-items: center; box-sizing: border-box; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.56v16.16a1 1 0 0 1-1.24.97L5 20V5.56a2 2 0 0 1 1.52-1.94l4-1A2 2 0 0 1 13 4.56Z"/></svg></a>
+      <a href="../index.html" aria-label="Exit chat" title="Exit chat" onClick="{{exitChat}}" style="width: 44px; height: 44px; display: grid; place-items: center; box-sizing: border-box; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.56v16.16a1 1 0 0 1-1.24.97L5 20V5.56a2 2 0 0 1 1.52-1.94l4-1A2 2 0 0 1 13 4.56Z"/></svg></a>
       <sc-if value="{{canShare}}" hint-placeholder-val="{{ false }}">
         <a href="{{listViewHref}}" title="List view" style="height: 44px; display: grid; place-items: center; box-sizing: border-box; padding: 0 14px; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3; font-size: 14px; text-decoration: none">List view</a>
       </sc-if>
@@ -867,6 +867,9 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
                     </sc-if>
                     <sc-if value="{{row.isSpacer}}" hint-placeholder-val="{{ false }}">
                       <div style="height: 12px"></div>
+                    </sc-if>
+                    <sc-if value="{{row.isNote}}" hint-placeholder-val="{{ false }}">
+                      <p style="margin: 0; padding: 8px 0; text-align: center; font-size: 12px; color: #8A8894">{{row.noteText}} · {{row.time}}</p>
                     </sc-if>
                     <sc-if value="{{row.isHeader}}" hint-placeholder-val="{{ false }}">
                       <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px 14px 8px; border-radius: 16px 16px 0 0; background: {{row.css}}; box-shadow: inset 0 1px 0 rgba(255,255,255,0.08)">
@@ -2126,16 +2129,25 @@ class Component extends DCLogic {
     const room = G.levelRoom(column);
     const sessionOf = (at) => m.recordLog.filter((r) => r.on && r.at <= at).length;
     const kept = m.history.filter((h) => h.room === room && (room !== null || filter === 'all' || (filter === 'none' ? h.topic === null : 'topic:' + h.topic === filter)));
+    // Joins, exits and the disappearing switch are chat-wide notes: the main column shows them in time order, unfiltered.
+    const notes = room === null && filter === 'all' ? m.notes : [];
+    const timeline = [...kept, ...notes.map((n) => ({ note: n, at: n.at }))].sort((a, b) => a.at - b.at);
     const segs = [];
-    for (const h of kept) {
+    for (const h of timeline) {
+      if (h.note) { segs.push({ note: h.note }); continue; }
       const ses = sessionOf(h.at);
-      const last = segs.length ? segs[segs.length - 1] : null;
+      const prev = segs.length ? segs[segs.length - 1] : null;
+      const last = prev && prev.note ? null : prev;
       if (last === null || last.topic !== h.topic || last.theme !== h.theme || last.session !== ses) segs.push({ topic: h.topic, theme: h.theme, session: ses, entries: [h], gapBefore: last !== null && last.session !== ses });
       else last.entries.push(h);
     }
-    const blank = { isGap: false, isSpacer: false, isHeader: false, isFull: false };
+    const blank = { isGap: false, isSpacer: false, isHeader: false, isFull: false, isNote: false };
     const rows = [];
     segs.forEach((sg, si) => {
+      if (sg.note) {
+        rows.push({ ...blank, isNote: true, time: fmtTime(sg.note.at), noteText: G.noteText(m, sg.note) });
+        return;
+      }
       const tp = sg.topic === null ? null : window.ChatEngine.topics.get(this.chat(), sg.topic);
       if (sg.topic !== null && tp === null) throw new Error('bug: this should never happen — history references unknown topic ' + sg.topic);
       const th = sg.theme === null ? null : m.themes.find((x) => x.id === sg.theme);
@@ -2244,6 +2256,7 @@ class Component extends DCLogic {
       copyCliInstall: copyCli('install'), copyCliJoin: copyCli('join'),
       cliInstallLabel: s.cliCopied === 'install' ? 'Copied' : 'Copy', cliJoinLabel: s.cliCopied === 'join' ? 'Copied' : 'Copy',
       relayChat: !!r, notRelay: !r, recTop: r ? 68 : 16,
+      exitChat: (e) => { if (!r) return; e.preventDefault(); const to = e.currentTarget.href; r.leave().then(() => location.assign(to)); },
       hasEntry: e !== null, entryText: text, entryPrompt: e !== null && e.screen === 'prompt', entryHasLink: e !== null && (e.screen === 'failed' || e.screen === 'full'),
       entryCode: e !== null && e.screen === 'code', entryStart: e !== null && e.screen === 'start',
       entryHasError: !!s.entryError, entryError: s.entryError || '', joining: !!s.joining,

@@ -1,5 +1,5 @@
 // The stage at one breakout level as a message list (what the HTML chat page renders). Pure: only reads the model.
-import { levelKey, levelOfRoom, levelPath, levelView, livesOf, openRooms, SEAT_COLORS } from './stage-model.mjs';
+import { levelKey, levelOfRoom, levelPath, levelView, livesOf, noteText, openRooms, SEAT_COLORS } from './stage-model.mjs';
 
 const F = Object.freeze;
 // A peer's message can carry any link.url; only http(s) ever becomes a link (an href), the same rule the composer applies.
@@ -19,7 +19,7 @@ function base(model, level) {
   for (const h of model.history) if (levelOfRoom(model, h.room, open) === key) byId.set(h.id, h);
   const kept = new Set(model.history.map((h) => h.id));
   const roomName = (id) => (id === null || id === undefined ? null : model.rooms.find((r) => r.id === id)?.name ?? null);
-  const items = [...byId.values()].sort((a, b) => a.at - b.at).map((m) => {
+  const items = [...byId.values()].map((m) => {
     const seat = model.seats.find((s) => s.id === m.seat);
     return F({
       id: m.id, seat: m.seat, name: m.anon ? 'Someone' : seat.name, color: m.anon ? null : SEAT_COLORS[seat.index % SEAT_COLORS.length],
@@ -27,6 +27,12 @@ function base(model, level) {
       kept: kept.has(m.id), dieAt: onStage.has(m.id) ? lives.get(m.id).dieAt : -Infinity,
     });
   });
+  // Notes are chat-wide, so every level shows them; they are a record, so they never fade.
+  const notes = model.notes.map((n) => F({
+    id: n.id, seat: n.seat, name: model.seats.find((s) => s.id === n.seat)?.name ?? 'Someone', color: null, at: n.at, text: noteText(model, n), kind: 'note', poll: null, link: null, room: null, roomName: null, kept: true, dieAt: -Infinity,
+  }));
+  items.push(...notes);
+  items.sort((a, b) => a.at - b.at);
   const ar = levelView(model, level).activeRoom;
   const r = ar === null ? null : model.rooms.find((x) => x.id === ar);
   const out = F({

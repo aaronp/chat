@@ -98,7 +98,15 @@ export function createSession({ seed, epochMs: rawEpochMs, seats = [], newId = r
     return join(name, id);
   }
 
+  // Exit chat: says this person left (their seat stays; joining again brings them back). Resolves once it has folded.
+  async function leaveChat() {
+    if (self === null) return { error: 'not in the chat' };
+    const r = commands.leaveChat(chat.state(), { author: self }, chat.ctx);
+    if (r.error !== undefined) return { error: r.error };
+    return sentAndFolded(r.event);
+  }
+
   function listen(fns) { listeners.add(fns); return () => listeners.delete(fns); }
 
-  return { self: () => self, setSelf, join, startChat, listen, ready: chat.ready, dispatch, model: () => stage, chat, participantIds: () => participants.list(chat.state()).map((p) => p.id) };
+  return { self: () => self, setSelf, join, startChat, leaveChat, listen, ready: chat.ready, dispatch, model: () => stage, chat, participantIds: () => participants.list(chat.state()).map((p) => p.id) };
 }

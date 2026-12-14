@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { replay } from '../chat.mjs';
+import { apply, isRejected, replay } from '../chat.mjs';
 import * as participants from '../participants.mjs';
 
 let n = 0;
@@ -43,3 +43,23 @@ for (const id of ['constructor', '__proto__', 'toString']) {
     assert.deepEqual(JSON.parse(JSON.stringify(s)).participants.order, [id]);
   });
 }
+
+const left = (author, id = author) => ({ v: 1, id: 'e' + ++n, chat: 'c', room: null, author, at: 0, kind: 'participant.left', data: { id } });
+
+test('a participant leaves, keeps their name, and joining again brings them back', () => {
+  let s = replay([join('p1', 'Ada'), join('p2', 'Bo'), left('p1')]);
+  assert.equal(participants.get(s, 'p1').left, true);
+  assert.equal(participants.list(s).length, 2);
+  s = apply(s, join('p1', 'Whoever'));
+  assert.deepEqual(participants.get(s, 'p1'), { id: 'p1', name: 'Ada' });
+});
+
+test('only the participant leaves, only while present', () => {
+  const s = replay([join('p1', 'Ada'), join('p2', 'Bo')]);
+  assert.ok(isRejected(apply(s, left('p2', 'p1')), 'e' + n));
+  assert.ok(isRejected(apply(s, left('p9')), 'e' + n));
+  const gone = apply(s, left('p1'));
+  assert.ok(isRejected(apply(gone, left('p1')), 'e' + n));
+  assert.ok(isRejected(apply(gone, { ...join('p1', 'Ada'), author: 'p2' }), 'e' + n), 'nobody else can bring them back');
+  assert.ok(isRejected(apply(s, join('p1', 'Ada')), 'e' + n), 'joining while present is still refused');
+});

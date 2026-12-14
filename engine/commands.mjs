@@ -27,6 +27,7 @@ const aboutMessage = (kind, data) => (state, input, ctx) => build(state, kind, i
 
 export const createdChat = mainTable('chat.created', (i) => ({ title: i.title }));
 export const join = mainTable('participant.joined', (i) => ({ id: i.author, name: i.name }));
+export const leaveChat = mainTable('participant.left', (i) => ({ id: i.author }));
 export const startBreakout = mainTable('room.started', (i, ctx) => ({ id: idOf(i, ctx), parent: i.parent ?? null, name: i.name, private: i.private ?? false, members: i.members }));
 export const changeMembers = mainTable('room.membersChanged', (i) => ({ room: i.room, members: i.members }));
 export const endRoom = mainTable('room.ended', (i) => ({ room: i.room }));
