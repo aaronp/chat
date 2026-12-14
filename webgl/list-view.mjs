@@ -2,6 +2,8 @@
 import { levelKey, levelOfRoom, levelPath, levelView, livesOf, openRooms, SEAT_COLORS } from './stage-model.mjs';
 
 const F = Object.freeze;
+// A peer's message can carry any link.url; only http(s) ever becomes a link (an href), the same rule the composer applies.
+const safeLink = (m) => (m.kind === 'link' && m.link && /^https?:\/\//i.test(m.link.url) ? m.link : null);
 const memo = new WeakMap(); // model → level key → the parts that don't depend on now/self
 
 function base(model, level) {
@@ -21,7 +23,7 @@ function base(model, level) {
     const seat = model.seats.find((s) => s.id === m.seat);
     return F({
       id: m.id, seat: m.seat, name: m.anon ? 'Someone' : seat.name, color: m.anon ? null : SEAT_COLORS[seat.index % SEAT_COLORS.length],
-      at: m.at, text: m.text, kind: m.kind, poll: m.poll ?? null, room: m.room ?? null, roomName: roomName(m.room),
+      at: m.at, text: m.text, kind: m.kind, poll: m.poll ?? null, link: safeLink(m), room: m.room ?? null, roomName: roomName(m.room),
       kept: kept.has(m.id), dieAt: onStage.has(m.id) ? lives.get(m.id).dieAt : -Infinity,
     });
   });

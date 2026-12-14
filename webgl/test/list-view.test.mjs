@@ -82,3 +82,14 @@ test('an anonymous message is Someone with no colour', () => {
   const i = view(null, 2.1).items[0];
   assert.equal(i.name, 'Someone'); assert.equal(i.color, null);
 });
+
+test("only a peer's http(s) link becomes a link: javascript: and other schemes never do", () => {
+  const { s, seat, view } = world();
+  const sent = (id, url) => s.chat.send({ v: 1, id: 'peer-' + id, chat: s.chat.ctx.chat, room: null, author: seat('Bo'), at: 1_750_000_001_000, kind: 'message.sent',
+    data: { id, body: { kind: 'link', text: id, poll: null, link: { url, domain: 'x.test', title: 'T' } }, target: null, meta: null } });
+  sent('bad', 'javascript:alert(1)'); sent('data', 'data:text/html,hi'); sent('good', 'HTTPS://x.test/a');
+  const links = Object.fromEntries(view(null, 1.5).items.map((i) => [i.text, i.link]));
+  assert.equal(links.bad, null);
+  assert.equal(links.data, null);
+  assert.deepEqual(links.good, { url: 'HTTPS://x.test/a', domain: 'x.test', title: 'T' });
+});

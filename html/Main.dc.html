@@ -530,7 +530,6 @@ class Component extends DCLogic {
     this.replyTo = tgt ? tgt.id : null;
 
     const items = lv.items.map((it) => {
-      const body = E.messages.get(state, it.id)?.body;
       const counts = it.kind === 'poll' ? E.polls.counts(state, it.id) : null;
       const closed = it.kind === 'poll' && E.polls.isClosed(state, it.id);
       const pinned = E.pins.isPinned(state, it.id);
@@ -544,8 +543,8 @@ class Component extends DCLogic {
         cls: 'msg' + (it.live && !it.kept && lives.get(it.id).dieAt - L.FADE <= now ? ' fading' : ''),
         mine: it.mine, live: it.live, name: it.name, color: it.color || NO_SEAT_COLOR, time: clock(model.epochMs + it.at * 1000),
         hasRoom: it.roomName !== null && it.room !== level, roomName: it.roomName || '', pinned,
-        text: it.kind === 'poll' ? it.poll.question : it.kind === 'link' && !it.text && body ? body.link.title : it.text,
-        hasLink: it.kind === 'link' && !!body, url: body && body.link ? body.link.url : '', domain: body && body.link ? body.link.domain : '',
+        text: it.kind === 'poll' ? it.poll.question : it.link && !it.text ? it.link.title : it.text,
+        hasLink: !!it.link, url: it.link ? it.link.url : '', domain: it.link ? it.link.domain : '',
         isPoll: it.kind === 'poll', closed, canClose: it.kind === 'poll' && it.live && !closed, closePoll: act({ type: 'closePoll', msg: it.id }),
         options: it.kind === 'poll' ? it.poll.options.map((label, i) => ({ label, count: counts ? counts.counts[i] : 0, canVote: it.live && !closed, readOnly: !it.live || closed, vote: () => this.apply({ type: 'vote', seat: me, msg: it.id, option: i }) })) : [],
         hasReacts: reacts.length > 0, reacts,
