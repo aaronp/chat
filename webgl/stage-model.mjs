@@ -379,8 +379,10 @@ const FOLDS = {
     const seat = F({ id: data.id, index: n, name: participants.get(after, data.id).name, color: SEAT_COLORS[n % SEAT_COLORS.length] });
     // People here from the very start are already seated, so the ring has nothing to slide from.
     const seats = F([...stage.seats, seat]);
-    // People here from the very start (the demo's seats) arrive without a note.
-    const notes = t <= 0 ? stage.notes : note(stage, { id, kind: 'joined', seat: data.id, at: t });
+    // The demo's seats, added at exactly stage time 0, arrive without a note. A relay room's joins replayed from
+    // before this page connected have t < 0 and do get one, so every replica shows the same record.
+    // ponytail: "exactly 0" marks the demo; a real join landing on the epoch to the millisecond would lose its note.
+    const notes = t === 0 ? stage.notes : note(stage, { id, kind: 'joined', seat: data.id, at: t });
     return { ...stage, seats, notes, hiddenSeats: hiddenSeats(seats, after), seatsChange: F({ at: t, prevCount: t <= 0 ? n + 1 : n }) };
   },
   'participant.left'(stage, { id, data }, t) { return { ...stage, notes: note(stage, { id, kind: 'left', seat: data.id, at: t }) }; },
@@ -455,7 +457,7 @@ const FOLDS = {
     if (scope.room !== null) return stage; // WebGL's own settings live on the main table
     if (key === 'webgl.minuted' && typeof value === 'boolean' && stage.record.on !== value) {
       const rec = F({ on: value, at: t });
-      return { ...stage, record: rec, recordLog: F([...stage.recordLog, rec]), notes: note(stage, { id: event.id, kind: 'record', on: value, seat: event.author, at: t }) };
+      return { ...stage, record: rec, recordLog: F([...stage.recordLog, rec]), notes: note(stage, { id: event.id, kind: 'record', on: value, seat: isAnon(after, event.author) ? null : event.author, at: t }) }; // anonymous: "Someone"
     }
     if (key === 'webgl.theme' && currentTheme(stage) !== value && (value === null || stage.themes.some((x) => x.id === value))) {
       return { ...stage, themeLog: F([...stage.themeLog, F({ theme: value, at: t })]) };

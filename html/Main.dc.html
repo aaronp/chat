@@ -342,7 +342,7 @@ nav.crumbs .sep{color:#5E6070}
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":760}}'>
 const REACTS = ['🔥', '😂', '👍', '😮', '❤️'];
 const POLL_MAX_OPTIONS = 12; // the engine's poll limit
-const WIDE = '(min-width: 600px)'; // from here People sits beside the list instead of covering it
+const WIDE = '(min-width: 600px)'; // from here People sits beside the list instead of covering it; the inverse of NARROW in webgl/view-route.mjs
 const STICK_PX = 40; // within this of the bottom, the list keeps following new messages
 const NO_SEAT_COLOR = '#9A9AA8';
 /** Pure. What has been typed (trailing blanks dropped) plus one empty "next option" field, until the limit. */
@@ -580,7 +580,7 @@ class Component extends DCLogic {
       peopleShown: wide ? !s.sideClosed : !!s.peopleOpen, peopleCls: wide ? 'people side' : 'people sheet',
       openPeople: () => this.setState({ peopleOpen: true, sideClosed: false }), closePeople: () => this.setState(wide ? { sideClosed: true } : { peopleOpen: false }),
       canShare: !!(hs.share && hs.share.link),
-      exitChat: (e) => { e.preventDefault(); const to = e.currentTarget.href; this.host.leave().then(() => location.assign(to)); },
+      exitChat: (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return; e.preventDefault(); const to = e.currentTarget.href; this.host.leave().then(() => location.assign(to)); },
       openShare: () => {
         this.setState({ peopleOpen: true, sideClosed: false });
         setTimeout(() => { const el = document.getElementById('join-link'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); el.select(); } });

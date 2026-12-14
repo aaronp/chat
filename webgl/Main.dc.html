@@ -2256,7 +2256,7 @@ class Component extends DCLogic {
       copyCliInstall: copyCli('install'), copyCliJoin: copyCli('join'),
       cliInstallLabel: s.cliCopied === 'install' ? 'Copied' : 'Copy', cliJoinLabel: s.cliCopied === 'join' ? 'Copied' : 'Copy',
       relayChat: !!r, notRelay: !r, recTop: r ? 68 : 16,
-      exitChat: (e) => { if (!r) return; e.preventDefault(); const to = e.currentTarget.href; r.leave().then(() => location.assign(to)); },
+      exitChat: (e) => { if (!r || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return; e.preventDefault(); const to = e.currentTarget.href; r.leave().then(() => location.assign(to)); },
       hasEntry: e !== null, entryText: text, entryPrompt: e !== null && e.screen === 'prompt', entryHasLink: e !== null && (e.screen === 'failed' || e.screen === 'full'),
       entryCode: e !== null && e.screen === 'code', entryStart: e !== null && e.screen === 'start',
       entryHasError: !!s.entryError, entryError: s.entryError || '', joining: !!s.joining,

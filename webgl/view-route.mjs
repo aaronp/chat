@@ -9,7 +9,7 @@ export function webglWorks(userAgent, hasWebGL) {
   return hasWebGL && !IOS.test(userAgent) && !(SAFARI.test(userAgent) && !OTHER.test(userAgent));
 }
 
-export const NARROW = '(max-width: 599.98px)';
+export const NARROW = '(max-width: 599.98px)'; // the inverse of WIDE in html/Main.dc.html
 
 export function chooseView({ search = '', hash = '', userAgent = '', hasWebGL = true, narrow = false }) {
   if (!/(^#|&)room=/.test(hash)) return 'webgl';

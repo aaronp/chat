@@ -39,14 +39,17 @@ and links back to the landing page.
 
 **Safari gets the HTML view.** In Safari 18.6, drawing the first bubble in a relay chat often loses the WebGL
 context (the demo usually survives), and after a few losses Safari turns WebGL off for every page until it is quit
-and reopened. So a room link opened in Safari, on any iPhone or iPad browser, or without WebGL goes to
+and reopened. So a room link opened in Safari, on any iPhone or iPad browser, without WebGL, or in a window narrower
+than 600px (resizing a room page down counts too, one way: widening again stays on the list) goes to
 `../html/Main.dc.html`, the same chat as a message list (`view-route.mjs`; `?view=webgl` keeps this page, `?view=html`
 forces the list). The HTML view links back here ("Table view") where WebGL works, and this page links there ("List view").
 
 Known limits of a room chat:
 
-- **Seats don't empty.** There is no leaving or presence: closing a tab leaves the seat taken. The same browser gets
-  the same seat back, because the seat belongs to its key.
+- **Seats don't empty.** Exit chat records that you left (`participant.left`; both pages and the CLI show "left"), but
+  the seat, colour and name stay, and opening the room again shows "rejoined". Closing a tab records nothing. The same
+  browser gets the same seat back, because the seat belongs to its key. Joins, exits and the disappearing-messages
+  switch show as notes in the list and in Chat history; they never fade.
 - **A dropped connection needs a reload.** The page says the connection was lost and offers Reload,
   which replays everything.
 - **Messages expire.** After the relay's retention time a room's start may be gone, and a newcomer sees "waiting".

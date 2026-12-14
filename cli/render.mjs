@@ -29,7 +29,8 @@ export function renderEvent(event, before, after, { self, color = false } = {}) 
   if (after === before || after.log.rejected !== before.log.rejected) return null;
   const d = event.data; const dim = (s) => paint(color, 2, s);
   switch (event.kind) {
-    case 'participant.joined': return dim(`* ${oneLine(nameOf(after, d.id))} joined`);
+    case 'participant.joined': return dim(`* ${oneLine(nameOf(after, d.id))} ${participants.get(before, d.id) ? 'rejoined' : 'joined'}`);
+    case 'participant.left': return dim(`* ${oneLine(nameOf(after, d.id))} left`);
     case 'message.sent': {
       if (!visibility.canSee(after, self, d.id)) return null; // said in a breakout this viewer isn't in
       const sent = messages.get(after, d.id);
@@ -52,6 +53,6 @@ export function renderEvent(event, before, after, { self, color = false } = {}) 
 }
 
 export function header(state, { self } = {}) {
-  const people = participants.list(state).map((p) => oneLine(p.name) + (p.id === self ? ' (you)' : ''));
+  const people = participants.list(state).filter((p) => !p.left).map((p) => oneLine(p.name) + (p.id === self ? ' (you)' : ''));
   return `— ${oneLine(chatInfo.title(state) ?? 'chat')} · ${people.length} here: ${people.join(', ')}`;
 }

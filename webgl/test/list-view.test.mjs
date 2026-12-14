@@ -110,3 +110,24 @@ test('joins, exits, rejoins and the disappearing switch are notes that never fad
   assert.ok(notes.every((i) => i.kept && !i.live));
   assert.equal(a.model().seats.length, 2, 'rejoining keeps the one seat');
 });
+
+test('someone who opens the room later sees the same notes, joins included', async () => {
+  const hub = createMemoryHub();
+  let n = 0;
+  const peer = (epochMs) => createSession({ seed: 7, epochMs, newId: () => `l${++n}`, transport: hub.connect() });
+  const a = peer(Date.now() - 1000), b = peer(Date.now() - 1000);
+  const ida = (await a.join('Ada', '0xAda')).id; await b.join('Bo', '0xBo');
+  await b.leaveChat();
+  const late = peer(Date.now() + 60_000); // its epoch is after every event, as when the room page connects later
+  const texts = (s, self) => listView(s.model(), { level: null, self, now: 1e9 }).items.filter((i) => i.kind === 'note').map((i) => i.text);
+  assert.deepEqual(texts(late, null), ['Ada joined', 'Bo joined', 'Bo left']);
+  assert.deepEqual(texts(late, null), texts(a, ida));
+});
+
+test('in an anonymous room, the disappearing switch says Someone turned it', () => {
+  const { s, ok } = world();
+  ok({ type: 'anon', seat: null, on: true }, 1);
+  ok({ type: 'record', on: true }, 2);
+  const notes = listView(s.model(), { level: null, self: null, now: 10 }).items.filter((i) => i.kind === 'note');
+  assert.deepEqual(notes.map((i) => i.text), ['Someone turned disappearing messages off']);
+});
