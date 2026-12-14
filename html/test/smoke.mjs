@@ -5,7 +5,7 @@
 // (`cd .. && make dev`: ws://127.0.0.1:3025, aaronp-relay), a browser and a local port: `make html-smoke`.
 // Harness and settings: ../../webgl/test/browser.mjs.
 import { randomPhrase } from '../../transport/room-link.mjs';
-import { checkErrors, cleanup, die, sleep, start } from '../../webgl/test/browser.mjs';
+import { checkErrors, cleanup, die, expectErrors, sleep, start } from '../../webgl/test/browser.mjs';
 
 const SERVER = 'ws://127.0.0.1:3025', DB = 'aaronp-relay', W = 390, H = 760;
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
@@ -154,8 +154,17 @@ async function main() {
       return !!a && !!l && a.getBoundingClientRect().left >= l.getBoundingClientRect().right - 1 && !(${button('People')}); })()`);
     await A.shot('html-Ada-wide');
     step('wider than 600px, People is a panel beside the list');
-    console.log('screenshots: ' + shots);
     checkErrors();
+
+    // The room client fails to load (blocked here): the page shows the host's card instead of failing to render.
+    expectErrors();
+    const C = await person('Cy');
+    await C.send('Network.enable');
+    await C.send('Network.setBlockedURLs', { urls: ['*transport/room.mjs'] });
+    await C.go(link);
+    await C.until('the "did not load" card shows', `document.querySelector('#dc-root')?.textContent.includes('The relay client did not load')`, 15000);
+    step('with the relay client blocked, a room link shows "The relay client did not load…"');
+    console.log('screenshots: ' + shots);
     console.log('PASS');
   }
 }

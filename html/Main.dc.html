@@ -452,14 +452,8 @@ class Component extends DCLogic {
     const e = !r ? (window.ChatRoute && window.ChatRoute.kind === 'none' ? { screen: 'none' } : null) : hs.phase === 'failed' ? { screen: 'failed', reason: hs.reason } : hs.entry || { screen: hs.phase };
     const title = e && e.title !== undefined ? e.title : '';
     const secs = hs && hs.limits ? hs.limits.retentionSecs : 0, ttl = secs ? window.ChatEntry.duration(secs) : '';
-    const text = e === null ? '' : {
-      none: 'This page opens a chat from its link. Make one on the dashboard.',
-      failed: e.reason, loading: 'Opening…', code: 'This room needs its code.', start: 'Start this chat',
-      unstarted: 'Nobody has started this chat yet. If you were given a code, check it: a different code is a different room.',
-      waiting: ttl ? 'Waiting for this chat to start. Messages here last ' + ttl + ', so its start may have expired.' : 'Waiting for this chat to start.',
-      full: title + ' is full', 'auto-join': 'Joining ' + title + '…', 'auto-start': 'Starting…', prompt: 'You’re joining ' + title,
-    }[e.screen];
-    const joinName = s.joinName !== undefined ? s.joinName : r ? window.ChatIdentity.loadName(localStorage) || '' : '';
+    const text = e === null ? '' : window.ChatEntry.entryText(e.screen, { title, ttl, reason: e.reason });
+    const joinName = s.joinName !== undefined ? s.joinName : r && window.ChatIdentity ? window.ChatIdentity.loadName(localStorage) || '' : '';
     const startTitle = s.startTitle !== undefined ? s.startTitle : r ? window.ChatRoute.link.phrase : '';
     const join = () => r.join(joinName);
     const start = () => r.start(joinName, startTitle);

@@ -17,3 +17,14 @@ export function entryScreen(state, { ready, self, empty, fromLanding, savedName,
   if (savedName) return { screen: 'auto-join', name: savedName, title };
   return { screen: 'prompt', title };
 }
+
+/** What an entry screen says, in the same words on both pages. `ttl` is a duration() or '' when unknown. */
+export function entryText(screen, { title = '', ttl = '', reason = '' } = {}) {
+  return {
+    none: 'This page opens a chat from its link. Make one on the dashboard.',
+    failed: reason, loading: 'Opening…', code: 'This room needs its code.', start: 'Start this chat',
+    unstarted: 'Nobody has started this chat yet. If you were given a code, check it: a different code is a different room.',
+    waiting: ttl ? 'Waiting for this chat to start. Messages here last ' + ttl + ', so its start may have expired.' : 'Waiting for this chat to start.',
+    full: title + ' is full', 'auto-join': 'Joining ' + title + '…', 'auto-start': 'Starting…', prompt: 'You’re joining ' + title,
+  }[screen] ?? '';
+}

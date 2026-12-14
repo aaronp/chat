@@ -142,3 +142,16 @@ export function createRoomHost({ route, storage, location, replaceHash, room: R,
 
   return host;
 }
+
+/** The browser's room glue for `room` and `identity` above, loaded only for a room link (the relay client is large). */
+export async function loadRoom() {
+  const [room, links, identity, saved, qr] = await Promise.all([import('../transport/room.mjs'), import('../transport/room-link.mjs'), import('./identity.mjs'), import('../store/saved.mjs'), import('../vendor/qrcode.js')]);
+  return {
+    identity,
+    room: Object.freeze({
+      connectRoom: room.connectRoom, roomLimits: room.roomLimits, shareLink: links.shareLink, stripInvite: links.stripInvite, CODE_WARNING: links.CODE_WARNING,
+      privateKeySigner: room.privateKeySigner, generatePrivateKey: room.generatePrivateKey,
+      createSavedChats: saved.createSavedChats, downloadChat: saved.downloadChat, savedKey: saved.savedKey, toDataURL: qr.toDataURL,
+    }),
+  };
+}
