@@ -14,6 +14,8 @@ rather than copy wholesale.
   inline `style="…"` attributes and the `<helmet><style>` block.
 - `chatgl.mjs` — the renderer; `boot.mjs` loads it with `session.mjs`, `stage-model.mjs`,
   `actions.mjs`, `themes.mjs` and `../engine/`
+- `room-host.mjs` (a room chat's lifecycle), `list-view.mjs` (the stage at one level as a message list) and
+  `view-route.mjs` (which page a room link opens) — shared with the HTML view in `../html/`
 - `support.js`, `vendor/react*.js` — the runtime that renders the
   component in a browser; not part of the design.
 
@@ -35,10 +37,11 @@ and "Add someone" are gone. The People tab has the TTL notice, the share link an
 `boot.mjs` loads `../transport/room.mjs` only for a room link. A broken link, or a room that can't be opened, says why
 and links back to the landing page.
 
-**Safari isn't supported yet.** In Safari 18.6, drawing the first bubble in a relay chat often loses the WebGL
+**Safari gets the HTML view.** In Safari 18.6, drawing the first bubble in a relay chat often loses the WebGL
 context (the demo usually survives), and after a few losses Safari turns WebGL off for every page until it is quit
-and reopened. The stage now waits out a lost context and warms its shaders up on the first frame, which made losses
-rarer but didn't end them. Use Chrome or Firefox for now; an HTML chat view is the planned answer.
+and reopened. So a room link opened in Safari, on any iPhone or iPad browser, or without WebGL goes to
+`../html/Main.dc.html`, the same chat as a message list (`view-route.mjs`; `?view=webgl` keeps this page, `?view=html`
+forces the list). The HTML view links back here ("Table view") where WebGL works, and this page links there ("List view").
 
 Known limits of a room chat:
 
@@ -55,4 +58,5 @@ Known limits of a room chat:
 `make test` covers the session, entry screens and behaviour with the in-memory transport. `make smoke`
 drives the demo in Chromium (`test/smoke.mjs`). `make relay-test` (see the top-level README for the
 local server) adds `test/relay-e2e.mjs`: one page starts a chat from the dashboard, others open its join
-link, and each sees the others' seats and messages. Both browser tests share `test/browser.mjs`.
+link, and each sees the others' seats and messages. Both browser tests share `test/browser.mjs`, as does the HTML
+view's `make html-smoke` (`../html/test/smoke.mjs`).

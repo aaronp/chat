@@ -12,6 +12,10 @@ rather than copy wholesale.
 - `index.html` — the landing page: type a room, optionally add a code and your name, get a share link and QR code,
   and enter the chat; saved chats and server settings sit behind the cog.
 - `webgl/` — the WebGL UI, with its own README. It runs on `engine/`.
+- `html/` — the HTML chat view for room links: a message list, composer, breakout banner and People panel, one column
+  on phones. Safari and iPhone users land here from the WebGL page; `?view=html` or `?view=webgl` forces either. It
+  uses the WebGL page's session, actions, list view (`webgl/list-view.mjs`) and room glue (`webgl/room-host.mjs`).
+  `make html-smoke` drives it at phone size against the local relay (see "Running on relay").
 - `engine/` — the chat engine: events in, state out, no browser code. See its README.
 - `Main.dc.html` — the traditional UI's artboard (a Design Component: an `<x-dc>`
   template + a small logic class). The values to replicate live in its

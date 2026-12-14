@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Circle chat</title>
+<script src="../webgl/vendor/react.js"></script>
+<script src="../webgl/vendor/react-dom.js"></script>
+<style>x-dc{display:none}body{margin:0;background:#0B0C10}</style>
+<script>
+// Module scripts don't load from file://, and if boot.mjs can't load, nothing else can say so.
+function chatBootFailed() {
+  const p = document.createElement('p');
+  p.setAttribute('role', 'alert');
+  p.style.cssText = 'margin: 48px auto; max-width: 480px; padding: 0 16px; font: 16px/24px system-ui, sans-serif; color: #FF9B8A';
+  p.textContent = location.protocol === 'file:' ? 'This page can’t run from a file: browsers block its module scripts. Serve the folder instead: run make dev and open the address it prints.' : 'The chat engine did not load, so the chat cannot run.';
+  document.body.append(p);
+}
+</script>
+<script type="module" src="./boot.mjs" onerror="chatBootFailed()"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+html,body{margin:0;background:#0B0C10;color:#ECEAE3;overscroll-behavior:none}
+*{box-sizing:border-box}
+a{color:#FFB547}
+button{font:inherit;cursor:pointer;min-height:44px;min-width:44px;border-radius:12px;border:1px solid #2A2C36;background:#1A1B22;color:#ECEAE3;font-size:14px;font-weight:500;padding:0 14px}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #FFB547;outline-offset:2px}
+button:disabled{opacity:.38;cursor:not-allowed}
+button[aria-pressed="true"]{background:#ECEAE3;color:#0B0C10;border-color:#ECEAE3}
+button.go{border:0;background:#FFB547;color:#1A1206;font-weight:600}
+button.quiet{border:0;background:transparent}
+input{font:inherit;font-size:16px;height:44px;padding:0 14px;border-radius:12px;border:1px solid #2A2C36;background:#0B0C10;color:#ECEAE3;min-width:0}
+input[type=checkbox]{width:22px;height:22px;padding:0;flex:none;accent-color:#FFB547}
+.cap{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:#A09EA8}
+.note{margin:0;font-size:13px;line-height:18px;color:#A09EA8}
+.alert{margin:0;padding:8px 14px;border-radius:10px;background:#2A1714;border:1px solid #5A2E27;font-size:13px;line-height:18px;color:#FFB2A5}
+.app{position:fixed;inset:0;display:flex;font-family:'Instrument Sans',system-ui,sans-serif;background:#0B0C10}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));border-bottom:1px solid #23252E;background:#15161C}
+.titles{flex:1;min-width:0;display:flex;flex-direction:column}
+.titles h1{margin:0;font-size:16px;line-height:22px;font-weight:700;color:#F3F1EA;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.titles .topic{font-size:12px;line-height:16px;color:#A09EA8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:grid;place-items:center;height:44px;padding:0 14px;border-radius:22px;border:1px solid #2A2C36;background:#15161C;color:#ECEAE3;font-size:14px;text-decoration:none;white-space:nowrap}
+nav.crumbs{display:flex;align-items:center;gap:2px;padding:4px 12px;overflow-x:auto;border-bottom:1px solid #23252E}
+nav.crumbs button{border:0;background:transparent;color:#CFCDC5;font-size:13px;white-space:nowrap;padding:0 10px}
+nav.crumbs .here{padding:0 10px;line-height:32px;border-radius:16px;background:rgba(255,181,71,.14);color:#FFD08A;font-size:13px;font-weight:700;white-space:nowrap}
+nav.crumbs .sep{color:#5E6070}
+.banner{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 12px 0;padding:6px;border-radius:16px;background:rgba(255,181,71,.12);border:1px solid rgba(255,181,71,.45)}
+.banner input{flex:1 1 120px;height:44px;border-color:transparent;background:transparent;color:#F3F1EA;font-weight:600}
+.banner .who{flex:1 1 100%;padding:0 8px;font-size:13px;color:#E0CFA8}
+.banner .lock{background:rgba(0,0,0,.3);border:0;color:#FFD08A;font-size:13px;font-weight:600}
+.banner .lock[aria-pressed="true"]{background:rgba(255,90,79,.22);color:#FFB2A5}
+.banner .max{border:1px solid rgba(255,181,71,.6);background:rgba(0,0,0,.25);color:#FFD08A;font-weight:600}
+.list{flex:1;min-height:0;overflow-y:auto;margin:0;padding:12px;list-style:none;display:flex;flex-direction:column;gap:10px}
+.empty{margin:auto;color:#5E6070;font-size:14px;text-align:center}
+.msg{display:flex;flex-direction:column;align-items:flex-start;max-width:85%;transition:opacity .9s ease}
+.msg[data-mine="true"]{align-self:flex-end;align-items:flex-end}
+.msg.fading{opacity:0}
+.msg-head{display:flex;align-items:center;gap:6px;font-size:12px;color:#A09EA8;padding:0 4px}
+.msg-name{font-weight:700}
+.chip{padding:1px 8px;border-radius:9px;background:rgba(255,181,71,.14);color:#FFD08A;font-size:11px}
+.msg-row{display:flex;align-items:flex-start;gap:2px}
+.msg[data-mine="true"] .msg-row{flex-direction:row-reverse}
+.bubble{padding:9px 13px;border-radius:16px;background:#1A1B22;border:1px solid #2A2C36;font-size:16px;line-height:22px;color:#ECEAE3;overflow-wrap:anywhere}
+.msg-text{white-space:pre-wrap}
+.msg[data-mine="true"] .bubble{background:#2A2418;border-color:#4A3A1E}
+.msg[data-live="false"] .bubble{opacity:.72}
+.bubble a{display:block;font-size:14px}
+.poll{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.poll button{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left}
+.poll .opt{display:flex;justify-content:space-between;gap:12px;padding:6px 2px;font-size:14px}
+.msg-reacts{display:flex;gap:6px;padding:2px 4px;font-size:14px;color:#CFCDC5}
+.more{border:0;background:transparent;color:#A09EA8;font-size:18px;padding:0}
+.menu{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;padding:6px;border-radius:14px;background:#15161C;border:1px solid #2A2C36}
+.menu button{font-size:18px;padding:0 10px}
+.menu button.word{font-size:14px}
+.reply{display:flex;align-items:center;gap:8px;margin:0 12px;padding:0 0 0 12px;border-radius:12px;background:#15161C;font-size:13px;color:#CFCDC5}
+.reply .what{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tray{display:flex;flex-direction:column;gap:8px;margin:8px 12px 0;padding:10px;border-radius:16px;background:#15161C;border:1px solid #2A2C36}
+.tray .row{display:flex;gap:8px}
+.tray .row input{flex:1}
+.composer{display:flex;align-items:center;gap:8px;padding:8px 12px;padding-bottom:max(8px,env(safe-area-inset-bottom));padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+.composer input{flex:1;border-radius:22px}
+.composer .plus{border-radius:22px;font-size:22px;padding:0}
+.composer .plus[aria-expanded="true"]{border-color:#FFB547;color:#FFD08A}
+.composer .go{border-radius:22px}
+.people{display:flex;flex-direction:column;gap:12px;overflow-y:auto;padding:12px;padding-bottom:max(12px,env(safe-area-inset-bottom));background:#15161C}
+.people.side{width:340px;flex:none;border-left:1px solid #23252E}
+.people.sheet{position:fixed;inset:0;z-index:40;padding-top:max(12px,env(safe-area-inset-top))}
+.people h2{margin:0;font-size:16px;font-weight:700;color:#F3F1EA;flex:1}
+.people section{display:flex;flex-direction:column;gap:8px;padding-bottom:12px;border-bottom:1px solid #23252E}
+.people ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.people li label{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.row{display:flex;gap:8px;align-items:center}
+.row input{flex:1}
+.rec .dot{background:#FF5A4F}
+.rec{display:flex;align-items:center;gap:8px;align-self:flex-start}
+.card{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:48px 16px;background:#0B0C10;font-family:'Instrument Sans',system-ui,sans-serif}
+.card>div{width:380px;max-width:100%;display:flex;flex-direction:column;gap:14px}
+.card h1{margin:0;font-size:20px;line-height:28px;font-weight:700;color:#F3F1EA}
+.lost{position:fixed;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;z-index:60;display:flex;align-items:center;gap:12px}
+.lost .why{flex:1}
+@media (prefers-reduced-motion: reduce){.msg{transition:none}}
+</style>
+</helmet>
+<div>
+  <sc-if value="{{inChat}}" hint-placeholder-val="{{ true }}">
+    <div class="app">
+      <div class="main">
+        <header>
+          <div class="titles">
+            <h1>{{title}}</h1>
+            <sc-if value="{{hasTopic}}" hint-placeholder-val="{{ false }}"><span class="topic">{{topic}}</span></sc-if>
+          </div>
+          <sc-if value="{{canTable}}" hint-placeholder-val="{{ false }}">
+            <a class="pill" href="{{tableHref}}">Table view</a>
+          </sc-if>
+          <sc-if value="{{peopleButton}}" hint-placeholder-val="{{ true }}">
+            <button type="button" class="pill" aria-expanded="{{peopleOpen}}" onClick="{{openPeople}}">People</button>
+          </sc-if>
+        </header>
+        <sc-if value="{{hasCrumbs}}" hint-placeholder-val="{{ false }}">
+          <nav class="crumbs" aria-label="Rooms you are in">
+            <sc-for list="{{crumbs}}" as="c" hint-placeholder-val="{{ [] }}">
+              <sc-if value="{{c.sep}}" hint-placeholder-val="{{ false }}"><span class="sep" aria-hidden="true"> › </span></sc-if>
+              <sc-if value="{{c.link}}" hint-placeholder-val="{{ true }}">
+                <button type="button" onClick="{{c.go}}" aria-label="{{c.label}}">{{c.name}}</button>
+              </sc-if>
+              <sc-if value="{{c.current}}" hint-placeholder-val="{{ false }}">
+                <span class="here" aria-current="location">{{c.name}}</span>
+              </sc-if>
+            </sc-for>
+          </nav>
+        </sc-if>
+        <sc-if value="{{hasBreakout}}" hint-placeholder-val="{{ false }}">
+          <div class="banner" role="group" aria-label="Breakout room">
+            <button type="button" class="lock" aria-pressed="{{roomPrivate}}" onClick="{{toggleRoomPrivate}}" title="{{roomPrivacyHint}}" aria-label="{{roomPrivacyHint}}">{{roomPrivacyLabel}}</button>
+            <input aria-label="Room name" maxLength="40" value="{{roomNameValue}}" onChange="{{onRoomName}}" onBlur="{{commitRoomName}}" onKeyDown="{{onRoomNameKey}}">
+            <button type="button" class="max" onClick="{{maximise}}" aria-label="Maximise" title="Maximise: open this room as its own table, just its members">Maximise</button>
+            <button type="button" class="go" onClick="{{endBreakout}}">{{endLabel}}</button>
+            <span class="who">{{roomMembers}}</span>
+          </div>
+        </sc-if>
+        <ol class="list" ref="{{listRef}}" onScroll="{{onListScroll}}" aria-label="Messages" aria-live="polite">
+          <sc-if value="{{noItems}}" hint-placeholder-val="{{ false }}">
+            <li class="empty">Nothing said yet. Messages fade as they do on the table.</li>
+          </sc-if>
+          <sc-for list="{{items}}" as="m" hint-placeholder-count="4">
+            <li class="{{m.cls}}" data-mine="{{m.mine}}" data-live="{{m.live}}">
+              <div class="msg-head">
+                <span class="msg-name" style="color: {{m.color}}">{{m.name}}</span>
+                <span>{{m.time}}</span>
+                <sc-if value="{{m.hasRoom}}" hint-placeholder-val="{{ false }}"><span class="chip">{{m.roomName}}</span></sc-if>
+                <sc-if value="{{m.pinned}}" hint-placeholder-val="{{ false }}"><span aria-label="Pinned">📌</span></sc-if>
+              </div>
+              <div class="msg-row">
+                <div class="bubble">
+                  <span class="msg-text">{{m.text}}</span>
+                  <sc-if value="{{m.hasLink}}" hint-placeholder-val="{{ false }}">
+                    <a href="{{m.url}}" target="_blank" rel="noopener noreferrer">{{m.domain}}</a>
+                  </sc-if>
+                  <sc-if value="{{m.isPoll}}" hint-placeholder-val="{{ false }}">
+                    <div class="poll">
+                      <sc-for list="{{m.options}}" as="o" hint-placeholder-count="2">
+                        <sc-if value="{{o.canVote}}" hint-placeholder-val="{{ true }}">
+                          <button type="button" onClick="{{o.vote}}"><span>{{o.label}}</span><span>{{o.count}}</span></button>
+                        </sc-if>
+                        <sc-if value="{{o.readOnly}}" hint-placeholder-val="{{ false }}">
+                          <div class="opt"><span>{{o.label}}</span><span>{{o.count}}</span></div>
+                        </sc-if>
+                      </sc-for>
+                      <sc-if value="{{m.canClose}}" hint-placeholder-val="{{ false }}">
+                        <button type="button" class="quiet" onClick="{{m.closePoll}}">Close poll</button>
+                      </sc-if>
+                      <sc-if value="{{m.closed}}" hint-placeholder-val="{{ false }}"><span class="note">Closed</span></sc-if>
+                    </div>
+                  </sc-if>
+                </div>
+                <sc-if value="{{m.live}}" hint-placeholder-val="{{ true }}">
+                  <button type="button" class="more" aria-label="Message actions" aria-expanded="{{m.menuOpen}}" onClick="{{m.toggleMenu}}">⋯</button>
+                </sc-if>
+              </div>
+              <sc-if value="{{m.hasReacts}}" hint-placeholder-val="{{ false }}"><span class="msg-reacts">{{m.reacts}}</span></sc-if>
+              <sc-if value="{{m.menuOpen}}" hint-placeholder-val="{{ false }}">
+                <div class="menu" role="menu" aria-label="Message actions">
+                  <button type="button" role="menuitem" class="word" onClick="{{m.reply}}">Reply</button>
+                  <sc-for list="{{reacts}}" as="r" hint-placeholder-count="5">
+                    <button type="button" role="menuitem" aria-label="React {{r.emoji}}" onClick="{{r.pick}}">{{r.emoji}}</button>
+                  </sc-for>
+                  <button type="button" role="menuitem" aria-label="Rate up" onClick="{{m.rateUp}}">▲</button>
+                  <button type="button" role="menuitem" aria-label="Rate down" onClick="{{m.rateDown}}">▼</button>
+                  <button type="button" role="menuitem" class="word" onClick="{{m.togglePin}}">{{m.pinLabel}}</button>
+                </div>
+              </sc-if>
+            </li>
+          </sc-for>
+        </ol>
+        <sc-if value="{{hasError}}" hint-placeholder-val="{{ false }}">
+          <p role="alert" class="alert" style="margin: 8px 12px 0">{{error}}</p>
+        </sc-if>
+        <sc-if value="{{hasTarget}}" hint-placeholder-val="{{ false }}">
+          <div class="reply"><span class="what">{{targetLabel}}</span><button type="button" class="quiet" aria-label="Cancel reply" onClick="{{clearTarget}}">✕</button></div>
+        </sc-if>
+        <sc-if value="{{trayOpen}}" hint-placeholder-val="{{ false }}">
+          <div class="tray">
+            <div class="row">
+              <button type="button" aria-pressed="{{pollOn}}" onClick="{{openPoll}}">Poll</button>
+              <button type="button" aria-pressed="{{linkOn}}" onClick="{{openLink}}">Link</button>
+            </div>
+            <sc-if value="{{pollOn}}" hint-placeholder-val="{{ false }}">
+              <label for="poll-q" class="cap">Question</label>
+              <input id="poll-q" maxLength="200" value="{{pollQ}}" onChange="{{onPollQ}}">
+              <sc-for list="{{pollOpts}}" as="o" hint-placeholder-count="2">
+                <input aria-label="{{o.label}}" placeholder="{{o.label}}" maxLength="80" value="{{o.value}}" onChange="{{o.onChange}}">
+              </sc-for>
+              <sc-if value="{{pollFull}}" hint-placeholder-val="{{ false }}"><p class="note">Polls take up to 12 options.</p></sc-if>
+              <button type="button" class="go" onClick="{{sendPoll}}">Start poll</button>
+            </sc-if>
+            <sc-if value="{{linkOn}}" hint-placeholder-val="{{ false }}">
+              <label for="attach-url" class="cap">Link</label>
+              <div class="row">
+                <input id="attach-url" type="url" inputMode="url" placeholder="https://" value="{{attachUrl}}" onChange="{{onAttachUrl}}" onKeyDown="{{onAttachKey}}">
+                <button type="button" class="go" onClick="{{attach}}">Attach</button>
+              </div>
+            </sc-if>
+          </div>
+        </sc-if>
+        <form class="composer" onSubmit="{{sendNow}}">
+          <button type="button" class="plus" aria-label="Add a poll or a link" aria-expanded="{{trayOpen}}" onClick="{{toggleTray}}">+</button>
+          <input id="msg" aria-label="Message" autoComplete="off" enterKeyHint="send" maxLength="280" placeholder="{{placeholder}}" value="{{draft}}" onChange="{{onDraft}}">
+          <button type="submit" class="go">Send</button>
+        </form>
+      </div>
+      <sc-if value="{{peopleShown}}" hint-placeholder-val="{{ false }}">
+        <aside class="{{peopleCls}}" aria-label="People">
+          <div class="row">
+            <h2>People</h2>
+            <sc-if value="{{peopleButton}}" hint-placeholder-val="{{ true }}">
+              <button type="button" class="quiet" aria-label="Close people" onClick="{{closePeople}}">✕</button>
+            </sc-if>
+          </div>
+          <section>
+            <ul>
+              <sc-for list="{{people}}" as="p" hint-placeholder-count="3">
+                <li><label><input type="checkbox" aria-label="{{p.name}}" checked="{{p.checked}}" disabled="{{p.isMe}}" onChange="{{p.toggle}}"><span class="dot" style="background: {{p.color}}"></span>{{p.label}}</label></li>
+              </sc-for>
+            </ul>
+            <button type="button" class="go" style="align-self: flex-start" onClick="{{applyBreakout}}">{{breakoutLabel}}</button>
+          </section>
+          <section>
+            <p class="note">{{ttlNotice}}</p>
+            <label for="join-link" class="cap">Join link</label>
+            <div class="row">
+              <input id="join-link" readOnly value="{{joinLink}}">
+              <button type="button" class="go" onClick="{{copyLink}}">{{copyLabel}}</button>
+              <button type="button" aria-expanded="{{shareOptsOpen}}" aria-label="Link options" onClick="{{toggleShareOpts}}">✎</button>
+            </div>
+            <sc-if value="{{shareCode}}" hint-placeholder-val="{{ false }}">
+              <p role="note" class="alert" style="background: rgba(255,90,79,0.14); border: 0">{{codeWarning}}</p>
+            </sc-if>
+            <sc-if value="{{shareOptsOpen}}" hint-placeholder-val="{{ false }}">
+              <sc-if value="{{canShareCode}}" hint-placeholder-val="{{ false }}">
+                <label style="display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px"><input id="share-code" type="checkbox" checked="{{shareCode}}" onChange="{{onShareCode}}">Include the code</label>
+              </sc-if>
+              <label for="share-name" class="note">Join as</label>
+              <input id="share-name" maxLength="16" placeholder="Their name (optional)" value="{{shareName}}" onChange="{{onShareName}}">
+            </sc-if>
+            <sc-if value="{{hasQr}}" hint-placeholder-val="{{ false }}">
+              <img src="{{qr}}" loading="lazy" alt="QR code of the join link" width="160" height="160" style="border-radius: 8px; background: #FFFFFF">
+            </sc-if>
+            <div class="row">
+              <button type="button" onClick="{{saveChat}}">{{chatSaveLabel}}</button>
+              <button type="button" onClick="{{downloadChat}}">Download</button>
+            </div>
+          </section>
+          <section style="border: 0">
+            <p class="note">{{recNote}}</p>
+            <button type="button" class="rec" aria-pressed="{{recording}}" title="{{recLabel}}" onClick="{{toggleRecord}}"><span class="dot" aria-hidden="true"></span>{{recText}}</button>
+          </section>
+          <a href="../index.html" class="pill" style="align-self: flex-start">Exit chat</a>
+        </aside>
+      </sc-if>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{hasEntry}}" hint-placeholder-val="{{ false }}">
+    <div class="card">
+      <div role="status">
+        <h1>{{entryText}}</h1>
+        <sc-if value="{{entryCode}}" hint-placeholder-val="{{ false }}">
+          <label for="room-code" class="cap">Code</label>
+          <div class="row">
+            <input id="room-code" type="password" autoComplete="off" autoFocus value="{{roomCode}}" onChange="{{onRoomCode}}" onKeyDown="{{onCodeKey}}">
+            <button type="button" class="go" onClick="{{codeNow}}">Open</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{entryStart}}" hint-placeholder-val="{{ false }}">
+          <label for="start-title" class="cap">Title</label>
+          <div class="row">
+            <input id="start-title" maxLength="100" autoFocus value="{{startTitle}}" onChange="{{onStartTitle}}" onKeyDown="{{onStartKey}}" disabled="{{joining}}">
+            <button type="button" class="go" onClick="{{startNow}}" disabled="{{joining}}">Start</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{entryPrompt}}" hint-placeholder-val="{{ false }}">
+          <label for="join-name" class="cap">Your name</label>
+          <div class="row">
+            <input id="join-name" maxLength="16" autoFocus value="{{joinName}}" onChange="{{onJoinName}}" onKeyDown="{{onJoinKey}}" disabled="{{joining}}">
+            <button type="button" class="go" onClick="{{joinNow}}" disabled="{{joining}}">Join</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{entryHasError}}" hint-placeholder-val="{{ false }}">
+          <p role="alert" style="margin: 0; font-size: 13px; line-height: 18px; color: #FFB2A5">{{entryError}}</p>
+        </sc-if>
+        <sc-if value="{{entryHasLink}}" hint-placeholder-val="{{ false }}">
+          <a href="../index.html" style="font-size: 14px">Back to the dashboard</a>
+        </sc-if>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{hasLost}}" hint-placeholder-val="{{ false }}">
+    <div role="alert" class="alert lost">
+      <span class="why">{{lost}}</span>
+      <button type="button" style="border: 0; background: #ECEAE3; color: #0B0C10; font-weight: 600" onClick="{{reload}}">Reload</button>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":760}}'>
+const REACTS = ['🔥', '😂', '👍', '😮', '❤️'];
+const POLL_MAX_OPTIONS = 12; // the engine's poll limit
+const WIDE = '(min-width: 600px)'; // from here People sits beside the list instead of covering it
+const STICK_PX = 40; // within this of the bottom, the list keeps following new messages
+const NO_SEAT_COLOR = '#9A9AA8';
+/** Pure. What has been typed (trailing blanks dropped) plus one empty "next option" field, until the limit. */
+function pollSlots(opts) {
+  let n = opts.length;
+  while (n > 0 && opts[n - 1].trim() === '') n--;
+  const kept = opts.slice(0, n);
+  return kept.length < POLL_MAX_OPTIONS ? [...kept, ''] : kept;
+}
+const clock = (ms) => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+
+class Component extends DCLogic {
+  st() { return this.state || {}; }
+
+  componentDidMount() {
+    this.wide = window.matchMedia(WIDE);
+    this.onWide = () => this.setState({});
+    this.wide.addEventListener('change', this.onWide);
+    this.stick = true;
+    // Bubbles leave on their own time, so the list re-renders while any of its messages is still live.
+    this.ticker = setInterval(() => { if (this.anyLive) this.setState({ tick: performance.now() }); }, 250);
+    if (!window.ChatRoomHost || !window.ChatRoute) { this.setState({ fatal: 'The chat engine did not load, so the chat cannot run.' }); return; }
+    if (window.ChatRoute.kind === 'none') return;
+    const host = this.host = window.ChatRoomHost({
+      route: window.ChatRoute, storage: { local: localStorage, session: sessionStorage }, location,
+      replaceHash: (hash) => history.replaceState(null, '', location.pathname + location.search + '#' + hash),
+      room: window.ChatRoom, identity: window.ChatIdentity, entry: window.ChatEntry,
+      createSession: window.ChatSession.createSession, newChatId: window.ChatEngine.newId, maxSeats: window.ChatList.MAX_SEATS,
+    });
+    host.subscribe(() => this.onHost());
+    host.open();
+  }
+
+  componentWillUnmount() {
+    clearInterval(this.ticker);
+    if (this.wide) this.wide.removeEventListener('change', this.onWide);
+    if (this.host) this.host.close();
+  }
+
+  componentDidUpdate() { if (this.stick && this.listEl) this.listEl.scrollTop = this.listEl.scrollHeight; }
+
+  // Each change of the host or the chat. Stage time 0 is when the session appeared, as on the WebGL page.
+  onHost() {
+    const h = this.host, hs = h.state();
+    if (h.session && this.epoch === undefined) this.epoch = performance.now() / 1000;
+    if (hs.error) { this.setState({ error: hs.error }); h.clearError(); } else this.setState({});
+  }
+
+  now() { return performance.now() / 1000 - this.epoch; }
+  model() { return this.host.session.model(); }
+  chat() { return this.host.session.chat.state(); }
+  me() { return this.host.state().self; }
+  level() { return window.ChatList.seatLevel(this.model(), this.me()); }
+  seatName(id) { const x = this.model().seats.find((s) => s.id === id); return x ? x.name : 'Someone'; }
+
+  // One action or a list through the session. A refusal (a bubble that faded between render and tap, say) is shown, not thrown.
+  apply(actions) {
+    const r = this.host.session.dispatch(actions, this.now());
+    if (r.error !== undefined) { this.setState({ error: r.error }); return false; }
+    this.setState({ error: null });
+    return true;
+  }
+
+  say(text) {
+    const t = this.replyTo; // only while its bubble is live, as the chip shows
+    return this.apply({ type: 'say', seat: this.me(), text, effect: 'auto', target: t ? { kind: 'msg', id: t } : null, look: null, volume: 0.5 });
+  }
+
+  send() {
+    const s = this.st();
+    if (!s.draft || !s.draft.trim()) { this.setState({ error: 'Type something first.' }); return; }
+    if (this.say(s.draft)) { this.stick = true; this.setState({ draft: '', target: null, tray: false, panel: null }); }
+  }
+
+  sendPoll() {
+    const s = this.st();
+    const q = (s.pollQ || '').trim();
+    const opts = (s.pollOpts || []).map((o) => o.trim()).filter((o) => o.length > 0);
+    if (!q) { this.setState({ error: 'Give the poll a question.' }); return; }
+    if (opts.some((o) => o.includes('|')) || q.includes('|')) { this.setState({ error: 'Poll text cannot contain "|".' }); return; }
+    if (this.say('/poll ' + [q, ...opts].join(' | '))) { this.stick = true; this.setState({ pollQ: '', pollOpts: pollSlots([]), tray: false, panel: null, target: null }); }
+  }
+
+  attachLink() {
+    const s = this.st();
+    const url = (s.attachUrl || '').trim();
+    try { const u = new URL(url); if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('x'); }
+    catch (e) { this.setState({ error: 'That doesn’t look like a web link (it should start with https://).' }); return; }
+    this.setState({ draft: ((s.draft || '').trim() ? s.draft.trim() + ' ' : '') + url, attachUrl: '', panel: null, tray: false, error: null });
+  }
+
+  // The ticked people: what was ticked since the last breakout change, else the running breakout's members.
+  picked(bo) { const p = this.st().picked; return p ? p : bo ? bo.members.filter((id) => id !== this.me()) : []; }
+
+  applyBreakout(bo) {
+    const me = this.me(), rest = this.picked(bo);
+    if (rest.length === 0 && !bo) { this.setState({ error: 'Tick who to start a breakout with.' }); return; }
+    const members = rest.length === 0 ? null : [me, ...rest];
+    const room = bo ? null : { name: clock(Date.now()) + ' · ' + members.map((id) => this.seatName(id).charAt(0).toUpperCase()).join('·'), private: false };
+    if (this.apply({ type: 'breakout', level: this.level(), members, room })) this.setState({ picked: null, peopleOpen: false });
+  }
+
+  commitRoomName(bo) {
+    const draft = this.st().roomDraft;
+    if (draft === null || draft === undefined) return;
+    this.setState({ roomDraft: null });
+    if (!bo) return; // the room ended while typing
+    if (!draft.trim()) { this.setState({ error: 'A room needs a name — kept the old one.' }); return; }
+    if (draft !== bo.name) this.apply({ type: 'roomSettings', room: bo.room, name: draft, private: null });
+  }
+
+  // What the page shows before a seat (or instead of one), in the WebGL page's words.
+  entryVals(s) {
+    const r = this.host, hs = r ? r.state() : null;
+    const e = !r ? (window.ChatRoute && window.ChatRoute.kind === 'none' ? { screen: 'none' } : null) : hs.phase === 'failed' ? { screen: 'failed', reason: hs.reason } : hs.entry || { screen: hs.phase };
+    const title = e && e.title !== undefined ? e.title : '';
+    const secs = hs && hs.limits ? hs.limits.retentionSecs : 0, ttl = secs ? window.ChatEntry.duration(secs) : '';
+    const text = e === null ? '' : {
+      none: 'This page opens a chat from its link. Make one on the dashboard.',
+      failed: e.reason, loading: 'Opening…', code: 'This room needs its code.', start: 'Start this chat',
+      unstarted: 'Nobody has started this chat yet. If you were given a code, check it: a different code is a different room.',
+      waiting: ttl ? 'Waiting for this chat to start. Messages here last ' + ttl + ', so its start may have expired.' : 'Waiting for this chat to start.',
+      full: title + ' is full', 'auto-join': 'Joining ' + title + '…', 'auto-start': 'Starting…', prompt: 'You’re joining ' + title,
+    }[e.screen];
+    const joinName = s.joinName !== undefined ? s.joinName : r ? window.ChatIdentity.loadName(localStorage) || '' : '';
+    const startTitle = s.startTitle !== undefined ? s.startTitle : r ? window.ChatRoute.link.phrase : '';
+    const join = () => r.join(joinName);
+    const start = () => r.start(joinName, startTitle);
+    // The typed code leaves the page state as it is used.
+    const openCode = () => { const code = s.roomCode || ''; if (code.trim()) this.setState({ roomCode: '' }); r.submitCode(code); };
+    const onEnter = (fn) => (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); fn(); } };
+    return {
+      hasEntry: e !== null, entryText: text || '', entryPrompt: e !== null && e.screen === 'prompt', entryHasLink: e !== null && (e.screen === 'failed' || e.screen === 'full' || e.screen === 'none'),
+      entryCode: e !== null && e.screen === 'code', entryStart: e !== null && e.screen === 'start',
+      entryHasError: !!(hs && hs.entryError), entryError: (hs && hs.entryError) || '', joining: !!(hs && hs.joining),
+      joinName, onJoinName: (ev) => this.setState({ joinName: ev.target.value }), onJoinKey: onEnter(join), joinNow: join,
+      startTitle, onStartTitle: (ev) => this.setState({ startTitle: ev.target.value }), onStartKey: onEnter(start), startNow: start,
+      roomCode: s.roomCode || '', onRoomCode: (ev) => this.setState({ roomCode: ev.target.value }), onCodeKey: onEnter(openCode), codeNow: openCode,
+    };
+  }
+
+  // The People panel's share, save and disappearing-messages parts.
+  shareVals(s, model) {
+    const r = this.host, hs = r.state();
+    const secs = hs.limits ? hs.limits.retentionSecs : 0;
+    const link = hs.share ? hs.share.link : '';
+    const share = (opts) => { this.setState({ copied: false }); r.setShare(opts); };
+    const on = model.record.on;
+    return {
+      ttlNotice: !hs.limits ? '' : secs ? 'Messages vanish ' + window.ChatEntry.duration(secs) + ' after they\'re sent. Save to keep a copy.' : 'Messages are kept.',
+      joinLink: link, hasQr: !!(hs.share && hs.share.qr), qr: (hs.share && hs.share.qr) || '',
+      copyLabel: s.copied ? 'Copied' : 'Copy',
+      // Clipboard access can fail outside a secure context; the link stays selected to copy by hand.
+      copyLink: () => { document.getElementById('join-link')?.select(); if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => this.setState({ copied: true }), () => {}); },
+      shareOptsOpen: !!s.shareOptsOpen, toggleShareOpts: () => this.setState({ shareOptsOpen: !s.shareOptsOpen }),
+      canShareCode: hs.hasCode, shareCode: !!(hs.share && hs.share.includeCode), codeWarning: window.ChatRoom.CODE_WARNING,
+      onShareCode: (ev) => share({ includeCode: ev.target.checked }), shareName: (hs.share && hs.share.name) || '', onShareName: (ev) => share({ name: ev.target.value }),
+      chatSaveLabel: s.saved ? 'Saved' : 'Save',
+      saveChat: () => {
+        this.savedChats = this.savedChats || window.ChatRoom.createSavedChats(indexedDB);
+        this.savedChats.saveChat(r.savedChat()).then(() => this.setState({ saved: true }), (err) => this.setState({ error: 'Could not save: ' + err.message }));
+      },
+      downloadChat: () => window.ChatRoom.downloadChat(r.savedChat(), document),
+      recording: on,
+      recText: on ? 'Disappearing messages off' : 'Disappearing messages on',
+      recLabel: on ? 'Turn on disappearing messages: new messages fade and aren’t kept' : 'Turn off disappearing messages: what’s said is kept in the chat history',
+      recNote: on ? 'What’s said here is kept. Private rooms always disappear.' : 'Chat here is ephemeral. Turn off disappearing messages to keep what’s said in the chat history, with the topic at the time.',
+      toggleRecord: () => this.apply({ type: 'record', on: !this.model().record.on }),
+    };
+  }
+
+  renderVals() {
+    if (!this._h) this._h = {
+      listRef: (el) => { this.listEl = el; },
+      onListScroll: (e) => { const el = e.currentTarget; this.stick = el.scrollTop + el.clientHeight >= el.scrollHeight - STICK_PX; },
+    };
+    const s = this.st();
+    const hs = this.host ? this.host.state() : null;
+    const seated = !!hs && !!hs.self && !!this.host.session && this.epoch !== undefined;
+    const lostVals = { hasLost: !!hs && hs.phase === 'lost', lost: hs && hs.phase === 'lost' ? 'Connection lost: ' + hs.reason + '.' : '', reload: () => location.reload() };
+    if (s.fatal) return { inChat: false, hasEntry: true, entryText: s.fatal, entryHasLink: false, entryCode: false, entryStart: false, entryPrompt: false, entryHasError: false, ...lostVals };
+    if (!seated) { this.anyLive = false; return { inChat: false, ...this.entryVals(s), ...lostVals }; }
+
+    const L = window.ChatList, E = window.ChatEngine;
+    const model = this.model(), state = this.chat(), me = this.me(), level = this.level(), now = this.now();
+    const lv = L.listView(model, { level, self: me, now });
+    const lives = L.livesOf(model);
+    const bo = lv.breakout;
+    this.anyLive = lv.items.some((i) => i.live);
+    const wide = this.wide.matches;
+    // A reply points at a live bubble: once it fades, the chip goes and the next message is to the table.
+    const tgt = lv.items.find((i) => i.id === s.target && i.live) || null;
+    this.replyTo = tgt ? tgt.id : null;
+
+    const items = lv.items.map((it) => {
+      const body = E.messages.get(state, it.id)?.body;
+      const counts = it.kind === 'poll' ? E.polls.counts(state, it.id) : null;
+      const closed = it.kind === 'poll' && E.polls.isClosed(state, it.id);
+      const pinned = E.pins.isPinned(state, it.id);
+      const tally = new Map();
+      for (const r of E.reactions.of(state, it.id)) tally.set(r.emoji, (tally.get(r.emoji) || 0) + 1);
+      const score = E.ratings.score(state, it.id);
+      const reacts = [...tally].map(([e, n]) => e + (n > 1 ? ' ' + n : '')).concat(score ? [(score > 0 ? '▲ ' : '▼ ') + Math.abs(score)] : []).join('  ');
+      const menuOpen = it.live && s.menu === it.id;
+      const act = (a) => () => { if (this.apply(a)) this.setState({ menu: null }); };
+      return {
+        cls: 'msg' + (it.live && !it.kept && lives.get(it.id).dieAt - L.FADE <= now ? ' fading' : ''),
+        mine: it.mine, live: it.live, name: it.name, color: it.color || NO_SEAT_COLOR, time: clock(model.epochMs + it.at * 1000),
+        hasRoom: it.roomName !== null && it.room !== level, roomName: it.roomName || '', pinned,
+        text: it.kind === 'poll' ? it.poll.question : it.kind === 'link' && !it.text && body ? body.link.title : it.text,
+        hasLink: it.kind === 'link' && !!body, url: body && body.link ? body.link.url : '', domain: body && body.link ? body.link.domain : '',
+        isPoll: it.kind === 'poll', closed, canClose: it.kind === 'poll' && it.live && !closed, closePoll: act({ type: 'closePoll', msg: it.id }),
+        options: it.kind === 'poll' ? it.poll.options.map((label, i) => ({ label, count: counts ? counts.counts[i] : 0, canVote: it.live && !closed, readOnly: !it.live || closed, vote: () => this.apply({ type: 'vote', seat: me, msg: it.id, option: i }) })) : [],
+        hasReacts: reacts.length > 0, reacts,
+        menuOpen, toggleMenu: () => this.setState({ menu: s.menu === it.id ? null : it.id, error: null }),
+        reply: () => this.setState({ target: it.id, menu: null }),
+        rateUp: act({ type: 'rate', seat: me, msg: it.id, dir: 1 }), rateDown: act({ type: 'rate', seat: me, msg: it.id, dir: -1 }),
+        pinLabel: pinned ? 'Unpin' : 'Pin', togglePin: act({ type: pinned ? 'unpin' : 'pin', msg: it.id }),
+      };
+    });
+    const menuItem = lv.items.find((i) => i.id === s.menu && i.live);
+
+    const ticked = this.picked(bo);
+    const people = L.levelView(model, level).seats.map((x) => ({
+      name: x.name, label: x.id === me ? x.name + ' (you)' : x.name, color: x.color, isMe: x.id === me, checked: x.id === me || ticked.includes(x.id),
+      toggle: () => { const cur = this.picked(bo); this.setState({ picked: cur.includes(x.id) ? cur.filter((y) => y !== x.id) : [...cur, x.id], error: null }); },
+    }));
+    const crumbs = lv.crumbs.length > 1 ? lv.crumbs.map((c, i) => {
+      const last = i === lv.crumbs.length - 1;
+      return { name: c.name, sep: i > 0, current: last, link: !last, label: 'Back to ' + c.name, go: () => this.apply({ type: 'leave', room: lv.crumbs[i + 1].room }) };
+    }) : [];
+    const tgtText = tgt ? (tgt.kind === 'poll' ? tgt.poll.question : tgt.text) : '';
+    const topic = E.topics.current(state);
+    const setPanel = (p) => () => this.setState({ panel: s.panel === p ? null : p, error: null });
+
+    return {
+      ...this._h, ...lostVals, hasEntry: false, inChat: true,
+      title: E.chatInfo.title(state) || '', hasTopic: topic !== null, topic: topic ? topic.title : '',
+      canTable: !!window.ChatCanTable, tableHref: Object.assign(new URL(location.href.replace('html/Main.dc.html', 'webgl/Main.dc.html')), { search: '?view=webgl' }).href,
+      peopleButton: !wide, peopleOpen: !!s.peopleOpen, peopleShown: wide || !!s.peopleOpen, peopleCls: wide ? 'people side' : 'people sheet',
+      openPeople: () => this.setState({ peopleOpen: true }), closePeople: () => this.setState({ peopleOpen: false }),
+      hasCrumbs: crumbs.length > 0, crumbs,
+      hasBreakout: bo !== null,
+      roomPrivate: !!bo && bo.private, roomPrivacyLabel: bo && bo.private ? 'Private' : 'Public',
+      roomPrivacyHint: !bo ? '' : bo.private ? 'Private: this room’s chat always disappears. Tap to make it public.' : 'Public: while disappearing messages are off, this room’s chat is kept in the history as its own column. Tap to make it private.',
+      toggleRoomPrivate: () => this.apply({ type: 'roomSettings', room: bo.room, name: null, private: !bo.private }),
+      roomNameValue: !bo ? '' : s.roomDraft === null || s.roomDraft === undefined ? bo.name : s.roomDraft,
+      onRoomName: (e) => this.setState({ roomDraft: e.target.value }), commitRoomName: () => this.commitRoomName(bo),
+      onRoomNameKey: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } else if (e.key === 'Escape') { e.preventDefault(); this.setState({ roomDraft: null }); e.target.blur(); } },
+      roomMembers: !bo ? '' : bo.members.map((id) => this.seatName(id)).join(', ') + (bo.members.includes(me) ? '' : ' · you’re outside'),
+      maximise: () => { this.commitRoomName(bo); this.apply({ type: 'maximise', room: bo.room }); },
+      endLabel: level === null ? 'Back to everyone' : 'End breakout',
+      endBreakout: () => { this.commitRoomName(bo); this.apply({ type: 'breakout', level, members: null, room: null }); },
+      noItems: items.length === 0, items,
+      reacts: REACTS.map((emoji) => ({ emoji, pick: () => { if (menuItem && this.apply({ type: 'react', seat: me, msg: menuItem.id, emoji })) this.setState({ menu: null }); } })),
+      hasError: !!s.error, error: s.error || '',
+      hasTarget: !!tgt, targetLabel: tgt ? '↪ ' + tgt.name + ': “' + (tgtText.length > 30 ? tgtText.slice(0, 29) + '…' : tgtText) + '”' : '',
+      clearTarget: () => this.setState({ target: null }),
+      trayOpen: !!s.tray, toggleTray: () => this.setState({ tray: !s.tray, panel: s.panel || null }),
+      pollOn: s.panel === 'poll', linkOn: s.panel === 'link', openPoll: setPanel('poll'), openLink: setPanel('link'),
+      pollQ: s.pollQ || '', onPollQ: (e) => this.setState({ pollQ: e.target.value }),
+      pollOpts: (s.pollOpts || pollSlots([])).map((v, i, all) => ({
+        label: i === all.length - 1 && v === '' && i > 0 ? 'Next option' : 'Option ' + (i + 1), value: v,
+        onChange: (e) => { const next = [...(this.st().pollOpts || pollSlots([]))]; next[i] = e.target.value; this.setState({ pollOpts: pollSlots(next) }); },
+      })),
+      pollFull: (s.pollOpts || []).length >= POLL_MAX_OPTIONS && s.pollOpts.every((o) => o.trim() !== ''),
+      sendPoll: () => this.sendPoll(),
+      attachUrl: s.attachUrl || '', onAttachUrl: (e) => this.setState({ attachUrl: e.target.value }),
+      onAttachKey: (e) => { if (e.key === 'Enter') { e.preventDefault(); this.attachLink(); } }, attach: () => this.attachLink(),
+      placeholder: tgt ? 'Reply…' : 'Message the table…',
+      draft: s.draft || '', onDraft: (e) => this.setState({ draft: e.target.value, error: null }),
+      sendNow: (e) => { e.preventDefault(); this.send(); },
+      people, breakoutLabel: bo ? 'Change members' : 'Start breakout', applyBreakout: () => this.applyBreakout(bo),
+      ...this.shareVals(s, model),
+    };
+  }
+}
+</script>
+</body>
+</html>
