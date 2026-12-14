@@ -8,17 +8,18 @@ const mount = () => {
 };
 
 Promise.all([import('../engine/index.mjs'), import('../webgl/session.mjs'), import('../webgl/stage-model.mjs'), import('../webgl/list-view.mjs'),
-  import('../transport/room-link.mjs'), import('../webgl/entry.mjs'), import('../webgl/room-host.mjs')])
-  .then(async ([engine, session, stage, list, links, entry, host]) => {
+  import('../transport/room-link.mjs'), import('../webgl/entry.mjs'), import('../webgl/room-host.mjs'), import('../webgl/view-route.mjs')])
+  .then(async ([engine, session, stage, list, links, entry, host, route]) => {
     globalThis.ChatEngine = engine;
     globalThis.ChatSession = Object.freeze({ createSession: session.createSession });
     globalThis.ChatList = Object.freeze({ listView: list.listView, seatLevel: stage.seatLevel, levelView: stage.levelView, livesOf: stage.livesOf, FADE: stage.FADE, MAX_SEATS: stage.MAX_SEATS });
     globalThis.ChatEntry = entry;
     globalThis.ChatRoomHost = host.createRoomHost;
-    // "Table view" back on the WebGL page, where it works: not on iOS (every browser there is Safari underneath).
+    // "Table view" back on the WebGL page, where it works (view-route.mjs decides, as for the redirect).
     let hasWebGL = false;
     try { hasWebGL = !!document.createElement('canvas').getContext('webgl2'); } catch {}
-    globalThis.ChatCanTable = hasWebGL && !/iPhone|iPad|iPod/.test(navigator.userAgent);
+    globalThis.ChatCanTable = route.webglWorks(navigator.userAgent, hasWebGL);
+    globalThis.ChatViewRoute = Object.freeze({ webglUrl: route.webglUrl });
     globalThis.ChatRoute = links.parseRoomLink(location.hash);
     if (globalThis.ChatRoute.kind !== 'room') return;
     const [room, identity, saved, qr] = await Promise.all([import('../transport/room.mjs'), import('../webgl/identity.mjs'), import('../store/saved.mjs'), import('../vendor/qrcode.js')]);

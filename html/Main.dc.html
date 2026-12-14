@@ -572,7 +572,7 @@ class Component extends DCLogic {
     return {
       ...this._h, ...lostVals, hasEntry: false, inChat: true,
       title: E.chatInfo.title(state) || '', hasTopic: topic !== null, topic: topic ? topic.title : '',
-      canTable: !!window.ChatCanTable, tableHref: Object.assign(new URL(location.href.replace('html/Main.dc.html', 'webgl/Main.dc.html')), { search: '?view=webgl' }).href,
+      canTable: !!window.ChatCanTable, tableHref: window.ChatCanTable ? Object.assign(new URL(window.ChatViewRoute.webglUrl(location.href)), { search: '?view=webgl' }).href : '',
       peopleButton: !wide, peopleOpen: !!s.peopleOpen, peopleShown: wide || !!s.peopleOpen, peopleCls: wide ? 'people side' : 'people sheet',
       openPeople: () => this.setState({ peopleOpen: true }), closePeople: () => this.setState({ peopleOpen: false }),
       hasCrumbs: crumbs.length > 0, crumbs,
