@@ -138,6 +138,8 @@ export function createRoomHost({ route, storage, location, replaceHash, room: R,
     return { key: R.savedKey(transport.address, chatInfo.id(state)), title: chatInfo.title(state), phrase, needsCode, server, db, savedAt: Date.now(), self: me, events: host.session.chat.events() };
   };
 
+  // Switching page (WebGL → list) in this tab: the next page takes the code once, so it isn't asked again.
+  host.handOver = () => { if (code) I.giveHandover(storage.session, location.hash.slice(1), code); };
   host.close = () => { listeners.clear(); if (host.session) host.session.chat.close(); else if (transport) transport.close(); };
 
   return host;

@@ -12,6 +12,9 @@ export function loadChatKey(storage, { generate, isValid }) {
 export const loadName = (storage) => storage.getItem(NAME);
 export const saveName = (storage, name) => storage.setItem(NAME, name);
 
+// For the next page in this tab only (sessionStorage), read once and removed by takeHandover.
+export const giveHandover = (session, fragment, code) => session.setItem(HANDOVER, JSON.stringify({ room: fragment, code }));
+
 // Read once: it is removed even when it belongs to another room.
 export function takeHandover(session, fragment) {
   const raw = session.getItem(HANDOVER);

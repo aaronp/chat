@@ -74,6 +74,21 @@ test('code is asked again after reload and never stored', async () => {
   assert.equal(b.h.state().phase, 'code');
 });
 
+test('handOver passes the code to the next page once, as the landing page does', async () => {
+  const local = storage(), session = storage(), hub = createMemoryHub();
+  handover(session, 'room=red-fox&private=1', 'sekrit');
+  local.setItem('chat.name', 'Ann');
+  const a = host('room=red-fox&private=1', { hub, local, session });
+  a.h.open();
+  await until(a.h, 'seated');
+  a.h.handOver();
+  const b = host('room=red-fox&private=1', { hub, local, session });
+  b.h.open();
+  await until(b.h, 'seated');
+  assert.deepEqual(b.codes, ['sekrit']);
+  for (const v of [...local.values(), ...session.values()]) assert.ok(!v.includes('sekrit'), v);
+});
+
 test('invite code and name are stripped from the hash', async () => {
   const hub = createMemoryHub();
   const a = host('room=red-fox', { hub, local: storage() }); a.h.open(); await until(a.h, 'entry');

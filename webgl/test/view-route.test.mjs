@@ -39,3 +39,11 @@ test('CriOS, FxiOS and EdgiOS are iOS even with a Macintosh UA', () => {
 test('webglUrl is htmlUrl the other way', () => {
   assert.equal(webglUrl('https://x.test/chat/html/Main.dc.html?view=html#room=x'), 'https://x.test/chat/webgl/Main.dc.html?view=html#room=x');
 });
+
+test('a narrow window opens the list unless ?view=webgl says otherwise', () => {
+  const room = '#room=x';
+  assert.equal(chooseView({ search: '', hash: room, userAgent: CHROME, hasWebGL: true, narrow: true }), 'html');
+  assert.equal(chooseView({ search: '?view=webgl', hash: room, userAgent: CHROME, hasWebGL: true, narrow: true }), 'webgl');
+  assert.equal(chooseView({ search: '', hash: '', userAgent: CHROME, hasWebGL: true, narrow: true }), 'webgl');
+  assert.equal(chooseView({ search: '', hash: room, userAgent: CHROME, hasWebGL: true, narrow: false }), 'webgl');
+});

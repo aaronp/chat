@@ -15,8 +15,12 @@ const redirect = import('./view-route.mjs').then((v) => {
   let hasWebGL = false;
   try { hasWebGL = !!document.createElement('canvas').getContext('webgl2'); } catch {}
   // Only when the address names this page: on any other path the replace would reload it forever.
-  const to = v.chooseView({ search: location.search, hash: location.hash, userAgent: navigator.userAgent, hasWebGL }) === 'html' && v.htmlUrl(location.href) !== location.href;
+  const narrow = matchMedia(v.NARROW);
+  const toHtml = () => v.chooseView({ search: location.search, hash: location.hash, userAgent: navigator.userAgent, hasWebGL, narrow: narrow.matches }) === 'html' && v.htmlUrl(location.href) !== location.href;
+  const to = toHtml();
   if (to) { redirecting = true; location.replace(v.htmlUrl(location.href)); }
+  // Resized down to phone width in a room (without ?view=webgl): carry on in the list.
+  else narrow.addEventListener('change', () => { if (toHtml()) { globalThis.ChatHandOver?.(); location.replace(v.htmlUrl(location.href)); } });
   return { to, v };
 });
 
