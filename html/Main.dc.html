@@ -42,6 +42,8 @@ input[type=checkbox]{width:22px;height:22px;padding:0;flex:none;accent-color:#FF
 .main{flex:1;min-width:0;display:flex;flex-direction:column}
 header{display:flex;align-items:center;gap:8px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));border-bottom:1px solid #23252E;background:#15161C}
 .titles{flex:1;min-width:0;display:flex;flex-direction:column}
+.title-row{display:flex;align-items:center;gap:2px;min-width:0}
+button.share{width:44px;padding:0;flex:none;display:grid;place-items:center;color:#A09EA8}
 .titles h1{margin:0;font-size:16px;line-height:22px;font-weight:700;color:#F3F1EA;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .titles .topic{font-size:12px;line-height:16px;color:#A09EA8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pill{display:grid;place-items:center;height:44px;padding:0 14px;border-radius:22px;border:1px solid #2A2C36;background:#15161C;color:#ECEAE3;font-size:14px;text-decoration:none;white-space:nowrap}
@@ -114,7 +116,12 @@ nav.crumbs .sep{color:#5E6070}
       <div class="main">
         <header>
           <div class="titles">
-            <h1>{{title}}</h1>
+            <div class="title-row">
+              <h1>{{title}}</h1>
+              <sc-if value="{{canShare}}" hint-placeholder-val="{{ true }}">
+                <button type="button" class="quiet share" aria-label="Share" title="Share" onClick="{{openShare}}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/></svg></button>
+              </sc-if>
+            </div>
             <sc-if value="{{hasTopic}}" hint-placeholder-val="{{ false }}"><span class="topic">{{topic}}</span></sc-if>
           </div>
           <sc-if value="{{canTable}}" hint-placeholder-val="{{ false }}">
@@ -240,9 +247,7 @@ nav.crumbs .sep{color:#5E6070}
         <aside class="{{peopleCls}}" aria-label="People">
           <div class="row">
             <h2>People</h2>
-            <sc-if value="{{peopleButton}}" hint-placeholder-val="{{ true }}">
-              <button type="button" class="quiet" aria-label="Close people" onClick="{{closePeople}}">✕</button>
-            </sc-if>
+            <button type="button" class="quiet" aria-label="Close people" onClick="{{closePeople}}">✕</button>
           </div>
           <section>
             <ul>
@@ -567,8 +572,15 @@ class Component extends DCLogic {
       ...this._h, ...lostVals, hasEntry: false, inChat: true,
       title: E.chatInfo.title(state) || '', hasTopic: topic !== null, topic: topic ? topic.title : '',
       canTable: !!window.ChatCanTable, tableHref: window.ChatCanTable ? Object.assign(new URL(window.ChatViewRoute.webglUrl(location.href)), { search: '?view=webgl' }).href : '',
-      peopleButton: !wide, peopleOpen: !!s.peopleOpen, peopleShown: wide || !!s.peopleOpen, peopleCls: wide ? 'people side' : 'people sheet',
-      openPeople: () => this.setState({ peopleOpen: true }), closePeople: () => this.setState({ peopleOpen: false }),
+      // Narrow: People is a sheet, closed until asked for. Wide: a side panel, open until collapsed.
+      peopleButton: wide ? !!s.sideClosed : !s.peopleOpen, peopleOpen: wide ? !s.sideClosed : !!s.peopleOpen,
+      peopleShown: wide ? !s.sideClosed : !!s.peopleOpen, peopleCls: wide ? 'people side' : 'people sheet',
+      openPeople: () => this.setState({ peopleOpen: true, sideClosed: false }), closePeople: () => this.setState(wide ? { sideClosed: true } : { peopleOpen: false }),
+      canShare: !!(hs.share && hs.share.link),
+      openShare: () => {
+        this.setState({ peopleOpen: true, sideClosed: false });
+        setTimeout(() => { const el = document.getElementById('join-link'); if (el) { el.scrollIntoView({ block: 'center' }); el.focus(); el.select(); } });
+      },
       hasCrumbs: crumbs.length > 0, crumbs,
       hasBreakout: bo !== null,
       roomPrivate: !!bo && bo.private, roomPrivacyLabel: bo && bo.private ? 'Private' : 'Public',

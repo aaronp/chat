@@ -154,6 +154,11 @@ async function main() {
       return !!a && !!l && a.getBoundingClientRect().left >= l.getBoundingClientRect().right - 1 && !(${button('People')}); })()`);
     await A.shot('html-Ada-wide');
     step('wider than 600px, People is a panel beside the list');
+    await A.tap('Close people');
+    await A.until('the panel collapses and People comes back', `!document.querySelector('#dc-root aside.people') && !!(${button('People')})`);
+    await A.tap('Share');
+    await A.until('Share opens the panel at the join link', `document.activeElement?.id === 'join-link' && !!document.querySelector('#dc-root aside.people.side')`);
+    step('the wide panel collapses, and Share beside the title opens it at the join link');
     checkErrors();
 
     // The room client fails to load (blocked here): the page shows the host's card instead of failing to render.
