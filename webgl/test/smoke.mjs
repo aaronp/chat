@@ -105,7 +105,7 @@ async function main() {
   step('a poll sends, and its card is on the table');
   await tab('Topics', 'Friday lunch');
   await tab('Themes', 'Rainy ocean');
-  await tab('Chat', 'minuting');
+  await tab('Chat', 'Nothing kept yet');
   await sleep(500);
   await shot('4-panel');
   step('the Pinned, Topics, Themes and Chat tabs open');
