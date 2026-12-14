@@ -8,8 +8,22 @@ const mount = () => {
   document.head.append(script);
 };
 
-Promise.all([import('../engine/index.mjs'), import('./session.mjs'), import('./chatgl.mjs'), import('../transport/room-link.mjs'), import('./entry.mjs'), import('./room-host.mjs')])
-  .then(async ([engine, session, , links, entry, host]) => {
+// Decided before anything else loads, so the renderer never loads on a page that redirects. Same tab, so the
+// room code handed over in sessionStorage goes with it.
+let redirecting = false;
+const redirect = import('./view-route.mjs').then((v) => {
+  let hasWebGL = false;
+  try { hasWebGL = !!document.createElement('canvas').getContext('webgl2'); } catch {}
+  const to = v.chooseView({ search: location.search, hash: location.hash, userAgent: navigator.userAgent, hasWebGL }) === 'html';
+  if (to) { redirecting = true; location.replace(v.htmlUrl(location.href)); }
+  return { to, v };
+});
+
+redirect.then(({ to, v }) => to ? null : Promise.all([import('../engine/index.mjs'), import('./session.mjs'), import('./chatgl.mjs'), import('../transport/room-link.mjs'), import('./entry.mjs'), import('./room-host.mjs')]).then((m) => ({ m, v })))
+  .then(async (r) => {
+    if (!r) return;
+    const [engine, session, , links, entry, host] = r.m;
+    globalThis.ChatViewRoute = Object.freeze({ htmlUrl: r.v.htmlUrl });
     globalThis.ChatEngine = engine;
     globalThis.ChatSession = Object.freeze({ createSession: session.createSession });
     globalThis.ChatEntry = entry;
@@ -26,4 +40,4 @@ Promise.all([import('../engine/index.mjs'), import('./session.mjs'), import('./c
     });
   })
   .catch((e) => console.error(e))
-  .finally(mount);
+  .finally(() => { if (!redirecting) mount(); });

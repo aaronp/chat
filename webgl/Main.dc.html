@@ -166,6 +166,9 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
     <div style="position: absolute; left: 16px; top: 16px; z-index: 55; display: flex; gap: 8px">
       <a href="../index.html" aria-label="Exit chat" title="Exit chat" style="width: 44px; height: 44px; display: grid; place-items: center; box-sizing: border-box; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.56v16.16a1 1 0 0 1-1.24.97L5 20V5.56a2 2 0 0 1 1.52-1.94l4-1A2 2 0 0 1 13 4.56Z"/></svg></a>
       <sc-if value="{{canShare}}" hint-placeholder-val="{{ false }}">
+        <a href="{{listViewHref}}" title="List view" style="height: 44px; display: grid; place-items: center; box-sizing: border-box; padding: 0 14px; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3; font-size: 14px; text-decoration: none">List view</a>
+      </sc-if>
+      <sc-if value="{{canShare}}" hint-placeholder-val="{{ false }}">
         <button type="button" aria-label="Share" title="Share" aria-expanded="{{shareMenu}}" onClick="{{toggleShareMenu}}" style="width: 44px; height: 44px; display: grid; place-items: center; box-sizing: border-box; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/></svg></button>
       </sc-if>
     </div>
@@ -2256,6 +2259,7 @@ class Component extends DCLogic {
       ttlNotice: !r || !hs.limits ? '' : secs ? 'Messages vanish ' + ttl + ' after they\'re sent. Save to keep a copy.' : 'Messages are kept.',
       hasQr: !!s.qr && !!link, qr: s.qr || '',
       copyLabel: s.copied ? 'Copied' : 'Copy', copyMenuLabel: s.copied ? 'Copied' : 'Copy link',
+      listViewHref: link ? window.ChatViewRoute.htmlUrl(Object.assign(new URL(location.href), { search: '?view=html' }).href) : '',
       canShare: !!link, shareMenu: !!s.shareMenu && !!link, toggleShareMenu: () => this.setState({ shareMenu: !s.shareMenu, copied: false }),
       shareModal: !!s.shareModal && !!link, openShareQr: () => this.setState({ shareMenu: false, shareModal: true, copied: false }),
       closeShareModal: () => this.setState({ shareModal: false }),
