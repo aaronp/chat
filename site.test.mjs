@@ -12,7 +12,7 @@ const refs = (file) => [...readFileSync(file, 'utf8').matchAll(/(?:from\s*['"]|i
   .map((m) => normalize(join(dirname(file), m[1])));
 
 test('every file the deployed pages load is one the Pages workflow copies', () => {
-  const seen = new Set(), todo = ['index.html', 'Main.dc.html', 'webgl/Main.dc.html'].map((f) => join(root, f));
+  const seen = new Set(), todo = ['index.html', 'Main.dc.html', 'webgl/Main.dc.html', 'html/Main.dc.html'].map((f) => join(root, f));
   while (todo.length) {
     const f = todo.pop();
     if (seen.has(f)) continue;

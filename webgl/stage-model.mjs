@@ -232,6 +232,7 @@ export function createStageModel({ seed, epochMs }) {
     closed: F([]), // closed polls: { msg, at }
     record: F({ on: false, at: 0 }), recordLog: F([]),
     history: F([]), // durable, never pruned: what was said on the record
+    notes: F([]), // durable, never pruned: { id, kind: joined|rejoined|left|record, on?, seat, at } — who came and went, and the record switch
     rooms: F([]), // kept after they end so history can show their threads
     emotes: F([]), // recent personal effects; pruned once they are long over
     holds: F([]), // { msg, at, until|null }
@@ -356,15 +357,35 @@ function themeMoment(stage, id, value, t) {
   return { ...stage, themes: F([...stage.themes, F({ id, ...design, createdAt: t, editedAt: t })]) };
 }
 
+/** A note's wording, as both pages show it: "Ada joined", "Bo left", "Ada turned disappearing messages off". */
+export function noteText(model, n) {
+  const who = model.seats.find((s) => s.id === n.seat)?.name ?? 'Someone';
+  return n.kind === 'record' ? who + ' turned disappearing messages ' + (n.on ? 'off' : 'on') : who + ' ' + n.kind;
+}
+
+// Notes are kept in time order (events can arrive out of order from different devices).
+const note = (stage, n) => {
+  const k = stage.notes.findIndex((x) => x.at > n.at);
+  const x = F(n);
+  return F(k === -1 ? [...stage.notes, x] : [...stage.notes.slice(0, k), x, ...stage.notes.slice(k)]);
+};
+
 // Every fold reads rooms, participants and message bodies from `after`, and display data from the event.
 const FOLDS = {
-  'participant.joined'(stage, { data }, t, _, after) {
+  'participant.joined'(stage, { id, data }, t, _, after) {
+    // Back after Exit chat: the seat was kept, so only a note.
+    if (stage.seats.some((s) => s.id === data.id)) return { ...stage, notes: note(stage, { id, kind: 'rejoined', seat: data.id, at: t }) };
     const n = stage.seats.length;
     const seat = F({ id: data.id, index: n, name: participants.get(after, data.id).name, color: SEAT_COLORS[n % SEAT_COLORS.length] });
     // People here from the very start are already seated, so the ring has nothing to slide from.
     const seats = F([...stage.seats, seat]);
-    return { ...stage, seats, hiddenSeats: hiddenSeats(seats, after), seatsChange: F({ at: t, prevCount: t <= 0 ? n + 1 : n }) };
+    // The demo's seats, added at exactly stage time 0, arrive without a note. A relay room's joins replayed from
+    // before this page connected have t < 0 and do get one, so every replica shows the same record.
+    // ponytail: "exactly 0" marks the demo; a real join landing on the epoch to the millisecond would lose its note.
+    const notes = t === 0 ? stage.notes : note(stage, { id, kind: 'joined', seat: data.id, at: t });
+    return { ...stage, seats, notes, hiddenSeats: hiddenSeats(seats, after), seatsChange: F({ at: t, prevCount: t <= 0 ? n + 1 : n }) };
   },
+  'participant.left'(stage, { id, data }, t) { return { ...stage, notes: note(stage, { id, kind: 'left', seat: data.id, at: t }) }; },
   'message.sent'(stage, { data }, t, _, after) {
     const m = messages.get(after, data.id);
     const seq = stage.seq + 1;
@@ -428,14 +449,15 @@ const FOLDS = {
     return { ...stage, rooms: stageRooms(stage, after), zoomLog: F([...stage.zoomLog.slice(-15), F({ dir: 'out', room: data.room, closed: F(closed), at: t })]) };
   },
   'room.updated'(stage, _, __, ___, after) { return { ...stage, rooms: stageRooms(stage, after) }; },
-  'setting.set'(stage, { data }, t, _, after) {
+  'setting.set'(stage, event, t, _, after) {
+    const { data } = event;
     const { key, scope, value } = data;
     if (key === 'anonymous.self' || key === 'anonymous.room') return { ...stage, hiddenSeats: hiddenSeats(stage.seats, after) };
     if (key === SETTING_KEYS.stacking) return { ...stage, stacking: settings.effective(after, { key }) };
     if (scope.room !== null) return stage; // WebGL's own settings live on the main table
     if (key === 'webgl.minuted' && typeof value === 'boolean' && stage.record.on !== value) {
       const rec = F({ on: value, at: t });
-      return { ...stage, record: rec, recordLog: F([...stage.recordLog, rec]) };
+      return { ...stage, record: rec, recordLog: F([...stage.recordLog, rec]), notes: note(stage, { id: event.id, kind: 'record', on: value, seat: isAnon(after, event.author) ? null : event.author, at: t }) }; // anonymous: "Someone"
     }
     if (key === 'webgl.theme' && currentTheme(stage) !== value && (value === null || stage.themes.some((x) => x.id === value))) {
       return { ...stage, themeLog: F([...stage.themeLog, F({ theme: value, at: t })]) };

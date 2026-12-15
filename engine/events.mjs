@@ -12,7 +12,10 @@ export const dataSchemas = {
   'participant.joined': Type.Object({
     id: Type.String({ minLength: 1, description: 'The new participant\'s ID, chosen by the author.', examples: ['p1'] }),
     name: Type.String({ description: 'Display name; trimmed, 1-16 characters, unique in the chat (case-insensitive).', examples: ['Iris'] }),
-  }, { description: 'Someone joins the chat.' }),
+  }, { description: 'Someone joins the chat; someone who left comes back, keeping their name.' }),
+  'participant.left': Type.Object({
+    id: Type.String({ minLength: 1, description: 'The participant leaving; only they may author it.', examples: ['p1'] }),
+  }, { description: 'Someone leaves the chat. Their seat, colour and name stay; joining again brings them back.' }),
   'room.started': Type.Object({
     id: Type.String({ minLength: 1, description: 'The new room\'s ID, chosen by the author.', examples: ['r1'] }),
     parent: Type.Nullable(Type.String({ minLength: 1, description: 'The maximised room this breakout starts inside, or null for the main table.', examples: [null] })),

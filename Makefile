@@ -1,6 +1,6 @@
 PORT ?= 8000
 
-.PHONY: dev test smoke relay-bundle qr-bundle relay-test publish version bump-major bump-minor bump-patch
+.PHONY: dev test smoke html-smoke relay-bundle qr-bundle relay-test publish version bump-major bump-minor bump-patch
 
 dev:
 	@echo "Serving on http://localhost:$(PORT)/ (Ctrl-C to stop)"
@@ -14,6 +14,11 @@ test:
 # sandbox.network.allowLocalBinding: true or an approved run outside it.
 smoke:
 	node webgl/test/smoke.mjs
+
+# The HTML page at phone size, two people in one room. Needs the parent's local server (`cd .. && make dev`), and a
+# browser and a local port, like `relay-test`.
+html-smoke:
+	node html/test/smoke.mjs
 
 # Rebuilds vendor/relay-client.js (spacetimedb included) from the parent relay checkout.
 relay-bundle:

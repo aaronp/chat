@@ -41,6 +41,15 @@ export function createSession({ seed, epochMs: rawEpochMs, seats = [], newId = r
     const list = Array.isArray(action) ? action : [action];
     let spec = { state: chat.state(), stage, ctx: chat.ctx, clock, self };
     const steps = [];
+    // Someone who left (Exit chat, perhaps on another device) and acts again is back: their rejoin goes first.
+    const me = self === null ? null : participants.get(spec.state, self);
+    if (me && me.left) {
+      const r = commands.join(spec.state, { author: self, name: me.name }, chat.ctx);
+      if (r.error !== undefined) return { error: r.error };
+      const after = apply(spec.state, r.event);
+      spec = { ...spec, state: after, stage: stageReduce(spec.stage, r.event, spec.state, after) };
+      steps.push(() => { send(r.event).catch((err) => tell('error', err.message)); });
+    }
     for (const a of list) {
       const r = translate({ ...a, at: atSeconds }, spec);
       if (r.error !== undefined) return { error: r.error };
@@ -98,7 +107,15 @@ export function createSession({ seed, epochMs: rawEpochMs, seats = [], newId = r
     return join(name, id);
   }
 
+  // Exit chat: says this person left (their seat stays; joining again brings them back). Resolves once it has folded.
+  async function leaveChat() {
+    if (self === null) return { error: 'not in the chat' };
+    const r = commands.leaveChat(chat.state(), { author: self }, chat.ctx);
+    if (r.error !== undefined) return { error: r.error };
+    return sentAndFolded(r.event);
+  }
+
   function listen(fns) { listeners.add(fns); return () => listeners.delete(fns); }
 
-  return { self: () => self, setSelf, join, startChat, listen, ready: chat.ready, dispatch, model: () => stage, chat, participantIds: () => participants.list(chat.state()).map((p) => p.id) };
+  return { self: () => self, setSelf, join, startChat, leaveChat, listen, ready: chat.ready, dispatch, model: () => stage, chat, participantIds: () => participants.list(chat.state()).map((p) => p.id) };
 }

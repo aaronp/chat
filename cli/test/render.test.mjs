@@ -36,6 +36,14 @@ test('messages, replies and joins', () => {
   assert.equal(renderEvent(jCy, bCy, aCy, { self: 'a' }), '* Cy joined');
 });
 
+test('a leave, then a rejoin; the header counts only those here', () => {
+  const [lCy, bL, aL] = w.run('leaveChat', { author: 'c' });
+  assert.equal(renderEvent(lCy, bL, aL, {}), '* Cy left');
+  assert.equal(header(aL, {}).includes('Cy'), false);
+  const [rCy, bR, aR] = w.run('join', { author: 'c', name: 'Cy' });
+  assert.equal(renderEvent(rCy, bR, aR, {}), '* Cy rejoined');
+});
+
 test('own messages carry (you)', () => {
   assert.equal(renderEvent(mHi, bHi, aHi, { self: 'a' }), 'Ana (you): hi');
 });

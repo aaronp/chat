@@ -164,7 +164,10 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
 
   <sc-if value="{{relayChat}}" hint-placeholder-val="{{ false }}">
     <div style="position: absolute; left: 16px; top: 16px; z-index: 55; display: flex; gap: 8px">
-      <a href="../index.html" aria-label="Exit chat" title="Exit chat" style="width: 44px; height: 44px; display: grid; place-items: center; box-sizing: border-box; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.56v16.16a1 1 0 0 1-1.24.97L5 20V5.56a2 2 0 0 1 1.52-1.94l4-1A2 2 0 0 1 13 4.56Z"/></svg></a>
+      <a href="../index.html" aria-label="Exit chat" title="Exit chat" onClick="{{exitChat}}" style="width: 44px; height: 44px; display: grid; place-items: center; box-sizing: border-box; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.56v16.16a1 1 0 0 1-1.24.97L5 20V5.56a2 2 0 0 1 1.52-1.94l4-1A2 2 0 0 1 13 4.56Z"/></svg></a>
+      <sc-if value="{{canShare}}" hint-placeholder-val="{{ false }}">
+        <a href="{{listViewHref}}" title="List view" style="height: 44px; display: grid; place-items: center; box-sizing: border-box; padding: 0 14px; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3; font-size: 14px; text-decoration: none">List view</a>
+      </sc-if>
       <sc-if value="{{canShare}}" hint-placeholder-val="{{ false }}">
         <button type="button" aria-label="Share" title="Share" aria-expanded="{{shareMenu}}" onClick="{{toggleShareMenu}}" style="width: 44px; height: 44px; display: grid; place-items: center; box-sizing: border-box; border-radius: 22px; border: 1px solid #2A2C36; background: #15161C; color: #ECEAE3"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/></svg></button>
       </sc-if>
@@ -788,8 +791,8 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
         <sc-if value="{{tabChat}}" hint-placeholder-val="{{ false }}">
           <sc-if value="{{showRecordPrompt}}" hint-placeholder-val="{{ false }}">
             <div style="display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 16px; background: #17181E; border: 1px dashed #3A3D4A">
-                <p style="margin: 0; font-size: 15px; font-weight: 600">Nothing minuted yet</p>
-                <p style="margin: 0; font-size: 13px; line-height: 19px; color: #A09EA8">Chat here is ephemeral. Turn on minuting to keep what’s said in the chat history, with the topic at the time.</p>
+                <p style="margin: 0; font-size: 15px; font-weight: 600">Nothing kept yet</p>
+                <p style="margin: 0; font-size: 13px; line-height: 19px; color: #A09EA8">Chat here is ephemeral. Turn off disappearing messages to keep what’s said in the chat history, with the topic at the time.</p>
                 <button type="button" class="rt-rec" aria-pressed="{{recording}}" onClick="{{toggleRecord}}" style="align-self: flex-start; height: 40px; padding: 0 14px; display: flex; align-items: center; gap: 8px; border-radius: 20px; border: 1px solid #2A2C36; background: #1A1B22; color: #ECEAE3; font-size: 13px; font-weight: 600"><span class="rt-dot" aria-hidden="true" style="width: 9px; height: 9px; border-radius: 50%; background: #FF5A4F"></span>{{recText}}</button>
               </div>
           </sc-if>
@@ -860,10 +863,13 @@ input[aria-label="Room name"]:hover,input[aria-label="Room name"]:focus{border-c
               <sc-for list="{{rows}}" as="row" hint-placeholder-count="4">
                 <div style="display: flex; flex-direction: column">
                     <sc-if value="{{row.isGap}}" hint-placeholder-val="{{ false }}">
-                      <p style="margin: 0; padding: 12px 0; text-align: center; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.08em; color: #75737D">— NOT MINUTED —</p>
+                      <p style="margin: 0; padding: 12px 0; text-align: center; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.08em; color: #75737D">— DISAPPEARING —</p>
                     </sc-if>
                     <sc-if value="{{row.isSpacer}}" hint-placeholder-val="{{ false }}">
                       <div style="height: 12px"></div>
+                    </sc-if>
+                    <sc-if value="{{row.isNote}}" hint-placeholder-val="{{ false }}">
+                      <p style="margin: 0; padding: 8px 0; text-align: center; font-size: 12px; color: #8A8894">{{row.noteText}} · {{row.time}}</p>
                     </sc-if>
                     <sc-if value="{{row.isHeader}}" hint-placeholder-val="{{ false }}">
                       <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px 14px 8px; border-radius: 16px 16px 0 0; background: {{row.css}}; box-shadow: inset 0 1px 0 rgba(255,255,255,0.08)">
@@ -1300,108 +1306,40 @@ class Component extends DCLogic {
     });
   }
 
-  // ── a room chat: its code if needed, connect, then decide what to show from the replayed chat (entry.mjs) until this person has a seat ──
+  // ── a room chat: room-host.mjs asks for its code if needed, connects, and decides what to show from the replayed chat (entry.mjs) until this person has a seat ──
   enterRoom() {
-    if (this.relay) return; // the canvas was remounted before the stage existed
-    const route = window.ChatRoute, failed = (reason) => { sessionStorage.removeItem('chat.handover'); this.setState({ entry: { screen: 'failed', reason } }); }; // bail-outs before takeHandover must not leave the code behind
-    if (route.kind === 'invalid') { failed('This chat link doesn’t work: ' + route.reason + '.'); return; }
-    if (!window.ChatRoom) { failed('The relay client did not load, so this chat cannot open.'); return; }
-    const I = window.ChatIdentity, R = window.ChatRoom;
-    // Read once and removed: after a reload there is none, so a coded room asks for its code again.
-    const handover = I.takeHandover(sessionStorage, location.hash.slice(1));
-    const isValid = (k) => { try { return /^0x[0-9a-f]{64}$/i.test(k) && !!R.privateKeySigner(k).address; } catch { return false; } };
-    const identity = R.privateKeySigner(I.loadChatKey(localStorage, { generate: R.generatePrivateKey, isValid }));
-    // An invite link's code and name are read once, then taken out of the address bar and the route.
-    const { code: linkCode, name: linkName } = route.link;
-    if (linkCode || linkName) history.replaceState(null, '', location.pathname + location.search + '#' + R.stripInvite(location.hash));
-    route.link = { ...route.link, code: '', name: '' };
-    // A link's name is for this room only (never saved to chat.name), trimmed and cut to the engine's 16 characters.
-    const name = linkName.trim().slice(0, 16).replace(/[\uD800-\uDBFF]$/, '');
-    this.relay = { link: route.link, identity, self: identity.address.toLowerCase(), fromLanding: !!handover && handover.fromLanding, linkName: name, ready: false, autoJoined: false, limits: null, transport: null };
-    const code = handover && handover.code ? handover.code : linkCode;
-    if (route.link.needsCode && !code) { this.setState({ entry: { screen: 'code' } }); return; }
-    this.openRoom(code);
+    if (this.roomHost) return; // the canvas was remounted before the stage existed
+    const host = this.roomHost = window.ChatRoomHost({
+      route: window.ChatRoute, storage: { local: localStorage, session: sessionStorage }, location,
+      replaceHash: (hash) => history.replaceState(null, '', location.pathname + location.search + '#' + hash),
+      room: window.ChatRoom, identity: window.ChatIdentity, entry: window.ChatEntry,
+      createSession: window.ChatSession.createSession, newChatId: window.ChatEngine.newId, maxSeats: window.ChatGL.MAX_SEATS,
+    });
+    host.subscribe(() => this.onRelayChange());
+    window.ChatHandOver = () => host.handOver(); // boot.mjs calls it before switching to the list on a resize
+    host.open();
+    if (host.state().phase !== 'failed') this.relay = host; // a bad link or a missing relay client opens no room chat
   }
 
-  // The code lives only in this call, the transport and r.code: never in storage, a saved chat or a log, and in a link only when Share opts in.
-  openRoom(code) {
-    const r = this.relay, R = window.ChatRoom;
-    r.code = code || ''; // kept only here, for Share's "Include the code"
-    const failed = (e) => this.setState({ entry: { screen: 'failed', reason: 'Could not open this chat: ' + e.message + '.' } });
-    this.setState({ entry: { screen: 'loading' } });
-    const connecting = R.connectRoom({ ...r.link, code: code || undefined, identity: r.identity });
-    Promise.all([connecting, R.roomLimits(r.link).catch(() => null)]).then(([transport, limits]) => {
-      r.transport = transport; r.limits = limits;
-      this.epoch = performance.now() / 1000; // stage time 0 is the session's epoch, as in the demo
-      // A new chat ID, used only if this person starts the chat: once chat.created has folded, its ID wins.
-      const session = window.ChatSession.createSession({ seed: 7, epochMs: Date.now(), transport, chatId: window.ChatEngine.newId() });
-      // Before awaiting anything: `lost` is told only to the listeners present when it happens.
-      session.listen({
-        changed: () => this.onRelayChange(),
-        error: (reason) => this.setState({ error: reason }),
-        // Lost before the history arrived: the chat never opened, so say why and offer the landing page.
-        lost: (reason) => (r.ready ? this.setState({ lost: reason }) : failed(new Error(reason))),
-      });
-      this.session = session;
-      session.ready.then(() => { r.ready = true; this.showEntry(); });
-      this.showEntry();
-    }, (e) => { connecting.then((t) => t.close(), () => {}); failed(e); });
-  }
-
+  // The host's state into the page's, on each of its changes and each change of the chat; the stage once seated.
   onRelayChange() {
-    if (!this.model) { if (!this.st().joining) this.showEntry(); return; } // a join in flight calls showEntry itself once it has folded
+    const h = this.roomHost, hs = h.state();
+    if (h.session && !this.session) { this.session = h.session; this.epoch = performance.now() / 1000; } // stage time 0 is the session's epoch, as in the demo
+    const patch = { entry: hs.phase === 'failed' ? { screen: 'failed', reason: hs.reason } : hs.entry || { screen: hs.phase }, joining: hs.joining, entryError: hs.entryError };
+    if (hs.phase === 'lost') patch.lost = hs.reason;
+    if (hs.share) Object.assign(patch, { shareCode: hs.share.includeCode, shareName: hs.share.name, qr: hs.share.qr });
+    if (hs.error) patch.error = hs.error;
+    this.setState(patch);
+    if (hs.error) h.clearError();
+    if (hs.self && !this.model) { try { this.startStage(hs.self); } catch (e) { this.setState({ fatal: e.message }); } return; }
+    if (!this.model) return;
     this.model = this.session.model();
     if (this.stage) this.stage.setModel(this.model);
     this.setState({ rev: (this.st().rev || 0) + 1 });
   }
 
-  showEntry() {
-    if (this.model) return; // seated: the entry screens are over
-    const r = this.relay, chat = this.session.chat;
-    const scr = window.ChatEntry.entryScreen(chat.state(), {
-      ready: r.ready, maxSeats: window.ChatGL.MAX_SEATS, self: r.self, fromLanding: r.fromLanding,
-      empty: chat.events().length === 0 && chat.dropped().length === 0,
-      // Only a link's name or the landing page's name joins by itself, and only once: a refusal brings the prompt.
-      savedName: r.autoJoined ? null : r.linkName || (r.fromLanding ? window.ChatIdentity.loadName(localStorage) : null),
-    });
-    if (scr.screen === 'seated') { this.takeSeat(scr.self); return; }
-    if (scr.screen === 'auto-join') { r.autoJoined = true; this.entryStep(this.session.join(scr.name, r.self)); }
-    // Once only: if someone else started it meanwhile, the next screen is theirs to join.
-    if (scr.screen === 'auto-start') { r.autoJoined = true; this.entryStep(this.session.startChat(r.link.phrase, r.self, scr.name)); }
-    this.setState({ entry: scr });
-  }
-
-  // A join or start in flight: resolves to { id } or { error }, then the entry screen is decided again.
-  entryStep(pending) {
-    this.setState({ joining: true, entryError: null });
-    pending.then((out) => {
-      this.setState({ joining: false, entryError: out.error === undefined ? null : out.error });
-      this.showEntry();
-    });
-  }
-
-  takeSeat(id) {
-    const r = this.relay, R = window.ChatRoom;
-    this.session.setSelf(id);
-    this.share({ includeCode: false, name: '' });
-    try { this.startStage(id); } catch (e) { this.setState({ fatal: e.message }); }
-  }
-
-  // The share link and its QR code from the ✎ options: private=1 when it has a code, the code itself only if opted in.
-  share(opts) {
-    const r = this.relay, R = window.ChatRoom;
-    r.shareOpts = { ...r.shareOpts, ...opts };
-    const link = r.shareLink = R.shareLink(location.href.split(/[?#]/)[0], { ...r.link, code: r.code }, { includeCode: r.shareOpts.includeCode, name: r.shareOpts.name.trim() });
-    this.setState({ shareCode: r.shareOpts.includeCode, shareName: r.shareOpts.name, qr: null, copied: false });
-    R.toDataURL(link).then((qr) => { if (r.shareLink === link) this.setState({ qr }); }, () => {});
-  }
-
-  // The chat as a SavedChat: the events folded so far, keyed by room and chat ID. Never the code.
-  savedChat() {
-    const r = this.relay, R = window.ChatRoom, C = window.ChatEngine.chatInfo, state = this.chat();
-    const { phrase, needsCode, server, db } = r.link;
-    return { key: R.savedKey(r.transport.address, C.id(state)), title: C.title(state), phrase, needsCode, server, db, savedAt: Date.now(), self: r.self, events: this.session.chat.events() };
-  }
+  // The share link and its QR code from the ✎ options (see the host's setShare).
+  share(opts) { this.setState({ copied: false }); this.relay.setShare(opts); }
 
   detach() { if (this.stage) { this.stage.dispose(); this.stage = null; } }
 
@@ -2049,13 +1987,13 @@ class Component extends DCLogic {
     if (target === 'pinned') {
       if (this.isPinned(id)) { this.setState({ error: 'That bubble is already pinned.' }); return; }
       if (onRecord) { if (this.apply({ type: 'pin', msg: id })) this.setState({ drawer: true, tab: 'pinned' }); return; }
-      this.setState({ modal: { kind: 'confirm', act: 'pin', msg: id, title: 'Pin while not minuted?', body: 'This chat isn’t being minuted. Pinning keeps “' + msgTitle(m, 60) + '” in the pinned list (under the topic it was said in) after it fades, where everyone can see it.', ok: 'Pin it' } });
+      this.setState({ modal: { kind: 'confirm', act: 'pin', msg: id, title: 'Pin while messages disappear?', body: 'Disappearing messages are on. Pinning keeps “' + msgTitle(m, 60) + '” in the pinned list (under the topic it was said in) after it fades, where everyone can see it.', ok: 'Pin it' } });
       return;
     }
     if (target === 'chat') {
       if (this.model.history.some((h) => h.id === id)) { this.setState({ error: 'That’s already in the chat history.' }); return; }
       if (onRecord) { if (this.apply({ type: 'recordMsg', msg: id })) this.setState({ drawer: true, tab: 'chat' }); return; }
-      this.setState({ modal: { kind: 'confirm', act: 'chat', msg: id, title: 'Add to the chat history?', body: 'This chat isn’t being minuted. This adds just “' + msgTitle(m, 60) + '” to the chat history, filed at the time it was said. Minuting stays off.', ok: 'Add to chat' } });
+      this.setState({ modal: { kind: 'confirm', act: 'chat', msg: id, title: 'Add to the chat history?', body: 'Disappearing messages are on. This adds just “' + msgTitle(m, 60) + '” to the chat history, filed at the time it was said. Disappearing messages stay on.', ok: 'Add to chat' } });
       return;
     }
     if (target === 'poll') {
@@ -2191,16 +2129,25 @@ class Component extends DCLogic {
     const room = G.levelRoom(column);
     const sessionOf = (at) => m.recordLog.filter((r) => r.on && r.at <= at).length;
     const kept = m.history.filter((h) => h.room === room && (room !== null || filter === 'all' || (filter === 'none' ? h.topic === null : 'topic:' + h.topic === filter)));
+    // Joins, exits and the disappearing switch are chat-wide notes: the main column shows them in time order, unfiltered.
+    const notes = room === null && filter === 'all' ? m.notes : [];
+    const timeline = [...kept, ...notes.map((n) => ({ note: n, at: n.at }))].sort((a, b) => a.at - b.at);
     const segs = [];
-    for (const h of kept) {
+    for (const h of timeline) {
+      if (h.note) { segs.push({ note: h.note }); continue; }
       const ses = sessionOf(h.at);
-      const last = segs.length ? segs[segs.length - 1] : null;
+      const prev = segs.length ? segs[segs.length - 1] : null;
+      const last = prev && prev.note ? null : prev;
       if (last === null || last.topic !== h.topic || last.theme !== h.theme || last.session !== ses) segs.push({ topic: h.topic, theme: h.theme, session: ses, entries: [h], gapBefore: last !== null && last.session !== ses });
       else last.entries.push(h);
     }
-    const blank = { isGap: false, isSpacer: false, isHeader: false, isFull: false };
+    const blank = { isGap: false, isSpacer: false, isHeader: false, isFull: false, isNote: false };
     const rows = [];
     segs.forEach((sg, si) => {
+      if (sg.note) {
+        rows.push({ ...blank, isNote: true, time: fmtTime(sg.note.at), noteText: G.noteText(m, sg.note) });
+        return;
+      }
       const tp = sg.topic === null ? null : window.ChatEngine.topics.get(this.chat(), sg.topic);
       if (sg.topic !== null && tp === null) throw new Error('bug: this should never happen — history references unknown topic ' + sg.topic);
       const th = sg.theme === null ? null : m.themes.find((x) => x.id === sg.theme);
@@ -2240,7 +2187,7 @@ class Component extends DCLogic {
         rvPeople: this.model.seats.map((st) => ({ name: st.name, color: st.color, opacity: 1, note: '' })),
         rvSubs: top.map((x) => ({ name: x.name, color: this.roomColor(x.id), open: this.pickColumn(window.ChatGL.levelKey(x.id)) })), rvHasSubs: top.length > 0,
         rvCrumbs: [{ name: 'All columns', go: back }], rvExit: back,
-        rvNoChat: !this.model.history.some((h) => h.room === null), rvNoChatText: 'Nothing said at the main table has been minuted yet.',
+        rvNoChat: !this.model.history.some((h) => h.room === null), rvNoChatText: 'Nothing said at the main table has been kept yet.',
       };
     }
     const room = window.ChatGL.levelRoom(column);
@@ -2260,7 +2207,7 @@ class Component extends DCLogic {
       rvCrumbs: [{ name: 'All columns', go: back }, ...trail.map((p) => ({ name: tl.find((x) => x.id === p).name, go: this.pickColumn(window.ChatGL.levelKey(p)) }))],
       rvExit: back,
       rvNoChat: !this.model.history.some((h) => h.room === room),
-      rvNoChatText: r.private ? 'Private room — its chat is never recorded. Only when it ran and who was in it are kept.' : 'Nothing said in this room was minuted.',
+      rvNoChatText: r.private ? 'Private room — its chat is never recorded. Only when it ran and who was in it are kept.' : 'Nothing said in this room was kept.',
     };
   }
 
@@ -2285,36 +2232,31 @@ class Component extends DCLogic {
 
   // A room chat's entry screens, lost banner, TTL notice, share link and QR code, Save and Download. All false in the demo.
   relayVals(s) {
-    const r = this.relay, e = this.model ? null : s.entry || null;
+    const r = this.relay, hs = r ? r.state() : null, e = this.model ? null : s.entry || null;
     const title = e && e.title !== undefined ? e.title : '';
-    const secs = r && r.limits ? r.limits.retentionSecs : 0, ttl = secs ? window.ChatEntry.duration(secs) : '';
-    const text = e === null ? '' : {
-      failed: e.reason, loading: 'Opening…', code: 'This room needs its code.', start: 'Start this chat',
-      unstarted: 'Nobody has started this chat yet. If you were given a code, check it: a different code is a different room.',
-      waiting: ttl ? 'Waiting for this chat to start. Messages here last ' + ttl + ', so its start may have expired.' : 'Waiting for this chat to start.',
-      full: title + ' is full', 'auto-join': 'Joining ' + title + '…', 'auto-start': 'Starting…', prompt: 'You’re joining ' + title,
-    }[e.screen];
-    const need = (value, what, then) => { const v = (value || '').trim(); if (!v) { this.setState({ entryError: 'Type ' + what + ' first.' }); return; } then(v); };
-    const joinName = s.joinName !== undefined ? s.joinName : r ? window.ChatIdentity.loadName(localStorage) || '' : '';
-    const join = () => need(joinName, 'your name', (name) => this.entryStep(this.session.join(name, r.self)));
-    const startTitle = s.startTitle !== undefined ? s.startTitle : r ? r.link.phrase : '';
-    const start = () => need(startTitle, 'a title', (t) => this.entryStep(this.session.startChat(t, r.self, joinName.trim())));
+    const secs = hs && hs.limits ? hs.limits.retentionSecs : 0, ttl = secs ? window.ChatEntry.duration(secs) : '';
+    const text = e === null ? '' : window.ChatEntry.entryText(e.screen, { title, ttl, reason: e.reason });
+    const joinName = s.joinName !== undefined ? s.joinName : r && window.ChatIdentity ? window.ChatIdentity.loadName(localStorage) || '' : '';
+    const join = () => r.join(joinName);
+    const startTitle = s.startTitle !== undefined ? s.startTitle : r ? window.ChatRoute.link.phrase : '';
+    const start = () => r.start(joinName, startTitle);
     // The typed code leaves the page state as it is used.
-    const openCode = () => need(s.roomCode, 'the code', (code) => { this.setState({ roomCode: '', entryError: null }); this.openRoom(code); });
+    const openCode = () => { const code = s.roomCode || ''; if (code.trim()) this.setState({ roomCode: '' }); r.submitCode(code); };
     const onEnter = (fn) => (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); fn(); } };
-    const link = r && this.model ? r.shareLink : '';
+    const link = r && this.model ? hs.share.link : '';
     // Never the code or a name: a command line lands in shell history. The terminal asks for the code, hidden.
-    const cliLink = link ? window.ChatRoom.shareLink(location.href.split(/[?#]/)[0], { ...r.link, code: r.code }, {}) : '';
+    const cliLink = link ? window.ChatRoom.shareLink(location.href.split(/[?#]/)[0], window.ChatRoute.link, {}) : '';
     const cli = { install: 'npm install -g @pritzlaff/chat-cli', join: cliLink ? "chat join '" + cliLink.replaceAll("'", "'\\''") + "'" : '' };
     const copyCli = (which) => () => {
       document.getElementById('rt-cli-' + which)?.select();
       if (navigator.clipboard) navigator.clipboard.writeText(cli[which]).then(() => this.setState({ cliCopied: which }), () => {});
     };
     return {
-      cliInstall: cli.install, cliJoin: cli.join, cliHasCode: !!r && !!r.code,
+      cliInstall: cli.install, cliJoin: cli.join, cliHasCode: !!r && hs.hasCode,
       copyCliInstall: copyCli('install'), copyCliJoin: copyCli('join'),
       cliInstallLabel: s.cliCopied === 'install' ? 'Copied' : 'Copy', cliJoinLabel: s.cliCopied === 'join' ? 'Copied' : 'Copy',
       relayChat: !!r, notRelay: !r, recTop: r ? 68 : 16,
+      exitChat: (e) => { if (!r || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return; e.preventDefault(); const to = e.currentTarget.href; r.leave().then(() => location.assign(to)); },
       hasEntry: e !== null, entryText: text, entryPrompt: e !== null && e.screen === 'prompt', entryHasLink: e !== null && (e.screen === 'failed' || e.screen === 'full'),
       entryCode: e !== null && e.screen === 'code', entryStart: e !== null && e.screen === 'start',
       entryHasError: !!s.entryError, entryError: s.entryError || '', joining: !!s.joining,
@@ -2323,16 +2265,17 @@ class Component extends DCLogic {
       roomCode: s.roomCode || '', onRoomCode: (ev) => this.setState({ roomCode: ev.target.value }), onCodeKey: onEnter(openCode), codeNow: openCode,
       hasLost: !!s.lost, lost: s.lost ? 'Connection lost: ' + s.lost + '.' : '', reload: () => location.reload(),
       joinLink: link, chatTitle: r && this.model ? window.ChatEngine.chatInfo.title(this.chat()) || '' : '',
-      ttlNotice: !r || !r.limits ? '' : secs ? 'Messages vanish ' + ttl + ' after they\'re sent. Save to keep a copy.' : 'Messages are kept.',
+      ttlNotice: !r || !hs.limits ? '' : secs ? 'Messages vanish ' + ttl + ' after they\'re sent. Save to keep a copy.' : 'Messages are kept.',
       hasQr: !!s.qr && !!link, qr: s.qr || '',
       copyLabel: s.copied ? 'Copied' : 'Copy', copyMenuLabel: s.copied ? 'Copied' : 'Copy link',
+      listViewHref: link ? window.ChatViewRoute.htmlUrl(Object.assign(new URL(location.href), { search: '?view=html' }).href) : '',
       canShare: !!link, shareMenu: !!s.shareMenu && !!link, toggleShareMenu: () => this.setState({ shareMenu: !s.shareMenu, copied: false }),
       shareModal: !!s.shareModal && !!link, openShareQr: () => this.setState({ shareMenu: false, shareModal: true, copied: false }),
       closeShareModal: () => this.setState({ shareModal: false }),
       shareKey: (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); this.setState({ shareModal: false }); } },
       shareHelp: !!s.shareHelp, toggleShareHelp: () => this.setState({ shareHelp: !s.shareHelp }),
       shareOptsOpen: !!s.shareOptsOpen, toggleShareOpts: () => this.setState({ shareOptsOpen: !s.shareOptsOpen }),
-      canShareCode: !!r && !!r.code, shareCode: !!s.shareCode, codeWarning: r ? window.ChatRoom.CODE_WARNING : '',
+      canShareCode: !!r && hs.hasCode, shareCode: !!s.shareCode, codeWarning: r ? window.ChatRoom.CODE_WARNING : '',
       onShareCode: (ev) => this.share({ includeCode: ev.target.checked }), shareName: s.shareName || '', onShareName: (ev) => this.share({ name: ev.target.value }),
       // Clipboard access can fail outside a secure context; the link stays selected to copy by hand.
       copyLink: () => {
@@ -2341,10 +2284,10 @@ class Component extends DCLogic {
       },
       chatSaveLabel: s.saved ? 'Saved' : 'Save',
       saveChat: () => {
-        r.store = r.store || window.ChatRoom.createSavedChats(indexedDB);
-        r.store.saveChat(this.savedChat()).then(() => this.setState({ saved: true }), (err) => this.setState({ error: 'Could not save: ' + err.message }));
+        this.savedChats = this.savedChats || window.ChatRoom.createSavedChats(indexedDB);
+        this.savedChats.saveChat(r.savedChat()).then(() => this.setState({ saved: true }), (err) => this.setState({ error: 'Could not save: ' + err.message }));
       },
-      downloadChat: () => window.ChatRoom.downloadChat(this.savedChat(), document),
+      downloadChat: () => window.ChatRoom.downloadChat(r.savedChat(), document),
     };
   }
 
@@ -2374,7 +2317,7 @@ class Component extends DCLogic {
         ammo: [], aiming: false, av: { color: '#FFB547', bandDisp: 'none', lineDisp: 'none', seatHlDisp: 'none', msgHlDisp: 'none', label: '' }, hasSlingHint: false, slingHint: '', hintX: 0, hintY: 0, dz: { x: 0, y: 0, d: 0 },
         topicShown: false, topicEditing: false, topicBlank: false, topicEdit: '', topicName: '', topicDot: 'transparent',
         previewing: false, previewName: '', msgDragging: false, tiles: [], shade: { left: '0px', width: '0px', opacity: 0 }, ghost: { x: 0, y: 0, text: '', color: '#ECEAE3' }, hasModal: false, modalConfirm: false, modalPoll: false, mOptions: [],
-        recording: false, recText: 'Not minuted', recLabel: 'Start minuting', drawerOpen: false, tabs: [], tabLabel: '',
+        recording: false, recText: 'Disappearing messages on', recLabel: 'Turn off disappearing messages: what’s said is kept in the chat history', drawerOpen: false, tabs: [], tabLabel: '',
         tabPeople: false, tabPinned: false, tabTopics: false, tabThemes: false, tabChat: false,
         meName: '', meLabel: '', meColor: '#2A2C36', meInitial: '', placeholder: '', draft: '', pollQ: '', attachUrl: '',
         ...this.relayVals(s),
@@ -2414,7 +2357,7 @@ class Component extends DCLogic {
       roomOpen: !!s.roomOpen,
       toggleRoom: () => this.setState({ roomOpen: !s.roomOpen, seatsOpen: false, wheel: false }),
       stacking: [['push', 'Push aside'], ['orbit', 'Orbit'], ['replace', 'Replace']].map(([id, label]) => ({ label, pressed: setting('messages.stacking') === id, pick: () => this.apply({ type: 'settings', settings: { stacking: id } }) })),
-      expiry: [['timer', 'Timer'], ['next-speaker', 'Next speaker'], ['both', 'Both']].map(([id, label]) => ({ label, pressed: setting('messages.expiry') === id, pick: () => this.apply({ type: 'settings', settings: { expiry: id } }) })),
+      expiry: [['timer', 'Timer'], ['next-speaker', 'Next speaker']].map(([id, label]) => ({ label, pressed: setting('messages.expiry') === id, pick: () => this.apply({ type: 'settings', settings: { expiry: id } }) })),
       anonAll: this.anonRoom(),
       toggleAnonAll: () => this.apply({ type: 'anon', seat: null, on: !this.anonRoom() }),
       clearStage: () => { if (this.apply({ type: 'clear' })) this.setState({ target: null, roomOpen: false }); },
@@ -2539,8 +2482,8 @@ class Component extends DCLogic {
       roomPrivate: room.private, roomPublic: !room.private,
       roomPrivacyLabel: room.private ? 'Private' : 'Public',
       roomPrivacyHint: room.private
-        ? 'Private: this room’s chat is never kept in the history. Click to make it public.'
-        : 'Public: while minuted, this room’s chat appears in the chat history as its own column. Click to make it private.',
+        ? 'Private: this room’s chat always disappears. Click to make it public.'
+        : 'Public: while disappearing messages are off, this room’s chat is kept in the history as its own column. Click to make it private.',
       roomNameValue: s.roomDraft === null ? room.name : s.roomDraft,
       roomMembersLabel: this.roomMembersLabel(s.speaker),
       onRoomName: (e) => this.setState({ roomDraft: e.target.value }),
@@ -2649,8 +2592,8 @@ class Component extends DCLogic {
       onDropTopic: (e) => this.dropTopic(e),
       endDrag: () => this.setState({ dragging: null }),
       recording: model.record.on,
-      recText: model.record.on ? 'Minuted' : 'Not minuted',
-      recLabel: model.record.on ? 'Minuted: what’s said is kept in the chat history. Click to stop minuting' : 'Not minuted: click to start keeping a chat history of what’s said',
+      recText: model.record.on ? 'Disappearing messages off' : 'Disappearing messages on',
+      recLabel: model.record.on ? 'Turn on disappearing messages: new messages fade and aren’t kept' : 'Turn off disappearing messages: what’s said is kept in the chat history',
       toggleRecord: () => this.apply({ type: 'record', on: !this.model.record.on }),
       tabs: tabDefs.map(([id, label, count]) => ({ label, count, hasCount: count > 0, selected: s.tab === id, pick: () => this.setState({ tab: id }) })),
       tabLabel: tabName[1],
@@ -2711,7 +2654,7 @@ class Component extends DCLogic {
 
       hasHistory: model.history.length > 0, noHistory: model.history.length === 0,
       showColumns: column === null,
-      // nothing to read and no rooms: just the prompt to start minuting
+      // nothing to read and no rooms: just the prompt to turn off disappearing messages
       showColumnView: column !== null && !(model.rooms.length === 0 && model.history.length === 0),
       showRecordPrompt: model.history.length === 0 && (column === null || model.rooms.length === 0),
       canExit: model.rooms.length > 0, // with no rooms there is only the one column, so nothing to go back to

@@ -8,20 +8,37 @@ const mount = () => {
   document.head.append(script);
 };
 
-Promise.all([import('../engine/index.mjs'), import('./session.mjs'), import('./chatgl.mjs'), import('../transport/room-link.mjs'), import('./entry.mjs')])
-  .then(async ([engine, session, , links, entry]) => {
+// Decided before anything else loads, so the renderer never loads on a page that redirects. Same tab, so the
+// room code handed over in sessionStorage goes with it.
+let redirecting = false;
+const redirect = import('./view-route.mjs').then((v) => {
+  let hasWebGL = false;
+  try { hasWebGL = !!document.createElement('canvas').getContext('webgl2'); } catch {}
+  // Only when the address names this page: on any other path the replace would reload it forever.
+  const narrow = matchMedia(v.NARROW);
+  const toHtml = () => v.chooseView({ search: location.search, hash: location.hash, userAgent: navigator.userAgent, hasWebGL, narrow: narrow.matches }) === 'html' && v.htmlUrl(location.href) !== location.href;
+  const to = toHtml();
+  if (to) { redirecting = true; location.replace(v.htmlUrl(location.href)); }
+  // Resized down to phone width in a room (without ?view=webgl): carry on in the list.
+  else narrow.addEventListener('change', () => { if (toHtml()) { globalThis.ChatHandOver?.(); location.replace(v.htmlUrl(location.href)); } });
+  return { to, v };
+});
+
+redirect.then(({ to, v }) => to ? null : Promise.all([import('../engine/index.mjs'), import('./session.mjs'), import('./chatgl.mjs'), import('../transport/room-link.mjs'), import('./entry.mjs'), import('./room-host.mjs')]).then((m) => ({ m, v })))
+  .then(async (r) => {
+    if (!r) return;
+    const [engine, session, , links, entry, host] = r.m;
+    globalThis.ChatViewRoute = Object.freeze({ htmlUrl: r.v.htmlUrl });
     globalThis.ChatEngine = engine;
     globalThis.ChatSession = Object.freeze({ createSession: session.createSession });
     globalThis.ChatEntry = entry;
+    // Loaded for every link, not with ChatRoom, so a bad room link's message also comes from the host.
+    globalThis.ChatRoomHost = host.createRoomHost;
     globalThis.ChatRoute = links.parseRoomLink(location.hash);
     if (globalThis.ChatRoute.kind !== 'room') return;
-    const [room, identity, saved, qr] = await Promise.all([import('../transport/room.mjs'), import('./identity.mjs'), import('../store/saved.mjs'), import('../vendor/qrcode.js')]);
+    const { room, identity } = await host.loadRoom();
     globalThis.ChatIdentity = identity;
-    globalThis.ChatRoom = Object.freeze({
-      connectRoom: room.connectRoom, roomLimits: room.roomLimits, shareLink: links.shareLink, stripInvite: links.stripInvite, CODE_WARNING: links.CODE_WARNING,
-      privateKeySigner: room.privateKeySigner, generatePrivateKey: room.generatePrivateKey,
-      createSavedChats: saved.createSavedChats, downloadChat: saved.downloadChat, savedKey: saved.savedKey, toDataURL: qr.toDataURL,
-    });
+    globalThis.ChatRoom = room;
   })
   .catch((e) => console.error(e))
-  .finally(mount);
+  .finally(() => { if (!redirecting) mount(); });

@@ -2,7 +2,7 @@
 // back by name and text from model() (ids are random) and assert what a person could see or the renderer draws.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { messages, outcomes, pins, polls, topics } from '../../engine/index.mjs';
+import { commands, messages, outcomes, pins, polls, topics } from '../../engine/index.mjs';
 import * as idmap from '../../engine/idmap.mjs';
 import { FADE } from '../stage-model.mjs';
 import { createDriver as session } from './driver-session.mjs';
@@ -162,8 +162,10 @@ for (const [driverName, createDriver] of DRIVERS) describe(`behaviour (${driverN
       w.say('Ada', 'first', 0); w.say('Bo', 'second', 7);
       close(w.lives('first').dieAt, 7 + FADE);
     });
-    test('both: whichever comes first wins', () => {
-      const w = world(); w.settings({ expiry: 'both' }, 0);
+    test('legacy both still replays: whichever comes first wins', () => {
+      const w = world();
+      const e = commands.setSetting(w.d.state(), { author: w.seat('Ada'), key: 'messages.expiry', scope: { room: null }, value: 'both' }, { ...w.d.chat.ctx, now: () => 0 });
+      assert.equal(e.error, undefined); w.d.chat.send(e.event);
       w.say('Ada', 'quick', 0); w.say('Bo', 'soon', 2);
       close(w.lives('quick').dieAt, 2 + FADE); assert.equal(w.lives('quick').cause, 'next');
       w.say('Ada', 'slow', 10); w.say('Bo', 'later', 14);

@@ -4,7 +4,7 @@ import { commands } from '../../engine/index.mjs';
 import { createMemoryHub } from '../../transport/memory.mjs';
 import { createSession } from '../session.mjs';
 import { MAX_SEATS } from '../stage-model.mjs';
-import { duration, entryScreen } from '../entry.mjs';
+import { duration, entryScreen, entryText } from '../entry.mjs';
 import '../chatgl.mjs';
 
 const EPOCH = 1_750_000_000_000;
@@ -80,4 +80,20 @@ test('a seated person sees seated even before chat.created', () => {
 
 test('duration: retention in the largest unit that divides it', () => {
   assert.deepEqual([86400, 172800, 3600, 5400, 60, 90, 1].map(duration), ['1 day', '2 days', '1 hour', '90 minutes', '1 minute', '90 seconds', '1 second']);
+});
+
+test('entryText: each screen in words, the same on both pages', () => {
+  assert.equal(entryText('failed', { reason: 'Gone.' }), 'Gone.');
+  assert.equal(entryText('none', {}), 'This page opens a chat from its link. Make one on the dashboard.');
+  assert.equal(entryText('loading', {}), 'Opening…');
+  assert.equal(entryText('code', {}), 'This room needs its code.');
+  assert.equal(entryText('start', {}), 'Start this chat');
+  assert.match(entryText('unstarted', {}), /^Nobody has started this chat yet\./);
+  assert.equal(entryText('waiting', { ttl: '' }), 'Waiting for this chat to start.');
+  assert.equal(entryText('waiting', { ttl: '1 hour' }), 'Waiting for this chat to start. Messages here last 1 hour, so its start may have expired.');
+  assert.equal(entryText('full', { title: 'Tea' }), 'Tea is full');
+  assert.equal(entryText('auto-join', { title: 'Tea' }), 'Joining Tea…');
+  assert.equal(entryText('auto-start', {}), 'Starting…');
+  assert.equal(entryText('prompt', { title: 'Tea' }), 'You’re joining Tea');
+  assert.equal(entryText('seated', {}), '');
 });
