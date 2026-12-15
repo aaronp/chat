@@ -131,3 +131,16 @@ test('in an anonymous room, the disappearing switch says Someone turned it', () 
   const notes = listView(s.model(), { level: null, self: null, now: 10 }).items.filter((i) => i.kind === 'note');
   assert.deepEqual(notes.map((i) => i.text), ['Someone turned disappearing messages off']);
 });
+
+test('someone who left and then says something is back: rejoined, then their message', async () => {
+  const hub = createMemoryHub();
+  let n = 0;
+  const peer = () => createSession({ seed: 7, epochMs: Date.now() - 1000, newId: () => `r${++n}`, transport: hub.connect() });
+  const a = peer(), b = peer();
+  const ida = (await a.join('Ada', '0xAda')).id; const idb = (await b.join('Bo', '0xBo')).id;
+  await b.leaveChat();
+  assert.deepEqual(b.dispatch({ type: 'say', seat: idb, text: 'still here', effect: 'auto', target: null, look: null, volume: 0.5 }, 5), {});
+  const items = listView(a.model(), { level: null, self: ida, now: 5.1 }).items.map((i) => i.text);
+  assert.deepEqual(items.slice(-3), ['Bo left', 'Bo rejoined', 'still here']);
+  assert.equal(a.chat.state().participants.byId[idb].left, undefined);
+});

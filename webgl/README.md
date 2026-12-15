@@ -47,7 +47,8 @@ forces the list). The HTML view links back here ("Table view") where WebGL works
 Known limits of a room chat:
 
 - **Seats don't empty.** Exit chat records that you left (`participant.left`; both pages and the CLI show "left"), but
-  the seat, colour and name stay, and opening the room again shows "rejoined". Closing a tab records nothing. The same
+  the seat, colour and name stay, and opening the room again, or saying or doing anything (from any tab or device),
+  shows "rejoined" first. Closing a tab records nothing. The same
   browser gets the same seat back, because the seat belongs to its key. Joins, exits and the disappearing-messages
   switch show as notes in the list and in Chat history; they never fade.
 - **A dropped connection needs a reload.** The page says the connection was lost and offers Reload,
